@@ -20,7 +20,7 @@ def inv_V_vec(E, D, s, r, T=1.0, n=80):
     return 0.5 * (lo + hi)
 
 def kmv_iter(Es, D, sE, r, T=1.0, ann=252, maxit=200, tol=1e-6):
-    sV = sE * Es[-1] / (Es[-1] + D)
+    sV = sE * Es[-1] / (Es[-1] + np.ravel(D)[-1])
     for it in range(maxit):
         V = inv_V_vec(Es, D, sV, r, T)
         sn = np.std(np.diff(np.log(V)), ddof=1) * np.sqrt(ann)
