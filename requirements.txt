@@ -7,3 +7,4 @@ pyarrow
 streamlit
 plotly
 pytest
+matplotlib
