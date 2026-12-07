@@ -1,5 +1,24 @@
 raw/
 work/
 saida/*
-__pycache__/
 !saida/historico/
+!saida/artigo/
+saida/artigo/*
+!saida/artigo/KMV_B3_artigo.pdf
+__pycache__/
+# artigo: fig/ e tex/ são saídas geradas; auxiliares do LaTeX
+artigo/fig/
+artigo/tex/
+artigo/artigo.pdf
+artigo/*.aux
+artigo/*.log
+artigo/*.fls
+artigo/*.fdb_latexmk
+artigo/*.out
+artigo/*.toc
+artigo/*.xdv
+artigo/*.synctex.gz
+artigo/*.bbl
+artigo/*.blg
+artigo/*.lof
+artigo/*.lot

@@ -166,25 +166,25 @@ for _, e in emp.iterrows():
         qs_n, ds_n, k0, fonte_k, sh_y, q_cvm, esc = normaliza_qtd(e.cnpj, float(e.qt_on or 0) + float(e.qt_pn or 0), tord, float(e.PL) if pd.notna(e.PL) else np.nan, s.iloc[-1])
         out.update(qtd_cvm=q_cvm, k_qtd=k0, fonte_k=fonte_k, shares_yahoo=sh_y, n_trim_descartados=sum(1 for x in esc if x.get('descartado')))
         if fonte_k == 'sem validação': flags.append('qtd sem validação externa')
-        evs = detecta_eventos(qs_n, ds_n, lr) if len(s) > 2 else []
-        evs = esc + evs
-        ev_real = [x for x in evs if x.get('degrau')]
-        # quantidade em degrau: f(t) = q(t)/q_atual; cada evento (grupamento, emissão) muda q a partir do pregão do evento
-        f = pd.Series(1.0, index=pd.DatetimeIndex(cal))
-        for x in ev_real: f[f.index < x['data']] /= x['fator']
-        M = (s * f.reindex(s.index)).dropna()  # valor de mercado da classe σ_E (a menos de constante)
-        lrM = np.log(M).diff().dropna()
-        for x in ev_real:
-            if x['tipo'] == 'emissão/conversão': lrM = lrM.drop(index=x['data'], errors='ignore')  # retorno do dia do evento fora
-        sE = np.std(lrM.values, ddof=1) * np.sqrt(252) if len(lrM) > 1 else np.nan
-        sE_rb = 1.4826 * np.median(np.abs(lrM - np.median(lrM))) * np.sqrt(252) if len(lrM) else np.nan  # só diagnóstico
+        def eventos_sigma(qs, ds):
+            """Eventos societários, quantidade em degrau f(t) = q(t)/q_atual, valor de mercado M da classe σ_E e σ_E."""
+            evs = esc + (detecta_eventos(qs, ds, lr) if len(s) > 2 else [])
+            ev_real = [x for x in evs if x.get('degrau')]
+            # cada evento (grupamento, emissão) muda q a partir do pregão do evento
+            f = pd.Series(1.0, index=pd.DatetimeIndex(cal))
+            for x in ev_real: f[f.index < x['data']] /= x['fator']
+            M = (s * f.reindex(s.index)).dropna()  # valor de mercado da classe σ_E (a menos de constante)
+            lrM = np.log(M).diff().dropna()
+            for x in ev_real:
+                if x['tipo'] == 'emissão/conversão': lrM = lrM.drop(index=x['data'], errors='ignore')  # retorno do dia do evento fora
+            sE = np.std(lrM.values, ddof=1) * np.sqrt(252) if len(lrM) > 1 else np.nan
+            sE_rb = 1.4826 * np.median(np.abs(lrM - np.median(lrM))) * np.sqrt(252) if len(lrM) else np.nan  # só diagnóstico
+            return evs, ev_real, f, M, sE, sE_rb
+        evs, ev_real, f, M, sE, sE_rb = eventos_sigma(qs_n, ds_n)
         out.update(sigma_E_bruta=sE_bruta, sigma_E_robusta=sE_rb)
-        tipos = []
-        for x in evs:
-            if x['tipo'] == 'escala': flags.append('qtd ITR corrigida (escala ×10^k)')
-            elif x['tipo'] == 'qtd descartada': flags.append('trimestre de qtd descartado (erro de dado)')
-            else: flags.append(x['tipo'])
-        flags = list(dict.fromkeys(flags))
+        def flags_eventos(evs):
+            return [('qtd ITR corrigida (escala ×10^k)' if x['tipo'] == 'escala' else 'trimestre de qtd descartado (erro de dado)' if x['tipo'] == 'qtd descartada' else x['tipo']) for x in evs]
+        flags = list(dict.fromkeys(flags + flags_eventos(evs)))
         data_trunc = max([x['data'] for x in ev_real if x['truncar']], default=None)
         if ev_real:
             ult = max(ev_real, key=lambda x: x['data'])
@@ -218,6 +218,22 @@ for _, e in emp.iterrows():
         if qpn > 0 and pn is None: flags.append('PN sem cotação: preço ON'); pn = on
         if on is None and pn is None: motivo = 'sem cotação ON/PN'
         elif sum(1 for x in cls.index if cls[x] == 'PN' and x in liq.index) > 1: flags.append('várias classes PN: preço da mais líquida')
+    if motivo is None and np.isfinite(sh_y) and sh_y > 0 and not tmain.endswith('11') and qon + qpn > 0:
+        # (A1) correção de quantidade pós-ITR: se E (qtd CVM normalizada × preços) difere do Yahoo (ações × último preço do ticker σ_E)
+        # por mais de um fator 3 (grupamento/escala posterior ao balanço), a quantidade total passa a ser a do Yahoo, mantendo a proporção ON/PN do ITR.
+        E_pre = f.iloc[-1] * (qon * (wide[on].iloc[-1] if on else 0) + qpn * (wide[pn].iloc[-1] if pn else 0))
+        if E_pre > 0 and abs(np.log(E_pre / (sh_y * s.iloc[-1]))) > LN3:
+            fac = sh_y / (qon + qpn); qon, qpn = qon * fac, qpn * fac
+            out.update(qtd_cvm_antes=qon / fac + qpn / fac, fator_qtd_yahoo=fac)
+            # a nova quantidade entra como um último "trimestre" (último pregão): grupamento se o preço confirmar, senão quantidade constante
+            evs, ev_real, f, M, sE, sE_rb = eventos_sigma(qs_n + [qs_n[-1] * fac], ds_n + [pd.Timestamp(cal[-1])])
+            out.update(sigma_E_robusta=sE_rb)
+            flags = list(dict.fromkeys(flags + ['qtd substituída pelo Yahoo (grupamento/escala pós-ITR)'] + flags_eventos(evs)))
+            data_trunc = max([x['data'] for x in ev_real if x['truncar']], default=None)
+            if ev_real:
+                ult = max(ev_real, key=lambda x: x['data'])
+                out.update(delta_qtd=ult['dq'], data_evento=ult['data'].date().isoformat(), trimestre_evento=f"{(ult['dt_novo'].month - 1) // 3 + 1}T{ult['dt_novo'].year}")
+            out['n_eventos'] = len(ev_real)
     if motivo is None:
         usados |= {x for x in (on, pn) if x in liq.index}
         out['tickers_preco'] = ','.join(sorted(usados))

@@ -1,0 +1,248 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[no-math]{fontspec}
+\usepackage{amsmath,amssymb}
+\usepackage{mathptmx}
+\IfFontExistsTF{TeX Gyre Termes}{\setmainfont{TeX Gyre Termes}}{\setmainfont{Times New Roman}}  % mesma regra das figuras
+\usepackage[portuguese]{babel}  % babel em vez de polyglossia: independe da versão do kernel expl3 do MiKTeX
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage{graphicx,booktabs,longtable,float,caption,microtype,enumitem}
+\usepackage[authoryear,round]{natbib}
+\usepackage[hidelinks]{hyperref}
+\captionsetup{font=small,labelfont=bf,labelsep=period}
+\setlength{\emergencystretch}{3em}
+\renewcommand{\arraystretch}{1.08}
+\newcommand{\PD}{\mathrm{PD}}
+\newcommand{\DD}{\mathrm{DD}}
+\newcommand{\DP}{\mathrm{DP}}
+\input{tex/stats.tex}  % macros \st... geradas por tabelas.py
+
+\title{\textbf{Distância ao default das companhias abertas não financeiras da B3:\\ uma aplicação do modelo de Merton/KMV}}
+\author{Walter C. Neto\\[2pt]\small Mestrado Profissional em Engenharia Financeira -- FGV EESP}
+\date{\small Data-base: \stDataLonga}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent Este artigo aplica o modelo estrutural de \citet{merton1974} a todas as companhias abertas não financeiras com ações negociadas na B3, com horizonte de um ano e data-base de \stDataLonga. O valor e a volatilidade dos ativos são estimados pelo método iterativo associado à KMV, a partir de \stNPreg{} pregões de cotações e dos balanços trimestrais mais recentes divulgados à CVM, com ponto de default igual ao passivo circulante acrescido de metade do passivo não circulante. São reportadas a distância ao default e as probabilidades de default neutra ao risco e no mundo real, esta com drift dos ativos obtido pelo CAPM. Das \stNUniv{} companhias com ações em bolsa, \stNAn{} foram analisadas. A probabilidade neutra ao risco mediana é \stMedPdRn, e a ordenação produzida pelo modelo separa bem as companhias em recuperação judicial ou em estresse conhecido das demais (AUC de \stAucRn). O nível das probabilidades não é calibrado contra defaults observados e deve ser lido como medida ordinal de risco. Cada companhia recebe uma ficha gráfica com a trajetória estimada do valor dos ativos, a difusão até o horizonte, a densidade do valor terminal e a área correspondente ao default.
+
+\medskip\noindent\textbf{Palavras-chave:} risco de crédito; modelo de Merton; KMV; distância ao default; B3.\\
+\textbf{Classificação JEL:} G13; G32; G33.
+\end{abstract}
+
+\section{Introdução}
+
+Os modelos estruturais de risco de crédito tratam o patrimônio líquido de uma companhia como uma opção de compra sobre o valor de seus ativos, com preço de exercício igual à dívida. A partir dessa leitura, proposta por \citet{merton1974} com base na teoria de apreciação de opções de \citet{blackscholes1973}, o preço das ações passa a carregar informação sobre a probabilidade de que os ativos fiquem abaixo das obrigações em um horizonte dado. A versão comercial desenvolvida pela KMV \citep{crosbie2003,kealhofer2003} tornou essa abordagem um instrumento padrão de monitoramento de crédito corporativo.
+
+O objetivo deste trabalho é aplicar o modelo, de forma reprodutível e com dados públicos, ao universo das companhias abertas não financeiras brasileiras, e documentar as escolhas de tratamento de dados que a aplicação exige. Três aspectos merecem atenção no caso brasileiro: a taxa livre de risco elevada (CDI de \stCdi\% ao ano na data-base), a baixa liquidez de parte das ações listadas e a qualidade heterogênea dos dados cadastrais, em especial das quantidades de ações informadas à CVM.
+
+O artigo está organizado da seguinte forma. A Seção~\ref{sec:teoria} apresenta o referencial teórico. A Seção~\ref{sec:metodo} descreve dados, amostra e procedimentos de estimação. A Seção~\ref{sec:resultados} apresenta os resultados, a Seção~\ref{sec:limites} discute as limitações e a Seção~\ref{sec:conclusao} conclui. O Apêndice~\ref{ap:tabela} traz os resultados por companhia, e o Apêndice~\ref{ap:fichas} reúne as fichas gráficas.
+
+\section{Referencial teórico}\label{sec:teoria}
+
+\subsection{O patrimônio como opção sobre os ativos}
+
+Suponha que o valor dos ativos da firma, $V_t$, siga um movimento browniano geométrico,
+\begin{equation}
+dV_t = \mu V_t\,dt + \sigma_V V_t\,dW_t ,
+\end{equation}
+e que a firma tenha uma dívida de valor de face $F$ com vencimento em $T$. No vencimento, os credores recebem $\min(V_T,F)$ e os acionistas recebem o residual $\max(V_T-F,0)$ (Figura~\ref{fig:teo_payoff}). O patrimônio é, portanto, uma opção de compra europeia sobre $V$ com preço de exercício $F$, e a dívida equivale a um título livre de risco menos uma opção de venda sobre os ativos. Pela fórmula de \citet{blackscholes1973},
+\begin{equation}\label{eq:bs}
+E_t = V_t\,N(d_1) - F e^{-r(T-t)} N(d_2), \qquad
+d_1 = \frac{\ln(V_t/F) + (r + \sigma_V^2/2)(T-t)}{\sigma_V\sqrt{T-t}}, \qquad d_2 = d_1 - \sigma_V\sqrt{T-t},
+\end{equation}
+em que $r$ é a taxa livre de risco em capitalização contínua e $N(\cdot)$ é a distribuição normal padrão acumulada.
+
+\begin{figure}[H]
+\centering\includegraphics[width=0.52\linewidth]{fig/teo_payoff.pdf}
+\caption{Payoffs de acionistas e credores no vencimento da dívida, em função do valor dos ativos. O patrimônio tem o perfil de uma opção de compra com preço de exercício igual ao valor de face da dívida.}\label{fig:teo_payoff}
+\end{figure}
+
+\subsection{Probabilidade e distância ao default}
+
+O default ocorre se $V_T<F$. Como $\ln V_T$ é normal, a probabilidade de default no horizonte $T$ tem forma fechada. Sob a medida neutra ao risco, em que os ativos rendem $r$,
+\begin{equation}\label{eq:pdrn}
+\PD_{RN} = N(-\DD_{RN}), \qquad \DD_{RN} = \frac{\ln(V_t/F) + (r-\sigma_V^2/2)(T-t)}{\sigma_V\sqrt{T-t}} = d_2 .
+\end{equation}
+Sob a medida física, com drift $\mu$,
+\begin{equation}\label{eq:pdrw}
+\PD_{RW} = N(-\DD_{RW}), \qquad \DD_{RW} = \frac{\ln(V_t/F) + (\mu-\sigma_V^2/2)(T-t)}{\sigma_V\sqrt{T-t}} .
+\end{equation}
+A distância ao default (DD) mede quantos desvios-padrão separam a mediana do logaritmo do valor terminal dos ativos do ponto de default. A Figura~\ref{fig:teo_dd} ilustra a construção: a trajetória observada de $V_t$ até a data de análise, a difusão do valor dos ativos até o horizonte, a densidade lognormal de $V_T$ e a área dessa densidade abaixo do ponto de default, que corresponde à probabilidade de default. Essa é a representação usada nas fichas do Apêndice~\ref{ap:fichas}.
+
+\begin{figure}[H]
+\centering\includegraphics[width=0.9\linewidth]{fig/teo_dd.pdf}
+\caption{Ilustração da distância ao default com dados simulados. À esquerda da linha ``hoje'', a trajetória do valor dos ativos; à direita, a mediana projetada e as faixas de $\pm1$ e $\pm2$ desvios-padrão até o horizonte de um ano. No horizonte, a densidade de $V_T$ aparece deitada, e a área sombreada abaixo do ponto de default é a probabilidade de default.}\label{fig:teo_dd}
+\end{figure}
+
+A diferença entre as duas medidas é apenas o drift. Sob a medida neutra ao risco, o drift é a taxa livre de risco; sob a medida física, incorpora o prêmio exigido pelo risco dos ativos. Como $\mu\geq r$ em condições usuais, $\PD_{RW}\leq\PD_{RN}$. A probabilidade neutra ao risco é a relevante para apreçamento; a física é a candidata a probabilidade efetiva de default, desde que calibrada.
+
+\subsection{Estimação de $V$ e $\sigma_V$}
+
+Nem o valor dos ativos nem sua volatilidade são observáveis. Duas abordagens são usuais. A primeira resolve simultaneamente a equação~\eqref{eq:bs} e a relação entre as volatilidades obtida pelo lema de Itô,
+\begin{equation}\label{eq:vol}
+\sigma_E E_t = N(d_1)\,\sigma_V V_t ,
+\end{equation}
+dados o valor de mercado do patrimônio $E_t$ e sua volatilidade $\sigma_E$ \citep{jones1984,ronn1986}. A segunda, associada à KMV e empregada por \citet{vassalou2004}, usa a série histórica: parte de um valor inicial para $\sigma_V$, inverte~\eqref{eq:bs} em cada data para obter a série $V_t$, recalcula $\sigma_V$ como o desvio-padrão anualizado dos log-retornos de $V_t$ e repete o procedimento até a convergência. O método iterativo evita tratar $\sigma_E$ como constante, hipótese incompatível com o próprio modelo, já que~\eqref{eq:vol} implica que a volatilidade do patrimônio varia com a alavancagem. \citet{duan1994} mostra a estimação por máxima verossimilhança do mesmo problema, cujas estimativas pontuais em geral se aproximam das do método iterativo.
+
+\subsection{Ponto de default e prática da KMV}
+
+Na prática da KMV, o default não ocorre quando os ativos caem abaixo do passivo total, mas em algum ponto entre o passivo de curto prazo e o passivo total, porque obrigações de longo prazo dão à firma algum fôlego. A convenção adotada é o ponto de default $\DP = \text{passivo de curto prazo} + 0{,}5\times\text{passivo de longo prazo}$ \citep{crosbie2003}. A KMV não usa $N(-\DD)$ diretamente: associa cada nível de DD à frequência empírica de default observada em uma grande base histórica (a \emph{expected default frequency}, EDF), o que corrige o nível das probabilidades sem alterar a ordenação \citep{kealhofer2003}.
+
+\subsection{Evidência empírica e variantes}
+
+\citet{vassalou2004} e \citet{hillegeist2004} documentam o poder informativo da distância ao default para eventos de crédito. \citet{bharath2008} mostram que boa parte desse poder vem da forma funcional e propõem uma versão ``ingênua'', em que $\sigma_V$ é aproximada por uma média ponderada de $\sigma_E$ e de uma volatilidade atribuída à dívida, $0{,}05+0{,}25\,\sigma_E$. \citet{campbell2008} encontram que modelos de forma reduzida com variáveis contábeis e de mercado podem superar o DD na previsão de falências. O modelo de \citet{merton1974} admite default apenas no vencimento; \citet{blackcox1976} estendem a abordagem para default na primeira passagem por uma barreira. Para o drift físico, uma escolha usual é o CAPM \citep{sharpe1964}, com $\mu = r + \beta_V\,(\text{prêmio de mercado})$, como em \citet{loffler2011}.
+
+\section{Dados e metodologia}\label{sec:metodo}
+
+\subsection{Fontes}
+
+Os dados de balanço e cadastro vêm do portal de dados abertos da CVM: o Formulário Cadastral (valores mobiliários, para a relação entre CNPJ e códigos de negociação), as Informações Trimestrais mais recentes de 2026 (com as Demonstrações Financeiras Padronizadas de 2025 como alternativa) e o cadastro de companhias abertas (setor de atividade e situação do emissor). Os balanços consolidados têm prioridade sobre os individuais. Para \stNBalanco{} das \stNAn{} companhias analisadas, o balanço é o de \stDataBalanco. As cotações diárias vêm do Yahoo Finance e cobrem os \stNPreg{} pregões encerrados em \stDataLonga, para todas as classes de ações, e as ações em circulação por ticker vêm do mesmo provedor. A taxa livre de risco é o CDI anualizado (série 4389 do SGS do Banco Central), de \stCdi\% ao ano, convertido para capitalização contínua: $r = \ln(1 + \stCdi/100) = \stTaxaR$.
+
+\subsection{Amostra}
+
+A Tabela~\ref{tab:amostra} resume a construção da amostra. Foram excluídas as instituições financeiras, seguradoras e holdings financeiras, para as quais o passivo é matéria-prima operacional e o modelo não se aplica na forma usual, e as companhias sem cotação, sem balanço ou com registro cancelado.
+
+\begin{table}[H]\centering\small
+\caption{Construção da amostra.}\label{tab:amostra}
+\input{tex/tab_amostra.tex}
+\end{table}
+
+\subsection{Variáveis}
+
+O valor de mercado do patrimônio é $E = \sum_c q_c P_c$, com $q_c$ a quantidade de ações em circulação da classe $c$ (ordinárias e preferenciais, excluídas as ações em tesouraria) e $P_c$ o preço de fechamento da classe mais líquida dentro de cada espécie. As units não são somadas, para não contar as mesmas ações duas vezes, mas podem servir para derivar o preço de uma classe sem negociação. A volatilidade do patrimônio, $\sigma_E$, é o desvio-padrão dos log-retornos diários da classe mais líquida, anualizado por $\sqrt{252}$. O ponto de default é $\DP = PC + 0{,}5\,PNC$, com $PC$ e $PNC$ os passivos circulante e não circulante (contas 2.01 e 2.02). O horizonte é $T=1$ ano.
+
+\subsection{Tratamento dos dados}
+
+A aplicação a todo o mercado exigiu quatro tratamentos, cada um registrado como marcador no resultado de cada companhia (Tabela~\ref{tab:flags}).
+
+\begin{enumerate}[leftmargin=*,itemsep=2pt]
+\item \textbf{Escala da quantidade de ações.} Parte das companhias informa a composição do capital em milhares de ações, e o arquivo da CVM não identifica a escala. Para cada companhia, escolheu-se o fator $10^k$, $k\in\{0,3,6\}$, que aproxima a quantidade informada da quantidade em circulação reportada pelo Yahoo Finance; na falta desta, o fator que leva a razão preço/valor patrimonial a um intervalo plausível. Trimestres anteriores foram alinhados ao mais recente, e quantidades sem correspondência plausível foram descartadas. Houve normalização em \stNEscala{} companhias.\\ Em seguida, o valor de mercado $E$ foi comparado a $E^{\text{Yahoo}}$, igual às ações em circulação do Yahoo Finance multiplicadas pelo último preço do ticker de $\sigma_E$. Se $|\ln(E/E^{\text{Yahoo}})|>\ln 3$ e o ticker não é uma unit (sufixo 11), a quantidade total é substituída pela do Yahoo, mantida a proporção ON/PN do balanço, e a mudança passa pela detecção de eventos do item seguinte (grupamento, se confirmado pelo preço). A correção atingiu \stNCorrigidas{} companhias (Seção~\ref{sec:limites}).
+\item \textbf{Cotações espúrias.} Cotações isoladas, incompatíveis com a vizinhança, foram removidas por um filtro de \citet{hampel1974} aplicado ao logaritmo do preço, em duas passadas: mediana móvel de 11 pregões com limite de 1,0 e, nos pregões de baixo volume financeiro, mediana de 21 pregões com limite de 0,5.
+\item \textbf{Eventos societários.} Variações superiores a 20\% na quantidade de ações entre trimestres foram classificadas como grupamento ou desdobramento, quando confirmadas por um salto de preço no sentido inverso, ou como emissão ou conversão. A quantidade passa a variar no tempo apenas quando o evento é confirmado pelo preço. Conversões com quebra de preço reiniciam a janela de estimação, e uma guarda adicional reinicia a janela após variações diárias de $V_t$ superiores a 0,7 em log.
+\item \textbf{Soluções degeneradas.} Quando o método iterativo converge para $\sigma_V<0{,}050$, situação típica de patrimônio muito pequeno diante do ponto de default, recorre-se ao sistema de duas equações e, se este também falhar, à volatilidade ingênua de \citet{bharath2008}, com $V$ obtido por~\eqref{eq:bs}. Soluções com $\sigma_V>\sigma_E$, incompatíveis com~\eqref{eq:vol}, também são reestimadas pelo sistema de duas equações.
+\end{enumerate}
+
+\begin{table}[H]\centering\small
+\caption{Marcadores atribuídos às \stNAn{} companhias analisadas (uma companhia pode ter mais de um).}\label{tab:flags}
+\input{tex/tab_flags.tex}
+\end{table}
+
+\subsection{Estimação e validação}
+
+O método iterativo é aplicado à série diária de $E_t$ com $\DP$ e $r$ fixos na data-base, até que a variação de $\sigma_V$ entre iterações seja inferior a $10^{-6}$. Das \stNAn{} companhias, \stNIterativo{} foram estimadas pelo método iterativo, \stNDuasEq{} pelo sistema de duas equações e \stNIngenua{} pela volatilidade ingênua. A implementação foi validada contra o exemplo do capítulo~2 de \citet{loffler2011}, com os dados diários da planilha original, barreira igual ao passivo total e anualização por $\sqrt{260}$: as estimativas de $\sigma_V$, $V_T$, DD e PD pelo método iterativo, a volatilidade do patrimônio e a solução do sistema de duas equações coincidem com as do livro, com diferença relativa máxima de $4\times10^{-7}$.
+
+O drift físico segue o CAPM, como em \citet{loffler2011}: o beta dos ativos, $\beta_V$, é estimado pela regressão dos excessos de retorno diários de $V_t$ sobre os do Ibovespa, truncado em $[0,3]$, e $\mu = \text{CDI} + \beta_V\times 0{,}05$, com $m=\ln(1+\mu)$ usado em~\eqref{eq:pdrw}. Para as companhias sem série completa de $V_t$, usa-se o beta do patrimônio multiplicado por $E/V$.
+
+\subsection{Verificação de sanidade}
+
+Como não há, na data-base, uma amostra de defaults subsequentes, a capacidade de ordenação do modelo é avaliada contra um grupo de referência: as companhias em recuperação judicial ou falência segundo o cadastro da CVM, acrescidas de casos de estresse amplamente conhecidos (como a reestruturação da Azul nos Estados Unidos). A medida é a área sob a curva ROC (AUC), que equivale à probabilidade de uma companhia do grupo de referência receber PD maior que uma companhia do outro grupo \citep{hanley1982}.
+
+\section{Resultados}\label{sec:resultados}
+
+\subsection{Visão geral}
+
+A distribuição das probabilidades é muito assimétrica. A $\PD_{RN}$ mediana é \stMedPdRn{} e a média é \stMediaPdRn; \stNPdZero{} companhias têm $\PD_{RN}$ inferior a 0,0005 (zero com três casas decimais), e \stNPdMeio{} têm $\PD_{RN}$ superior a 0,500, isto é, valor dos ativos já próximo ou abaixo do ponto de default. A alavancagem mediana, $\DP/V$, é \stMedAlav; a volatilidade mediana do patrimônio é \stMedSigmaE{} e a dos ativos, \stMedSigmaV. \stFraseGrandes
+
+\begin{figure}[H]
+\centering
+\begin{minipage}{0.49\linewidth}\centering\includegraphics[width=\linewidth]{fig/res_dd_hist.pdf}\end{minipage}\hfill
+\begin{minipage}{0.49\linewidth}\centering\includegraphics[width=\linewidth]{fig/res_scatter.pdf}\end{minipage}
+\caption{À esquerda, distribuição da distância ao default; à direita, alavancagem $\DP/V$ e volatilidade dos ativos. Em ambos os painéis, o grupo de RJ ou estresse conhecido aparece destacado.}\label{fig:res1}
+\end{figure}
+
+\subsection{Setores}
+
+A Tabela~\ref{tab:setor} e a Figura~\ref{fig:setor} mostram as probabilidades por setor de atividade da CVM, com as holdings agregadas ao setor de sua participação principal. Entre os setores com pelo menos cinco companhias (e excluídas as holdings diversas), \stFraseSetores. \stFraseGap Parte da diferença setorial reflete a regra do ponto de default: incorporadoras registram no passivo circulante adiantamentos de clientes e financiamento à produção, e concessionárias de infraestrutura carregam dívida longa e estruturada que a regra trata parcialmente como de curto prazo. Em ambos os casos, o DP tende a superestimar a pressão de liquidez.
+
+\begin{table}[H]\centering\footnotesize
+\caption{Distância ao default e probabilidades de default por setor (medianas e média).}\label{tab:setor}
+\input{tex/tab_setor.tex}
+\end{table}
+
+\begin{figure}[H]
+\centering\includegraphics[width=0.95\linewidth]{fig/res_pd_setor.pdf}
+\caption{Distribuição da $\PD_{RN}$ nos setores com pelo menos cinco companhias, ordenados pela mediana.}\label{fig:setor}
+\end{figure}
+
+\subsection{Companhias de maior risco}
+
+A Tabela~\ref{tab:top30} lista as 30 companhias com maior $\PD_{RN}$. \stFraseTopConhecidos{} \stFraseTopDemais\stFraseTopMetodo{} Soluções pela volatilidade ingênua refletem patrimônio de mercado muito pequeno diante do passivo.
+
+\begin{table}[H]\centering\scriptsize
+\caption{As 30 maiores $\PD_{RN}$. $^{a}$ RJ, falência ou estresse conhecido. $^{b}$ Quantidade de ações substituída pela do Yahoo Finance ou ainda inconsistente com o mercado (Seção~\ref{sec:limites}).}\label{tab:top30}
+\input{tex/tab_top30.tex}
+\end{table}
+
+\subsection{Sanidade: casos conhecidos}
+
+A Tabela~\ref{tab:sanidade} compara o grupo de referência com as demais companhias. A $\PD_{RN}$ mediana é \stMedRnConh{} no grupo de referência (\stNConhecidos{} companhias) e \stMedRnDemais{} nas demais, e a AUC é \stAucRn{} para a $\PD_{RN}$ e \stAucRw{} para a $\PD_{RW}$. Excluídas as companhias com quantidade de ações inconsistente depois da correção, a AUC da $\PD_{RN}$ é \stAucRnCons. A Tabela~\ref{tab:conhecidos} detalha os casos. As companhias em recuperação judicial com probabilidade baixa merecem leitura cuidadosa: durante a recuperação, o passivo sujeito ao plano é reclassificado e parte dele migra para o não circulante, que pesa apenas 0,5 no ponto de default, e muitas dessas ações são pouco negociadas. Para elas, a situação jurídica informa mais do que a probabilidade estimada.
+
+\begin{table}[H]\centering\small
+\caption{Verificação de sanidade: grupo de referência e demais companhias.}\label{tab:sanidade}
+\input{tex/tab_sanidade.tex}
+\end{table}
+
+\begin{table}[H]\centering\scriptsize
+\caption{Companhias do grupo de referência. O percentil indica a posição da $\PD_{RN}$ na amostra.}\label{tab:conhecidos}
+\input{tex/tab_conhecidos.tex}
+\end{table}
+
+\subsection{Probabilidades neutra ao risco e no mundo real}
+
+O beta dos ativos tem mediana \stBetaMed, com percentis de 5\% e 95\% de \stBetaPCinco{} e \stBetaPNoventaCinco, valores coerentes com betas de patrimônio desalavancados. Com prêmio de mercado de \stPremio, o drift físico excede a taxa livre de risco em \stDriftPP{} pontos percentuais para a companhia mediana. A correlação de Spearman entre $\PD_{RN}$ e $\PD_{RW}$ é \stSpearman, e a maior diferença, $\PD_{RW}-\PD_{RN}$, é \stDifMinima. No horizonte de um ano, a distância ao default é dominada pela volatilidade, e o drift altera pouco a ordenação. A escolha da medida importa sobretudo para o nível das probabilidades e, portanto, para a calibragem.
+
+\section{Limitações}\label{sec:limites}
+
+\begin{enumerate}[leftmargin=*,itemsep=2pt]
+\item \textbf{Nível não calibrado.} As probabilidades decorrem das hipóteses do modelo (normalidade dos log-retornos, default apenas no vencimento, ausência de saltos, ponto de default convencional). Em amostras internacionais, essas hipóteses produzem probabilidades baixas demais para firmas sólidas e altas demais para firmas em estresse. A ordenação é informativa; o nível requer calibragem contra defaults observados, como na EDF da KMV.
+\item \textbf{Ponto de default.} A convenção $PC+0{,}5\,PNC$ não distingue a natureza do passivo. Adiantamentos de clientes, fornecedores e dívida de longo prazo estruturada recebem o mesmo tratamento.
+\item \textbf{Quantidade de ações.} \stTextoLimiteQtd
+\item \textbf{Liquidez e recuperação judicial.} Em \stNIliquidas{} companhias as ações negociaram em menos de 80\% dos pregões, o que compromete a estimativa de $\sigma_E$. Em companhias em recuperação judicial, o preço da ação e a estrutura do passivo refletem o plano de recuperação, fora do alcance do modelo.
+\item \textbf{Data única.} Os resultados se referem a uma única data-base. A capacidade preditiva só pode ser avaliada com uma série de rodadas e os eventos de crédito subsequentes.
+\end{enumerate}
+
+\begin{table}[H]\centering\scriptsize
+\caption{Companhias com a quantidade de ações corrigida pela do Yahoo Finance (razão $E/E^{\text{Yahoo}}$ fora de $[1/3,\,3]$ com a quantidade da CVM). $E$ em R\$ milhões, antes e depois da substituição; a razão depois é calculada com a quantidade do Yahoo.}\label{tab:incons}
+\input{tex/tab_incons.tex}
+\end{table}
+
+\section{Conclusão}\label{sec:conclusao}
+
+A aplicação do modelo de Merton/KMV ao conjunto das companhias abertas não financeiras da B3 produz uma ordenação de risco consistente com a situação conhecida das companhias, com AUC de \stAucRn{} contra o grupo de referência. A reprodução exata do exemplo de \citet{loffler2011} dá segurança quanto à implementação. A maior parte do esforço da aplicação está no tratamento dos dados públicos, em especial na escala das quantidades de ações e nos eventos societários, e esses tratamentos têm efeito material sobre os resultados.
+
+Três extensões são naturais. A primeira é a calibragem da distância ao default contra eventos de crédito observados no Brasil (pedidos de recuperação judicial, inadimplência de debêntures), para transformar o DD em uma probabilidade de default com nível interpretável. A segunda é a análise de sensibilidade ao ponto de default, comparando a convenção da KMV com o passivo total e com definições por natureza do passivo. A terceira é o acompanhamento em série temporal, já viabilizado pela rodada diária do procedimento, que permite medir a antecedência com que o DD sinaliza deterioração de crédito.
+
+\begin{thebibliography}{99}\small
+\bibitem[Bharath e Shumway(2008)]{bharath2008} Bharath, S. T.; Shumway, T. (2008). Forecasting default with the Merton distance to default model. \textit{Review of Financial Studies}, 21(3), 1339--1369.
+\bibitem[Black e Cox(1976)]{blackcox1976} Black, F.; Cox, J. C. (1976). Valuing corporate securities: some effects of bond indenture provisions. \textit{Journal of Finance}, 31(2), 351--367.
+\bibitem[Black e Scholes(1973)]{blackscholes1973} Black, F.; Scholes, M. (1973). The pricing of options and corporate liabilities. \textit{Journal of Political Economy}, 81(3), 637--654.
+\bibitem[Campbell et al.(2008)]{campbell2008} Campbell, J. Y.; Hilscher, J.; Szilagyi, J. (2008). In search of distress risk. \textit{Journal of Finance}, 63(6), 2899--2939.
+\bibitem[Crosbie e Bohn(2003)]{crosbie2003} Crosbie, P.; Bohn, J. (2003). \textit{Modeling default risk}. San Francisco: Moody's KMV.
+\bibitem[Duan(1994)]{duan1994} Duan, J.-C. (1994). Maximum likelihood estimation using price data of the derivative contract. \textit{Mathematical Finance}, 4(2), 155--167.
+\bibitem[Hampel(1974)]{hampel1974} Hampel, F. R. (1974). The influence curve and its role in robust estimation. \textit{Journal of the American Statistical Association}, 69(346), 383--393.
+\bibitem[Hanley e McNeil(1982)]{hanley1982} Hanley, J. A.; McNeil, B. J. (1982). The meaning and use of the area under a receiver operating characteristic (ROC) curve. \textit{Radiology}, 143(1), 29--36.
+\bibitem[Hillegeist et al.(2004)]{hillegeist2004} Hillegeist, S. A.; Keating, E. K.; Cram, D. P.; Lundstedt, K. G. (2004). Assessing the probability of bankruptcy. \textit{Review of Accounting Studies}, 9(1), 5--34.
+\bibitem[Jones et al.(1984)]{jones1984} Jones, E. P.; Mason, S. P.; Rosenfeld, E. (1984). Contingent claims analysis of corporate capital structures: an empirical investigation. \textit{Journal of Finance}, 39(3), 611--625.
+\bibitem[Kealhofer(2003)]{kealhofer2003} Kealhofer, S. (2003). Quantifying credit risk I: default prediction. \textit{Financial Analysts Journal}, 59(1), 30--44.
+\bibitem[Löffler e Posch(2011)]{loffler2011} Löffler, G.; Posch, P. N. (2011). \textit{Credit risk modeling using Excel and VBA}. 2.\,ed. Chichester: Wiley.
+\bibitem[Merton(1974)]{merton1974} Merton, R. C. (1974). On the pricing of corporate debt: the risk structure of interest rates. \textit{Journal of Finance}, 29(2), 449--470.
+\bibitem[Ronn e Verma(1986)]{ronn1986} Ronn, E. I.; Verma, A. K. (1986). Pricing risk-adjusted deposit insurance: an option-based model. \textit{Journal of Finance}, 41(4), 871--895.
+\bibitem[Sharpe(1964)]{sharpe1964} Sharpe, W. F. (1964). Capital asset prices: a theory of market equilibrium under conditions of risk. \textit{Journal of Finance}, 19(3), 425--442.
+\bibitem[Vassalou e Xing(2004)]{vassalou2004} Vassalou, M.; Xing, Y. (2004). Default risk in equity returns. \textit{Journal of Finance}, 59(2), 831--868.
+\end{thebibliography}
+
+\appendix
+\clearpage
+\section{Resultados por companhia}\label{ap:tabela}
+{\scriptsize\setlength{\tabcolsep}{2.6pt}
+\input{tex/tab_completa.tex}}
+
+\clearpage
+\section{Fichas gráficas por companhia}\label{ap:fichas}
+
+Cada ficha tem dois painéis. No painel da esquerda, a linha contínua até a data-base é a trajetória do valor dos ativos estimada pelo método iterativo; para as companhias estimadas por outro método, a trajetória é reconstruída a partir do preço da ação com a $\sigma_V$ final e está indicada como tal. A partir da data-base, a linha tracejada é a mediana projetada do valor dos ativos sob o drift físico (CAPM), e as faixas cinza correspondem a $\pm1$ e $\pm2$ desvios-padrão. No horizonte de um ano, a curva é a densidade lognormal de $V_T$, deitada, e a área escura abaixo da linha pontilhada do ponto de default é a $\PD_{RW}$; a seta vertical mede a distância ao default, da mediana de $V_T$ ao DP. No painel da direita estão os payoffs de acionistas e credores no vencimento, com o ponto de default como preço de exercício, o valor atual dos ativos ($V_0$) e a mesma densidade de $V_T$, com a área de default sombreada. As fichas estão ordenadas por setor e, dentro de cada setor, por nome.
+
+\input{tex/fichas.tex}
+
+\end{document}

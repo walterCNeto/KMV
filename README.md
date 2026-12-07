@@ -45,3 +45,7 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 Painel Streamlit + Plotly que lê **somente** `saida/historico/` (`resultado_`, `precos_`, `series_`, `tratamento_`, `params_<último pregão>`; arquivos `ref_*` só servem de PD "antes"). Barra lateral com data da rodada e de comparação, busca, setor, status, flags (contém alguma / não contém), método, ilíquidos, RJ/reestruturação, slider de PD (log opcional), métrica PD_RN/PD_RW e botão "Rodar pipeline agora" (executa `run_all.py` e mostra o log). Abas: Visão geral, Tabela (CSV/XLSX), Empresa (payoff de Merton e distância ao default), Ranking, Sanidade e Tratamento de preços/Exclusões. Sem histórico, o app orienta a rodar o pipeline. Testes: `pytest` (`tests/test_app.py` usa `streamlit.testing.v1.AppTest`).
+
+**Correção de quantidade pelo Yahoo:** depois da normalização de escala, se |ln(E/E_yahoo)| > ln 3 (E_yahoo = ações do Yahoo × último preço do ticker de σ_E) e o ticker não é unit (sufixo 11), a quantidade total passa a ser a do Yahoo, mantida a proporção ON/PN do ITR; flag `qtd substituída pelo Yahoo (grupamento/escala pós-ITR)` (colunas `fator_qtd_yahoo`, `qtd_cvm_antes`).
+
+**Artigo:** `python run_all.py --artigo` (ou `python artigo/gerar_artigo.py [--data AAAA-MM-DD]`) roda `artigo/tabelas.py` (macros em `artigo/tex/stats.tex`), `artigo/figs.py` e `latexmk -xelatex`, gravando `saida/artigo/KMV_B3_artigo.pdf`. Requer MiKTeX (https://miktex.org). `run_kmv.bat` gera o PDF só às sextas. Lista de casos conhecidos em `src/conhecidos.py`.

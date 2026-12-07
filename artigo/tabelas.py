@@ -1,0 +1,289 @@
+"""Estatísticas (macros em tex/stats.tex), tabelas LaTeX e figuras de resultados do artigo. Uso: python tabelas.py [--data AAAA-MM-DD]
+Todo número escrito no texto de artigo.tex vem de uma macro gerada aqui (nomes só com letras, sem colisão)."""
+import os, re, json, numpy as np, pandas as pd
+import matplotlib; matplotlib.use('Agg')
+import matplotlib.pyplot as plt
+import comum, conhecidos
+
+a = comum.args(); DATA, H, OUT = a.data, a.hist, a.out
+os.makedirs(f'{OUT}/tex', exist_ok=True); os.makedirs(f'{OUT}/fig', exist_ok=True)
+
+par = comum.carrega_params(H, DATA)
+R = pd.read_csv(f'{H}/resultado_{DATA}.csv', dtype={'cnpj': str})
+P = pd.read_parquet(f'{H}/precos_{DATA}.parquet')
+S = pd.read_parquet(f'{H}/series_{DATA}.parquet')
+R['raiz'] = R.ticker.fillna(R.tickers_fca.fillna('').str.split(',').str[0]).str[:4]
+R['conhecido'] = conhecidos.caso_conhecido(R)  # lista única em src/conhecidos.py (+ overrides.csv)
+R['corrigida'] = R['flags'].fillna('').str.contains('qtd substituída pelo Yahoo')
+A = R[R.status == 'analisada'].copy()
+last = P.sort_values('date').groupby('ticker').close.last()
+A['E_yahoo'] = A.shares_yahoo * A.ticker.map(last)
+A['razao_mkt'] = A.E / A.E_yahoo
+A['inconsistente'] = ((A.razao_mkt > 3) | (A.razao_mkt < 1 / 3)) & ~A.ticker.str.endswith('11')  # residual, depois da correção
+A['E_antes'] = A.E / A.fator_qtd_yahoo.fillna(1.0)  # E com a quantidade da CVM, antes da substituição
+A['razao_antes'] = A.E_antes / A.E_yahoo
+A['aviso'] = A.corrigida | A.inconsistente
+
+# ------------------------------------------------------------------ formatação
+def esc(s):
+    s = str(s)
+    for x, y in [('\\', '\\textbackslash{}'), ('&', '\\&'), ('%', '\\%'), ('$', '\\$'), ('#', '\\#'), ('_', '\\_'), ('{', '\\{'), ('}', '\\}'), ('~', '\\~{}'), ('^', '\\^{}')]:
+        s = s.replace(x, y)
+    return s
+
+def n3(x):
+    return '--' if pd.isna(x) else f'{x:,.3f}'.replace(',', 'X').replace('.', ',').replace('X', '.')
+
+def m3(x):
+    """Número com 3 casas para macro (texto ou matemática): vírgula protegida e sinal de menos tipográfico."""
+    s = n3(x).replace(',', '{,}')
+    return '\\ensuremath{-}' + s[1:] if s.startswith('-') else s
+
+MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro']
+def data_longa(s):
+    y, m, d = (int(v) for v in str(s)[:10].split('-')); return f'{d} de {MESES[m - 1]} de {y}'
+
+UNI = ['nenhuma', 'uma', 'duas', 'três', 'quatro', 'cinco', 'seis', 'sete', 'oito', 'nove', 'dez', 'onze', 'doze', 'treze', 'catorze', 'quinze', 'dezesseis',
+       'dezessete', 'dezoito', 'dezenove', 'vinte', 'vinte e uma', 'vinte e duas', 'vinte e três', 'vinte e quatro', 'vinte e cinco', 'vinte e seis',
+       'vinte e sete', 'vinte e oito', 'vinte e nove', 'trinta']
+extenso = lambda n: UNI[n] if 0 <= n <= 30 else str(n)  # feminino (concorda com "companhias")
+
+def junta(xs):
+    xs = list(xs)
+    return '' if not xs else xs[0] if len(xs) == 1 else ', '.join(xs[:-1]) + ' e ' + xs[-1]
+
+PEQ = {'de', 'da', 'do', 'das', 'dos', 'e', 'para', 'em', 'a', 'o'}
+def titulo(n):
+    out = []
+    for i, w in enumerate(n.split()):
+        lw = w.lower()
+        if i > 0 and lw in PEQ: out.append(lw)
+        elif w.upper() in ('S.A.', 'S/A', 'SA', 'S.A', 'LTDA'): out.append(w.upper())
+        elif lw in ('cia', 'cia.'): out.append(w.capitalize())
+        elif len(w) <= 3 and w.isalpha(): out.append(w.upper())
+        else: out.append('-'.join(p[:1].upper() + p[1:].lower() for p in w.split('-')))
+    return ' '.join(out)
+
+def nome(e):
+    n = e.razao_social if isinstance(e.razao_social, str) and e.razao_social.strip() else e.empresa
+    n = re.sub(r'\s*-?\s*EM RECUPERA[ÇC][ÃA]O (JUDICIAL|EXTRAJUDICIAL)', '', str(n), flags=re.I).strip(' -')
+    return titulo(n) if n.isupper() else n
+
+def setor_curto(s):
+    s = str(s).replace('Emp. Adm. Part. - ', '')
+    return {'Sem Setor Principal': 'Holdings diversas', 'Const. Civil, Mat. Const. e Decoração': 'Construção Civil, Mat. Constr. e Decoração',
+            'Máqs., Equip., Veíc. e Peças': 'Máquinas, Equipamentos, Veículos e Peças'}.get(s, s)
+
+# nome do setor no meio de uma frase
+ALIAS = {'Construção Civil, Mat. Constr. e Decoração': 'construção civil', 'Saneamento, Serv. Água e Gás': 'saneamento', 'Agricultura (Açúcar, Álcool e Cana)': 'agricultura',
+         'Comércio (Atacado e Varejo)': 'comércio', 'Máquinas, Equipamentos, Veículos e Peças': 'máquinas e veículos', 'Serviços Transporte e Logística': 'transporte e logística'}
+em_frase = lambda s: ALIAS.get(s, s.lower())
+
+A['nome'] = [nome(e) for e in A.itertuples()]
+A['setor_c'] = A.setor.map(setor_curto)
+
+def auc(score, y):
+    s1, s0 = score[y], score[~y]
+    return (np.mean(s1.values[:, None] > s0.values[None, :]) + 0.5 * np.mean(s1.values[:, None] == s0.values[None, :]))
+
+# ------------------------------------------------------------------ estatísticas -> macros
+y = A.conhecido.values.astype(bool); m_ok = ~A.inconsistente.values
+fl = A['flags'].fillna('')
+mot = R[R.status == 'excluída'].motivo_exclusao.value_counts()
+bal = A.data_balanco.mode().iloc[0]
+g5 = A.groupby('setor_c').filter(lambda d: len(d) >= 5)
+gs = g5[g5.setor_c != 'Holdings diversas'].groupby('setor_c').agg(n=('cnpj', 'size'), med=('PD_RN', 'median'), mean=('PD_RN', 'mean')).sort_values('med')
+t30 = A.sort_values(['PD_RN', 'DD'], ascending=[False, True]).head(30)
+corr = A[A.corrigida].sort_values('razao_antes', ascending=False)
+
+M = {}  # nome da macro -> texto
+def put(nome_, v):
+    assert re.fullmatch(r'[A-Za-z]+', nome_), f'nome de macro inválido: {nome_}'; assert nome_ not in M, f'macro duplicada: {nome_}'
+    M[nome_] = m3(v) if isinstance(v, (float, np.floating)) else str(v)
+
+for k, v in dict(
+        DataLonga=data_longa(DATA), DataCurta=f'{DATA[8:10]}/{DATA[5:7]}/{DATA[:4]}', NPreg=int(S.date.nunique()), NUniv=len(R), NAn=len(A), NExc=int((R.status == 'excluída').sum()),
+        NExcSemCotacao=int(mot.get('sem cotação', 0)), NExcFinanceira=int(mot.get('financeira', 0)), NExcCancelado=int(mot.get('registro CVM cancelado', 0)),
+        NExcSemBalanco=int(mot.get('sem balanço', 0)), NExcDPNulo=int(mot.get('DP nulo', 0)),
+        Cdi=par['cdi_pct'], DataCdi=par.get('data_cdi', ''), TaxaR=par['r_continuo'], Premio=par['premio'],
+        DataBalanco=data_longa(bal), NBalanco=int((A.data_balanco == bal).sum()),
+        AucRn=auc(A.PD_RN.reset_index(drop=True), pd.Series(y)), AucRw=auc(A.PD_RW.reset_index(drop=True), pd.Series(y)),
+        AucRnCons=auc(A.PD_RN[m_ok].reset_index(drop=True), pd.Series(y[m_ok])),
+        NConhecidos=int(y.sum()), NDemais=int((~y).sum()),
+        MedRnConh=A.PD_RN[y].median(), MedRnDemais=A.PD_RN[~y].median(), MedDdConh=A.DD[y].median(), MedDdDemais=A.DD[~y].median(),
+        MedRwConh=A.PD_RW[y].median(), MedRwDemais=A.PD_RW[~y].median(),
+        MedPdRn=A.PD_RN.median(), MediaPdRn=A.PD_RN.mean(), NPdZero=int((A.PD_RN < 0.0005).sum()), NPdMeio=int((A.PD_RN > 0.5).sum()),
+        MedAlav=A.alavancagem_DP_V.median(), MedSigmaE=A.sigma_E.median(), MedSigmaV=A.sigma_V.median(),
+        BetaMed=A.beta_V.median(), BetaPCinco=A.beta_V.quantile(.05), BetaPNoventaCinco=A.beta_V.quantile(.95),
+        DriftPP=100 * (A.mu_CAPM - par['cdi_pct'] / 100).median(),
+        Spearman=A[['PD_RN', 'PD_RW']].corr(method='spearman').iloc[0, 1], DifMinima=(A.PD_RW - A.PD_RN).min(),
+        NIterativo=int((A.metodo == 'iterativo').sum()), NDuasEq=int((A.metodo == '2 eq.').sum()), NIngenua=int((A.metodo == 'ingênua').sum()),
+        NIliquidas=int(fl.str.contains('ilíquido').sum()), NRJ=int(fl.str.contains('RJ/falência').sum()), NEscala=int(fl.str.contains('qtd ITR corrigida').sum()),
+        NCorrigidas=int(len(corr)), NInconsistentes=int(A.inconsistente.sum()), ListaCorrigidas=junta(esc(t) for t in corr.ticker),
+        NTopConhecidos=int(t30.conhecido.sum())).items():
+    put(k, v)
+
+# frases que dependem do resultado
+gr = [(rz, nm) for rz, nm in (('WEGE', 'WEG'), ('VALE', 'Vale'), ('PETR', 'Petrobras')) if (A.raiz == rz).any()]
+if gr:
+    rr = [A[A.raiz == rz].iloc[0] for rz, _ in gr]
+    zero = all(x.PD_RN < 0.0005 for x in rr)
+    put('FraseGrandes', f"Entre as maiores companhias, {junta(nm for _, nm in gr)} apresentam DD de {junta(n3(x.DD) for x in rr)}, com "
+        + ('probabilidades nulas a três casas decimais.' if zero else f"$\\PD_{{RN}}$ de {junta(n3(x.PD_RN) for x in rr)}."))
+else: put('FraseGrandes', '')
+
+if len(gs) >= 3:
+    k = min(6, len(gs) // 2)
+    put('FraseSetores', f"{junta(em_frase(s) for s in gs.index[::-1][:k])} concentram as maiores medianas; {junta(em_frase(s) for s in gs.index[:min(5, len(gs) // 2)])}, as menores")
+    gap = (gs['mean'] - gs['med']).idxmax()
+    put('FraseGap', (f"No setor de {em_frase(gap)}, a mediana é {n3(gs.med[gap])}, mas a média é {n3(gs['mean'][gap])}, por conta de poucas companhias muito alavancadas. "
+                     if gs['mean'][gap] - gs.med[gap] > 0.1 else ''))
+else: put('FraseSetores', ''); put('FraseGap', '')
+
+dem = t30[~t30.conhecido]; sdem = dem.setor_c.value_counts().head(3).index
+put('FraseTopConhecidos', f"{extenso(int(t30.conhecido.sum())).capitalize()} delas pertencem ao grupo de referência.")
+put('FraseTopDemais', (f"As {extenso(len(dem))} demais, fora do grupo de referência, concentram-se nos setores de {junta(em_frase(s) for s in sdem)}, com $\\DP/V$ mediano de {n3(dem.alavancagem_DP_V.median())}. " if len(dem) else ''))
+mt = t30.head(10).metodo.value_counts()
+put('FraseTopMetodo', f"Entre as dez primeiras posições, {extenso(int(mt.get('ingênua', 0)))} têm solução pela volatilidade ingênua, {extenso(int(mt.get('2 eq.', 0)))} pelo sistema de duas equações e {extenso(int(mt.get('iterativo', 0)))} pelo método iterativo.")
+
+resid = A[A.inconsistente].sort_values('razao_mkt', ascending=False)
+put('TextoLimiteQtd',
+    (f"Depois da normalização de escala, o valor de mercado $E$ calculado com as quantidades da CVM foi comparado a $E^{{\\text{{Yahoo}}}}$, obtido com as ações em circulação do Yahoo Finance e o último preço do ticker de $\\sigma_E$. "
+     + (f"Em {M['NCorrigidas']} companhias ({M['ListaCorrigidas']}), $|\\ln(E/E^{{\\text{{Yahoo}}}})|$ excedeu $\\ln 3$, o que sugere grupamento ou mudança de escala posterior ao último balanço, e a quantidade total foi substituída pela do Yahoo, mantida a proporção ON/PN do balanço (Tabela~\\ref{{tab:incons}}). "
+        "Essas companhias permanecem marcadas e devem ser lidas com cautela, porque a quantidade do Yahoo não vem de fonte regulatória. "
+        if len(corr) else "Nenhuma companhia exigiu a correção. ")
+     + ('Depois da correção, nenhuma companhia analisada fica com razão fora de $[1/3,\\,3]$. ' if not len(resid) else
+        f"Depois da correção, uma companhia permanece com razão fora de $[1/3,\\,3]$: {esc(resid.ticker.iloc[0])}. " if len(resid) == 1 else
+        f"Depois da correção, {extenso(len(resid))} companhias permanecem com razão fora de $[1/3,\\,3]$: {junta(esc(t) for t in resid.ticker)}. ")
+     + 'Para units (sufixo 11), a comparação não se aplica e elas foram desconsideradas nesse teste.'))
+
+# nomes de macro: só letras e sem colisão
+with open(f'{OUT}/tex/stats.tex', 'w', encoding='utf-8') as f:
+    for k, v in M.items(): f.write(f'\\newcommand{{\\st{k}}}{{{v}}}\n')
+json.dump(M, open(f'{OUT}/tex/stats.json', 'w', encoding='utf-8'), indent=1, ensure_ascii=False)
+
+# ------------------------------------------------------------------ tabelas
+# construção da amostra
+rot = {'sem cotação': 'Sem cotação no período (ticker deslistado ou desatualizado no FCA)', 'financeira': 'Instituições financeiras, seguradoras e holdings financeiras',
+       'registro CVM cancelado': 'Registro na CVM cancelado', 'sem balanço': 'Sem demonstração financeira disponível', 'DP nulo': 'Ponto de default nulo'}
+L = ['\\begin{tabular}{lr}', '\\toprule', 'Etapa & Companhias \\\\', '\\midrule', f'Companhias com ações em bolsa no FCA & {len(R)} \\\\']
+for k, v in mot.items(): L.append(f'\\quad (--) {rot.get(k, esc(k))} & {v} \\\\')
+L += ['\\midrule', f'Companhias analisadas & {len(A)} \\\\', '\\bottomrule', '\\end{tabular}']
+open(f'{OUT}/tex/tab_amostra.tex', 'w', encoding='utf-8').write('\n'.join(L))
+
+# métodos e tratamentos
+fs = fl.str.split('; ').explode()
+fs = fs[fs != ''].str.replace(r'\(\d+ pregões\)', '', regex=True).str.replace(r'\(\d{4}-\d{2}-\d{2}\)', '', regex=True).str.strip()
+fc = fs.value_counts()
+rotf = {'qtd ITR corrigida (escala ×10^k)': 'Quantidade de ações normalizada (escala $\\times 10^k$)', 'ilíquido': 'Ilíquida (negociada em menos de 80\\% dos pregões)',
+        'qtd substituída pelo Yahoo (grupamento/escala pós-ITR)': 'Quantidade substituída pela do Yahoo (grupamento ou escala posterior ao balanço)',
+        'preço defasado': 'Último preço anterior ao último pregão da amostra', 'emissão/conversão (sem confirmação de preço)': 'Emissão/conversão sem confirmação no preço',
+        'RJ/falência (CVM)': 'Em recuperação judicial ou falência (cadastro CVM)', 'σ_V≈0: verificar dados': 'Solução iterativa com $\\sigma_V<0{,}050$',
+        'ON sem cotação: preço PN': 'ON sem cotação (preço da PN)', 'solução degenerada → σ_V ingênua (Bharath-Shumway)': 'Solução degenerada: $\\sigma_V$ ingênua',
+        'PN sem cotação: preço ON': 'PN sem cotação (preço da ON)', 'várias classes PN: preço da mais líquida': 'Várias classes PN (preço da mais líquida)',
+        'emissão/conversão': 'Emissão/conversão com quebra de preço', 'fallback 2 eq.': 'Sistema de duas equações', 'E ≪ DP: σ_V ingênua (Bharath-Shumway)': '$E \\ll DP$: $\\sigma_V$ ingênua',
+        'qtd sem validação externa': 'Quantidade sem validação externa', 'preço derivado da unit': 'Preço derivado da unit', 'grupamento/desdobramento': 'Grupamento/desdobramento',
+        'σ_V > σ_E: inconsistente': '$\\sigma_V>\\sigma_E$ (recálculo)', 'reestruturação externa (Chapter 11)': 'Reestruturação no exterior (Chapter 11)',
+        'trimestre de qtd descartado (erro de dado)': 'Trimestre de quantidade descartado', 'erro de preço removido': 'Cotações espúrias removidas (Hampel)',
+        'quebra estrutural em V_t': 'Quebra estrutural em $V_t$'}
+L = ['\\begin{tabular}{lr}', '\\toprule', 'Marcador & Companhias \\\\', '\\midrule']
+for k, v in fc.items(): L.append(f'{rotf.get(k, esc(k))} & {v} \\\\')
+L += ['\\bottomrule', '\\end{tabular}']
+open(f'{OUT}/tex/tab_flags.tex', 'w', encoding='utf-8').write('\n'.join(L))
+
+# setores
+g = A.groupby('setor_c').agg(n=('cnpj', 'size'), dd=('DD', 'median'), rn=('PD_RN', 'median'), rnm=('PD_RN', 'mean'), rw=('PD_RW', 'median')).sort_values(['rn', 'n'], ascending=[False, False])
+L = ['\\begin{tabular}{lrrrrr}', '\\toprule', 'Setor (CVM) & $n$ & DD med. & PD$_{RN}$ med. & PD$_{RN}$ média & PD$_{RW}$ med. \\\\', '\\midrule']
+for s, e in g.iterrows(): L.append(f'{esc(s)} & {int(e.n)} & {n3(e.dd)} & {n3(e.rn)} & {n3(e.rnm)} & {n3(e.rw)} \\\\')
+L += ['\\midrule', f'Total & {len(A)} & {n3(A.DD.median())} & {n3(A.PD_RN.median())} & {n3(A.PD_RN.mean())} & {n3(A.PD_RW.median())} \\\\', '\\bottomrule', '\\end{tabular}']
+open(f'{OUT}/tex/tab_setor.tex', 'w', encoding='utf-8').write('\n'.join(L))
+
+# top 30
+mk_ = lambda e: ('$^{a}$' if e.conhecido else '') + ('$^{b}$' if e.aviso else '')
+L = ['\\begin{tabular}{rllrrrrrl}', '\\toprule', '\\# & Companhia & Ticker & DP/V & $\\sigma_V$ & DD & PD$_{RN}$ & PD$_{RW}$ & Método \\\\', '\\midrule']
+for i, e in enumerate(t30.itertuples(), 1):
+    L.append(f'{i} & {esc(e.nome)}{mk_(e)} & {e.ticker} & {n3(e.alavancagem_DP_V)} & {n3(e.sigma_V)} & {n3(e.DD)} & {n3(e.PD_RN)} & {n3(e.PD_RW)} & {e.metodo} \\\\')
+L += ['\\bottomrule', '\\end{tabular}']
+open(f'{OUT}/tex/tab_top30.tex', 'w', encoding='utf-8').write('\n'.join(L))
+
+# sanidade
+L = ['\\begin{tabular}{lrrrr}', '\\toprule', 'Grupo & $n$ & DD med. & PD$_{RN}$ med. & PD$_{RW}$ med. \\\\', '\\midrule',
+     f'RJ, falência ou estresse conhecido & {int(y.sum())} & {n3(A.DD[y].median())} & {n3(A.PD_RN[y].median())} & {n3(A.PD_RW[y].median())} \\\\',
+     f'Demais & {int((~y).sum())} & {n3(A.DD[~y].median())} & {n3(A.PD_RN[~y].median())} & {n3(A.PD_RW[~y].median())} \\\\', '\\midrule',
+     f'AUC (separação entre os grupos) & & & {M["AucRn"]} & {M["AucRw"]} \\\\', '\\bottomrule', '\\end{tabular}']
+open(f'{OUT}/tex/tab_sanidade.tex', 'w', encoding='utf-8').write('\n'.join(L))
+kc = A[A.conhecido].sort_values('PD_RN', ascending=False)
+L = ['\\begin{tabular}{llrrrl}', '\\toprule', 'Companhia & Ticker & DD & PD$_{RN}$ & Percentil & Situação \\\\', '\\midrule']
+for e in kc.itertuples():
+    pct = (A.PD_RN <= e.PD_RN).mean()
+    sit = 'RJ/falência' if 'RJ/falência' in str(e.flags) else ('Chapter 11' if 'Chapter 11' in str(e.flags) else 'estresse conhecido')
+    if 'EXTRAJUDICIAL' in str(e.situacao_emissor): sit = 'rec. extrajudicial'
+    L.append(f'{esc(e.nome)} & {e.ticker} & {n3(e.DD)} & {n3(e.PD_RN)} & {n3(pct)} & {sit} \\\\')
+L += ['\\bottomrule', '\\end{tabular}']
+open(f'{OUT}/tex/tab_conhecidos.tex', 'w', encoding='utf-8').write('\n'.join(L))
+
+# quantidades corrigidas pelo Yahoo (e eventuais resíduos)
+L = ['\\begin{tabular}{llrrrr}', '\\toprule', 'Companhia & Ticker & $E$ antes (R\\$ mi) & $E$ depois (R\\$ mi) & Razão antes & Razão depois \\\\', '\\midrule']
+tab_c = pd.concat([corr, resid[~resid.corrigida]])
+for e in tab_c.itertuples():
+    L.append(f'{esc(e.nome)} & {e.ticker} & {n3(e.E_antes / 1e6)} & {n3(e.E / 1e6)} & {n3(e.razao_antes)} & {n3(e.razao_mkt)} \\\\')
+if tab_c.empty: L.append('\\multicolumn{6}{c}{Nenhuma companhia} \\\\')
+L += ['\\bottomrule', '\\end{tabular}']
+open(f'{OUT}/tex/tab_incons.tex', 'w', encoding='utf-8').write('\n'.join(L))
+
+# apêndice A: tabela completa; apêndice B: fichas (ordem: setor, nome)
+B = A.sort_values(['setor_c', 'nome'])
+L = ['\\begin{longtable}{llrrrrrrr}', '\\caption{Resultados por companhia (ordenados por setor e nome).}\\label{tab:completa}\\\\', '\\toprule',
+     'Companhia & Ticker & $E$ & $DP$ & $V$ & $\\sigma_V$ & DD & PD$_{RN}$ & Fig. \\\\', '\\midrule', '\\endfirsthead',
+     '\\toprule', 'Companhia & Ticker & $E$ & $DP$ & $V$ & $\\sigma_V$ & DD & PD$_{RN}$ & Fig. \\\\', '\\midrule', '\\endhead',
+     '\\bottomrule', '\\multicolumn{9}{p{0.97\\linewidth}}{\\footnotesize $E$, $DP$ e $V$ em R\\$ milhões. $^{a}$ RJ, falência ou estresse conhecido. $^{b}$ Quantidade de ações substituída pela do Yahoo Finance ou ainda inconsistente com o mercado (Seção~\\ref{sec:limites}).}\\\\', '\\endfoot']
+sec = None
+for e in B.itertuples():
+    if e.setor_c != sec:
+        sec = e.setor_c; L.append(f'\\multicolumn{{9}}{{l}}{{\\textit{{{esc(sec)}}}}} \\\\')
+    L.append(f'\\quad {esc(e.nome if len(e.nome) <= 40 else e.nome[:38].rstrip() + "...")}{mk_(e)} & {e.ticker} & {n3(e.E / 1e6)} & {n3(e.DP / 1e6)} & {n3(e.V / 1e6)} & {n3(e.sigma_V)} & {n3(e.DD)} & {n3(e.PD_RN)} & \\ref{{fig:{e.ticker}}} \\\\')
+L += ['\\end{longtable}']
+open(f'{OUT}/tex/tab_completa.tex', 'w', encoding='utf-8').write('\n'.join(L))
+
+fdata = lambda s: f'{s[8:10]}/{s[5:7]}/{s[:4]}' if isinstance(s, str) else '--'
+F = []; sec = None
+for e in B.itertuples():
+    if e.setor_c != sec:
+        sec = e.setor_c; F.append(f'\\subsection*{{{esc(sec)}}}\\addcontentsline{{toc}}{{subsection}}{{{esc(sec)}}}')
+    flags = '; '.join(rotf.get(re.sub(r'\s*\((\d+ pregões|\d{4}-\d{2}-\d{2})\)', '', x).strip(), esc(x)) for x in str(e.flags).split('; ') if x and x != 'nan')
+    cap = (f'\\textbf{{{esc(e.nome)} ({e.ticker})}}, {esc(e.setor_c)}. '
+           f'$E$ = R\\$ {n3(e.E / 1e6)} mi; $DP$ = R\\$ {n3(e.DP / 1e6)} mi; $V$ = R\\$ {n3(e.V / 1e6)} mi; $DP/V$ = {n3(e.alavancagem_DP_V)}; '
+           f'$\\sigma_E$ = {n3(e.sigma_E)}; $\\sigma_V$ = {n3(e.sigma_V)}; $\\beta_V$ = {n3(e.beta_V)}. '
+           f'DD$_{{RN}}$ = {n3(e.DD)}, PD$_{{RN}}$ = {n3(e.PD_RN)}; DD$_{{RW}}$ = {n3(e.DD_RW)}, PD$_{{RW}}$ = {n3(e.PD_RW)}. '
+           f'Método: {e.metodo}; balanço de {fdata(e.data_balanco)}.' + (f' Marcadores: {flags}.' if flags else '')
+           + (' \\textit{Quantidade de ações substituída pela do Yahoo Finance: ler com cautela.}' if e.corrigida else '')
+           + (' \\textit{Quantidade de ações inconsistente com o mercado: ler com cautela.}' if e.inconsistente else ''))
+    F.append(f'\\begin{{figure}}[H]\\centering\\includegraphics[width=\\linewidth]{{fig/emp/{e.ticker}.pdf}}\\caption{{{cap}}}\\label{{fig:{e.ticker}}}\\end{{figure}}')
+open(f'{OUT}/tex/fichas.tex', 'w', encoding='utf-8').write('\n'.join(F))
+
+# ------------------------------------------------------------------ figuras de resultados
+K, G1, G2 = '0.0', '0.35', '0.7'
+with plt.rc_context(comum.rc()):
+    fig, ax = plt.subplots(figsize=(3.3, 2.4))
+    dd = A.DD.clip(-4, 12)
+    ax.hist(dd[~A.conhecido], bins=np.arange(-4, 12.5, 0.5), color=G2, label='Demais')
+    ax.hist(dd[A.conhecido], bins=np.arange(-4, 12.5, 0.5), color=K, histtype='step', lw=1.0, label='RJ/estresse conhecido')
+    ax.set_xlabel('Distância ao default (DD), truncada em [$-4$, 12]'); ax.set_ylabel('Companhias'); ax.legend(fontsize=7.5)
+    fig.tight_layout(pad=.3); fig.savefig(f'{OUT}/fig/res_dd_hist.pdf'); plt.close(fig)
+
+    fig, ax = plt.subplots(figsize=(3.3, 2.4))
+    mk = A.conhecido
+    ax.scatter(A.alavancagem_DP_V[~mk], A.sigma_V[~mk], s=8, facecolors='none', edgecolors=G1, lw=.5, label='Demais')
+    ax.scatter(A.alavancagem_DP_V[mk], A.sigma_V[mk], s=10, color=K, marker='x', lw=.7, label='RJ/estresse conhecido')
+    ax.set_xlim(0, 4.5); ax.set_ylim(0, 1.2); ax.set_xlabel('Alavancagem $DP/V$'); ax.set_ylabel('$\\sigma_V$'); ax.legend(fontsize=7, loc='upper right')
+    fig.tight_layout(pad=.3); fig.savefig(f'{OUT}/fig/res_scatter.pdf'); plt.close(fig)
+
+    ordem = g5.groupby('setor_c').PD_RN.median().sort_values().index
+    fig, ax = plt.subplots(figsize=(6.6, 3.4))
+    ax.boxplot([g5[g5.setor_c == s].PD_RN for s in ordem], vert=False, widths=.55, patch_artist=True,
+               boxprops=dict(facecolor='0.88', lw=.6), medianprops=dict(color=K, lw=1.1), whiskerprops=dict(lw=.6), capprops=dict(lw=.6),
+               flierprops=dict(marker='o', ms=2.5, mfc='none', mec=G1, mew=.5))
+    ax.set_yticks(range(1, len(ordem) + 1), [f'{s} ($n$={len(g5[g5.setor_c == s])})' for s in ordem], fontsize=7.5)
+    ax.set_xlabel('PD$_{RN}$ (horizonte de 1 ano)')
+    fig.tight_layout(pad=.3); fig.savefig(f'{OUT}/fig/res_pd_setor.pdf'); plt.close(fig)
+print(f'tabelas.py: rodada {DATA}; {len(M)} macros; {len(A)} analisadas; AUC PD_RN {M["AucRn"]}; corrigidas {len(corr)}')

@@ -5,15 +5,13 @@ R = pd.read_csv(os.path.join(W, 'resultado.csv'), dtype={'cnpj': str})
 MI = 1e6
 for c in ['E', 'DP', 'V', 'PC', 'PNC']: R[c + '_mi'] = R[c] / MI
 
-# casos conhecidos de RJ/estresse para checagem (ajuste a lista se quiser)
-CONHECIDOS = ['AZUL', 'GOLL', 'AMER', 'OIBR', 'LIGT', 'AMBP', 'AGXY', 'SEQL', 'AERI', 'IFCM', 'RCSL', 'TEKA', 'OSXB',
-              'CVCB', 'CASH', 'RAIZ', 'BHIA', 'GFSA', 'TCSA', 'RPMG', 'SGPS', 'CTNM', 'HBTS', 'MRFG']
-OVR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'overrides.csv')
-ovr = pd.read_csv(OVR, dtype=str).dropna(subset=['raiz']) if os.path.exists(OVR) else pd.DataFrame(columns=['raiz', 'flag', 'observacao'])
-CONHECIDOS = sorted(set(CONHECIDOS) | set(ovr.raiz))  # overrides manuais contam como caso conhecido
+# casos conhecidos de RJ/estresse: lista única em src/conhecidos.py
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import conhecidos
+ovr = conhecidos.overrides()
 R['raiz'] = R.ticker.fillna(R.tickers_fca.fillna('').str.split(',').str[0]).str[:4]
 R['override'] = R.raiz.map(ovr.groupby('raiz').observacao.first()).fillna('')
-R['caso_conhecido'] = R.raiz.isin(CONHECIDOS) | R['flags'].fillna('').str.contains('RJ/falência')
+R['caso_conhecido'] = conhecidos.caso_conhecido(R)
 
 COLS = {'empresa': 'Empresa', 'razao_social': 'Razão social', 'cnpj': 'CNPJ', 'setor': 'Setor (CVM)', 'ticker': 'Ticker (σ_E)',
         'data_preco': 'Data do preço', 'data_balanco': 'Data do balanço', 'fonte_balanco': 'Fonte do balanço',

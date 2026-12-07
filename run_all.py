@@ -1,7 +1,7 @@
 """Pipeline completo Merton/KMV B3. Uso (na pasta do repo):
     pip install -r requirements.txt
-    python run_all.py
-Gera saida/KMV_B3_<data>.xlsx"""
+    python run_all.py [--artigo]
+Gera saida/KMV_B3_<data>.xlsx; com --artigo, também o PDF saida/artigo/KMV_B3_artigo.pdf (artigo/gerar_artigo.py)."""
 import datetime as dt, io, json, os, subprocess, sys, urllib.request, zipfile
 import pandas as pd, yfinance as yf
 
@@ -67,6 +67,11 @@ for i in range(0, len(tick), 50):
                                    adjclose=q['Adj Close'], volume=q['Volume'])))
     print(f'preços {min(i + 50, len(tick))}/{len(tick)}')
 
+# 3a) Nova tentativa para tickers sem preço (falhas transitórias do Yahoo, ex.: timeout)
+_sem = [t for t in tick if t not in {x for d in L for x in d.ticker.unique()}]
+if _sem:
+    L += baixa_precos(_sem); print('nova tentativa:', len(_sem), 'tickers; recuperados:', len(_sem) - len([t for t in _sem if t not in {x for d in L for x in d.ticker.unique()}]))
+
 # 3b) Tickers desatualizados: sem preço -> mesma raiz com sufixos 3,4,5,6,11 (>= 20 pregões nos últimos 60 dias)
 #     e mapa manual (src/ticker_map.csv). A classe (ON/PN/UNIT) vem do sufixo.
 CLASSE = {'3': 'ON', '4': 'PN', '5': 'PN', '6': 'PN', '11': 'UNIT'}
@@ -131,3 +136,8 @@ if os.path.exists(_tr): shutil.copy(_tr, os.path.join(HIST, f'tratamento_{ult}.c
 json.dump(dict(data=ult, cdi_pct=float(cdi['valor']), data_cdi=cdi['data'], r_continuo=float(__import__('math').log(1 + float(cdi['valor']) / 100)), premio=PREMIO),
           open(os.path.join(HIST, f'params_{ult}.json'), 'w'))
 print('histórico:', ult)
+
+# 6) Artigo em PDF (opcional): não interrompe o pipeline se falhar
+if '--artigo' in sys.argv:
+    r = subprocess.run([sys.executable, os.path.join(BASE, 'artigo', 'gerar_artigo.py'), '--data', ult])
+    if r.returncode != 0: print('AVISO: geração do artigo falhou (código', r.returncode, '); o restante da rodada está salvo.')
