@@ -5,6 +5,7 @@ Gera saida/KMV_B3_<data>.xlsx"""
 import datetime as dt, io, json, os, subprocess, sys, urllib.request, zipfile
 import pandas as pd, yfinance as yf
 
+os.environ.setdefault('PYTHONIOENCODING', 'utf-8')  # saída UTF-8 também em subprocessos
 BASE = os.path.dirname(os.path.abspath(__file__))
 RAW, WORK, OUT = (os.path.join(BASE, d) for d in ('raw', 'work', 'saida'))
 for d in (RAW, WORK, OUT): os.makedirs(d, exist_ok=True)
@@ -33,8 +34,24 @@ cdi = json.loads(get('https://api.bcb.gov.br/dados/serie/bcdata.sgs.4389/dados/u
 print('CDI', cdi)
 
 # 3) Preços yfinance (até D-1)
-tick = sorted(pd.read_csv(os.path.join(WORK, 'tickers.csv')).ticker)
+tkdf = pd.read_csv(os.path.join(WORK, 'tickers.csv'), dtype={'ticker': str})
+tick = sorted(tkdf.ticker)
 L = []
+
+def baixa_precos(tickers):
+    out = []
+    for i in range(0, len(tickers), 50):
+        lote = [x + '.SA' for x in tickers[i:i + 50]]
+        d = yf.download(lote, start=hoje - dt.timedelta(days=430), end=hoje, auto_adjust=False,
+                        group_by='ticker', progress=False, threads=True)
+        for x in lote:
+            if x not in d.columns.get_level_values(0): continue
+            q = d[x].dropna(subset=['Close']).reset_index()
+            if q.empty: continue
+            out.append(pd.DataFrame(dict(ticker=x[:-3], date=q['Date'].dt.date, close=q['Close'],
+                                         adjclose=q['Adj Close'], volume=q['Volume'])))
+    return out
+
 for i in range(0, len(tick), 50):
     lote = [x + '.SA' for x in tick[i:i + 50]]
     d = yf.download(lote, start=hoje - dt.timedelta(days=430), end=hoje, auto_adjust=False,
@@ -46,8 +63,52 @@ for i in range(0, len(tick), 50):
         L.append(pd.DataFrame(dict(ticker=x[:-3], date=q['Date'].dt.date, close=q['Close'],
                                    adjclose=q['Adj Close'], volume=q['Volume'])))
     print(f'preços {min(i + 50, len(tick))}/{len(tick)}')
-precos = os.path.join(WORK, 'precos.csv'); pd.concat(L).to_csv(precos, index=False)
+
+# 3b) Tickers desatualizados: sem preço -> mesma raiz com sufixos 3,4,5,6,11 (>= 20 pregões nos últimos 60 dias)
+#     e mapa manual (src/ticker_map.csv). A classe (ON/PN/UNIT) vem do sufixo.
+CLASSE = {'3': 'ON', '4': 'PN', '5': 'PN', '6': 'PN', '11': 'UNIT'}
+P0 = pd.concat(L); com_preco = set(P0.ticker)
+faltam = [t for t in tick if t not in com_preco]
+conhecidos = set(tick)
+cand = {t: [t[:4] + sfx for sfx in CLASSE if t[:4] + sfx not in conhecidos] for t in faltam}
+manual = pd.read_csv(os.path.join(BASE, 'src', 'ticker_map.csv'), dtype=str).dropna(subset=['antigo', 'novo'])
+manual = {a.strip().upper(): n.strip().upper() for a, n in zip(manual.antigo, manual.novo)}
+extra = sorted({c for v in cand.values() for c in v} | set(manual.values()))
+_n = baixa_precos(extra) if extra else []
+Pn = pd.concat(_n) if _n else pd.DataFrame(columns=P0.columns)
+corte = hoje - dt.timedelta(days=60)
+n60 = Pn[Pn.date >= corte].groupby('ticker').size().to_dict() if len(Pn) else {}
+remap = []
+for antigo in faltam:
+    for novo in cand[antigo]:
+        if n60.get(novo, 0) >= 20 and novo not in {r['novo'] for r in remap}:
+            remap.append(dict(antigo=antigo, novo=novo, origem='auto', pregoes_60d=n60[novo], observacao=''))
+    if antigo in manual and manual[antigo] in set(Pn.ticker) | com_preco and manual[antigo] not in {r['novo'] for r in remap}:
+        remap.append(dict(antigo=antigo, novo=manual[antigo], origem='manual', pregoes_60d=n60.get(manual[antigo], 0), observacao=''))
+RM = pd.DataFrame(remap, columns=['antigo', 'novo', 'origem', 'pregoes_60d', 'observacao'])
+RM.to_csv(os.path.join(WORK, 'ticker_map_auto.csv'), index=False)
+print('remapeados:', len(RM)); print(RM.to_string(index=False))
+if len(RM):
+    L.append(Pn[Pn.ticker.isin(RM.novo)])
+    base = tkdf.set_index('ticker')
+    novos = []
+    for _, m in RM.iterrows():
+        o = base.loc[m.antigo]; sfx = m.novo[4:]
+        novos.append(dict(cnpj=o.cnpj, Nome_Empresarial=o.Nome_Empresarial, ticker=m.novo, classe=CLASSE.get(sfx, 'PN'),
+                          Segmento=o.Segmento, qtd_on_unit=float('nan'), qtd_pn_unit=float('nan'), remapeado_de=m.antigo))
+    tkdf = pd.concat([tkdf, pd.DataFrame(novos)], ignore_index=True)
+tkdf.to_csv(os.path.join(WORK, 'tickers.csv'), index=False)
+precos = os.path.join(WORK, 'precos.csv'); PP = pd.concat(L); PP.to_csv(precos, index=False)
 
 # 4) Modelo + planilha
 subprocess.run([sys.executable, os.path.join(BASE, 'src', 'kmv.py'), WORK, precos, cdi['valor']], check=True)
 subprocess.run([sys.executable, os.path.join(BASE, 'src', 'relatorio.py'), WORK, OUT, cdi['valor'], cdi['data']], check=True)
+
+# 5) Histórico: resultado completo + preços dos tickers usados (sobrescreve se a data já existir)
+HIST = os.path.join(OUT, 'historico'); os.makedirs(HIST, exist_ok=True)
+ult = max(PP.date).isoformat()
+res = pd.read_csv(os.path.join(WORK, 'resultado.csv'), dtype={'cnpj': str})
+res.to_csv(os.path.join(HIST, f'resultado_{ult}.csv'), index=False)
+usados = set(','.join(res.tickers_preco.dropna()).split(',')) | set(res.ticker.dropna()); usados.discard('')
+PP[PP.ticker.isin(usados)].to_parquet(os.path.join(HIST, f'precos_{ult}.parquet'), index=False)
+print('histórico:', ult)

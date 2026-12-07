@@ -1,7 +1,34 @@
 """Monta base CVM: tickers, setor, balanço (PC, PNC) e ações em circulação."""
-import sys, pandas as pd, numpy as np
+import sys, re, unicodedata, pandas as pd, numpy as np
 RAW = sys.argv[1]; OUT = sys.argv[2]; ANO = int(sys.argv[3]) if len(sys.argv) > 3 else 2026
 rd = lambda p: pd.read_csv(f"{RAW}/{p}", sep=';', encoding='latin1', dtype=str)
+
+# --- parse da composição das units (ex.: "1 ON e 2 PN", "1 KLBN3 + 4 KLBN4"); NaN se não interpretável
+def _classe_tok(t):
+    if re.fullmatch(r'ON|ORDINARIAS?', t): return 'ON'
+    if re.fullmatch(r'PN[A-Z]?S?|PREFERENCIAIS|PREFERENCIAL', t): return 'PN'
+    m = re.fullmatch(r'[A-Z0-9]{4}(\d{1,2})', t)
+    if m: return 'ON' if m.group(1) == '3' else ('PN' if m.group(1) in ('4', '5', '6', '7', '8') else None)
+    return None
+
+def parse_unit(txt):
+    if not isinstance(txt, str): return (np.nan, np.nan)
+    z = unicodedata.normalize('NFKD', txt).encode('ascii', 'ignore').decode().upper()
+    q = {'ON': 0, 'PN': 0}
+    for part in re.split(r'\s*(?:\+|/|,|;|&)\s*|\s+E\s+', z.strip()):
+        m = re.fullmatch(r'(\d+)\s*X?\s*(?:ACOES?\s+|ACAO\s+)?([A-Z0-9]+)', part.strip())
+        c = _classe_tok(m.group(2)) if m else None
+        if c is None: return (np.nan, np.nan)
+        q[c] += int(m.group(1))
+    return (float(q['ON']), float(q['PN'])) if q['ON'] > 0 and q['PN'] > 0 else (np.nan, np.nan)
+
+# --- nomes com acentuação quebrada (mojibake utf8 lido como latin1)
+def fix_nome(s, fca):
+    if not isinstance(s, str): return fca
+    if re.search(r'Ã(?![A-Z ,.\-/)]|$)', s):
+        try: return s.encode('latin1').decode('utf8')
+        except (UnicodeEncodeError, UnicodeDecodeError): return fca
+    return s
 
 # --- tickers (FCA 2026, fallback FCA 2025 para CNPJ ausente)
 def vm(year):
@@ -17,7 +44,9 @@ except FileNotFoundError:
     pass
 v['ticker'] = v.Codigo_Negociacao.str.strip().str.upper()
 v['classe'] = np.select([v.Valor_Mobiliario.eq('Units'), v.Valor_Mobiliario.eq('Ações Ordinárias')], ['UNIT', 'ON'], 'PN')
-tk = v[['CNPJ_Companhia', 'Nome_Empresarial', 'ticker', 'classe', 'Segmento']].rename(columns={'CNPJ_Companhia': 'cnpj'})
+u = v.Composicao_BDR_Unit.where(v.classe == 'UNIT').map(parse_unit)
+v['qtd_on_unit'] = u.map(lambda x: x[0] if isinstance(x, tuple) else np.nan); v['qtd_pn_unit'] = u.map(lambda x: x[1] if isinstance(x, tuple) else np.nan)
+tk = v[['CNPJ_Companhia', 'Nome_Empresarial', 'ticker', 'classe', 'Segmento', 'qtd_on_unit', 'qtd_pn_unit']].rename(columns={'CNPJ_Companhia': 'cnpj'})
 tk = tk[tk.ticker.str.match(r'^[A-Z0-9]{4}\d{1,2}$')].drop_duplicates('ticker')
 
 # --- cadastro
@@ -64,7 +93,9 @@ m = B.qt_on.isna()
 B.loc[m, 'qt_on'] = B.loc[m, 'cnpj'].map(Cl.qt_on); B.loc[m, 'qt_pn'] = B.loc[m, 'cnpj'].map(Cl.qt_pn)
 
 emp = tk.groupby('cnpj').agg(nome_fca=('Nome_Empresarial', 'first'), tickers=('ticker', lambda s: ','.join(sorted(s)))).reset_index()
-emp = emp.merge(cad, on='cnpj', how='left').merge(B[['cnpj', 'dt_bal', 'fonte', 'PC', 'PNC', 'qt_on', 'qt_pn']], on='cnpj', how='left')
+emp = emp.merge(cad, on='cnpj', how='left')
+for c in ['DENOM_COMERC', 'DENOM_SOCIAL']: emp[c] = [fix_nome(a, b) for a, b in zip(emp[c], emp.nome_fca)]
+emp = emp.merge(B[['cnpj', 'dt_bal', 'fonte', 'PC', 'PNC', 'qt_on', 'qt_pn']], on='cnpj', how='left')
 tk.to_csv(f"{OUT}/tickers.csv", index=False); emp.to_csv(f"{OUT}/empresas.csv", index=False)
 print(len(tk), 'tickers;', len(emp), 'empresas;', emp.dt_bal.value_counts().head(6).to_dict(), '; sem balanço', emp.dt_bal.isna().sum())
 print(emp.fonte.value_counts().to_dict())

@@ -1,6 +1,6 @@
 """Merton/KMV 1 ano. Uso: python kmv.py <work_dir> <precos.csv> <r_anual_cdi_%>
 precos.csv (longo): ticker,date,close,adjclose,volume  (ticker sem .SA)"""
-import sys, numpy as np, pandas as pd
+import sys, os, numpy as np, pandas as pd
 from scipy.stats import norm
 from scipy.optimize import brentq, fsolve
 W, PRE, CDI = sys.argv[1], sys.argv[2], float(sys.argv[3])
@@ -48,6 +48,12 @@ def kmv_2eq(E, D, sE):
     return np.exp(x[0]), np.exp(x[1])
 
 emp = pd.read_csv(f"{W}/empresas.csv", dtype={'cnpj': str}); tk = pd.read_csv(f"{W}/tickers.csv", dtype=str)
+for c in ('qtd_on_unit', 'qtd_pn_unit'): tk[c] = pd.to_numeric(tk[c], errors='coerce')
+if 'remapeado_de' not in tk: tk['remapeado_de'] = np.nan
+# overrides manuais: raiz do ticker -> flag
+OVR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'overrides.csv')
+ovr = pd.read_csv(OVR, dtype=str).dropna(subset=['raiz']) if os.path.exists(OVR) else pd.DataFrame(columns=['raiz', 'flag'])
+ovr_flag = ovr.groupby('raiz').flag.apply(list).to_dict()
 P = pd.read_csv(PRE, parse_dates=['date']).sort_values(['ticker', 'date'])
 cal = np.sort(P.date.unique())[-N_PREG:]; d_ult = cal[-1]
 P = P[P.date.isin(cal)]
@@ -68,6 +74,8 @@ for _, e in emp.iterrows():
     px = P[P.ticker.isin(t.ticker)]
     liq = px.groupby('ticker').agg(vf=('vfin', 'sum'), dias=('volume', lambda s: (s > 0).sum()))
     if motivo is None and (liq.empty or liq.vf.max() <= 0): motivo = 'sem cotação'
+    for raiz in sorted({x[:4] for x in str(e.tickers).split(',')} & set(ovr_flag)): flags += ovr_flag[raiz]
+    if motivo is None and t.remapeado_de.notna().any() and set(t.ticker[t.remapeado_de.notna()]) & set(liq.index): flags.append('ticker remapeado')
     if motivo is None:
         tmain = liq.vf.idxmax(); out['ticker'] = tmain
         out['classe_sigma'] = t.set_index('ticker').classe[tmain]
@@ -83,11 +91,29 @@ for _, e in emp.iterrows():
             return max(cand, key=lambda x: liq.vf[x]) if cand else None
         on, pn = best('ON'), best('PN')
         qon, qpn = float(e.qt_on or 0), float(e.qt_pn or 0)
+        usados = {tmain}
+        # preço via unit (dia a dia): antes do fallback "ON sem cotação: preço PN"
+        need_on, need_pn = qon > 0 and on is None, qpn > 0 and pn is None
+        if need_on or need_pn:
+            ut = t[(t.classe == 'UNIT') & t.qtd_on_unit.notna() & t.qtd_pn_unit.notna() & t.ticker.isin(liq.index)]
+            ut = ut[ut.ticker.map(liq.vf) > 0]
+            if not ut.empty:
+                u = ut.loc[ut.ticker.map(liq.vf).idxmax()]; a, b = u.qtd_on_unit, u.qtd_pn_unit; Pu = wide[u.ticker]
+                pos = lambda x: x.where(x > 0).ffill()
+                if on is None and pn is None:
+                    wide['ON_unit'] = wide['PN_unit'] = pos(Pu / (a + b)); on, pn = 'ON_unit', 'PN_unit'
+                elif on is not None and pn is None:
+                    wide['PN_unit'] = pos((Pu - a * wide[on]) / b); pn = 'PN_unit'; usados.add(on)
+                elif pn is not None and on is None:
+                    wide['ON_unit'] = pos((Pu - b * wide[pn]) / a); on = 'ON_unit'; usados.add(pn)
+                usados.add(u.ticker); flags.append('preço derivado da unit')
         if qon > 0 and on is None: flags.append('ON sem cotação: preço PN'); on = pn
         if qpn > 0 and pn is None: flags.append('PN sem cotação: preço ON'); pn = on
         if on is None and pn is None: motivo = 'sem cotação ON/PN'
         elif sum(1 for x in cls.index if cls[x] == 'PN' and x in liq.index) > 1: flags.append('várias classes PN: preço da mais líquida')
     if motivo is None:
+        usados |= {x for x in (on, pn) if x in liq.index}
+        out['tickers_preco'] = ','.join(sorted(usados))
         Es = (qon * (wide[on] if on else 0) + qpn * (wide[pn] if pn else 0)).dropna()
         Es = Es[Es > 0]
         out['data_preco'] = pd.Timestamp(px.date.max()).date().isoformat()
@@ -108,6 +134,7 @@ for _, e in emp.iterrows():
                 motivo = 'não convergiu'
     if motivo is None:
         DD = (np.log(V / D) + (r - 0.5 * sV ** 2) * T) / (sV * np.sqrt(T))
+        out['mu_no_piso'] = bool(np.isfinite(mu) and mu < r); out['mu_no_teto'] = bool(np.isfinite(mu) and mu > r + MU_SPREAD)
         mu_t = r if not np.isfinite(mu) else min(max(mu, r), r + MU_SPREAD)
         DDrw = (np.log(V / D) + (mu_t - 0.5 * sV ** 2) * T) / (sV * np.sqrt(T))
         out.update(V=V, sigma_V=sV, alavancagem_DP_V=D / V, mu_V=mu, mu_truncado=mu_t, DD=DD, PD_RN=norm.cdf(-DD), DD_RW=DDrw, PD_RW=norm.cdf(-DDrw))
@@ -116,6 +143,7 @@ for _, e in emp.iterrows():
     out['flags'] = '; '.join(flags); rows.append(out)
 
 R = pd.DataFrame(rows)
+for c in ('mu_no_piso', 'mu_no_teto'): R[c] = R[c].fillna(False).astype(bool)
 R.to_csv(f"{W}/resultado.csv", index=False)
 print('r contínuo', round(r, 6), '| último pregão', pd.Timestamp(d_ult).date())
 print(R.status.value_counts().to_dict(), R.motivo_exclusao.value_counts().to_dict())

@@ -8,7 +8,11 @@ for c in ['E', 'DP', 'V', 'PC', 'PNC']: R[c + '_mi'] = R[c] / MI
 # casos conhecidos de RJ/estresse para checagem (ajuste a lista se quiser)
 CONHECIDOS = ['AZUL', 'GOLL', 'AMER', 'OIBR', 'LIGT', 'AMBP', 'AGXY', 'SEQL', 'AERI', 'IFCM', 'RCSL', 'TEKA', 'OSXB',
               'CVCB', 'CASH', 'RAIZ', 'BHIA', 'GFSA', 'TCSA', 'RPMG', 'SGPS', 'CTNM', 'HBTS', 'MRFG']
+OVR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'overrides.csv')
+ovr = pd.read_csv(OVR, dtype=str).dropna(subset=['raiz']) if os.path.exists(OVR) else pd.DataFrame(columns=['raiz', 'flag', 'observacao'])
+CONHECIDOS = sorted(set(CONHECIDOS) | set(ovr.raiz))  # overrides manuais contam como caso conhecido
 R['raiz'] = R.ticker.fillna(R.tickers_fca.fillna('').str.split(',').str[0]).str[:4]
+R['override'] = R.raiz.map(ovr.groupby('raiz').observacao.first()).fillna('')
 R['caso_conhecido'] = R.raiz.isin(CONHECIDOS) | R['flags'].fillna('').str.contains('RJ/falência')
 
 COLS = {'empresa': 'Empresa', 'razao_social': 'Razão social', 'cnpj': 'CNPJ', 'setor': 'Setor (CVM)', 'ticker': 'Ticker (σ_E)',
@@ -29,15 +33,15 @@ setor = an.groupby('setor').agg(Empresas=('cnpj', 'size'), PD_RN_mediana=('PD_RN
 top = A.head(30)[['Empresa', 'Ticker (σ_E)', 'Setor (CVM)', 'DP/V', 'σ_V', 'DD', 'PD_RN', 'PD_RW', 'Flags', 'Situação do emissor (CVM)']]
 san = R[R.caso_conhecido].assign(rank_PD=lambda d: d.PD_RN.rank(ascending=False)).sort_values('PD_RN', ascending=False)
 san['percentil_PD_RN'] = san.PD_RN.map(lambda p: (an.PD_RN <= p).mean() if pd.notna(p) else np.nan)
-san = san[['empresa', 'raiz', 'status', 'motivo_exclusao', 'situacao_emissor', 'DD', 'PD_RN', 'PD_RW', 'percentil_PD_RN', 'flags']] \
+san = san[['empresa', 'raiz', 'status', 'motivo_exclusao', 'situacao_emissor', 'override', 'DD', 'PD_RN', 'PD_RW', 'percentil_PD_RN', 'flags']] \
     .rename(columns={'empresa': 'Empresa', 'raiz': 'Raiz', 'status': 'Status', 'motivo_exclusao': 'Motivo exclusão', 'situacao_emissor': 'Situação do emissor',
-                     'percentil_PD_RN': 'Percentil PD_RN', 'flags': 'Flags'})
+                     'percentil_PD_RN': 'Percentil PD_RN', 'flags': 'Flags', 'override': 'Override manual'})
 grp = an.assign(g=np.where(an.caso_conhecido, 'RJ/estresse conhecido', 'demais')).groupby('g').agg(
     Empresas=('cnpj', 'size'), PD_RN_mediana=('PD_RN', 'median'), DD_mediana=('DD', 'median')).reset_index().rename(columns={'g': 'Grupo'})
 par = pd.DataFrame({'Parâmetro': ['Data de execução', 'Último pregão', 'CDI (SGS 4389) % a.a.', 'Data CDI', 'r contínuo', 'Horizonte T',
-                                  'DP', 'μ real-world', 'Janela', 'Analisadas', 'Excluídas'],
+                                  'DP', 'μ real-world', 'Janela', 'Analisadas', 'Excluídas', '% analisadas com μ no piso (μ<r)', '% analisadas com μ no teto (μ>r+15%)'],
                     'Valor': [pd.Timestamp.today().date().isoformat(), an.data_preco.max(), float(CDI), DCDI, np.log(1 + float(CDI) / 100), 1,
-                              'PC + 0,5 × PNC', 'drift de ln V + σ_V²/2, truncado em [r, r+15%]', '260 pregões até D-1', len(an), (R.status == 'excluída').sum()]})
+                              'PC + 0,5 × PNC', 'drift de ln V + σ_V²/2, truncado em [r, r+15%]', '260 pregões até D-1', len(an), (R.status == 'excluída').sum(), 100 * an.mu_no_piso.mean(), 100 * an.mu_no_teto.mean()]})
 
 path = os.path.join(OUT, f"KMV_B3_{an.data_preco.max()}.xlsx")
 with pd.ExcelWriter(path, engine='openpyxl') as xw:
@@ -53,6 +57,7 @@ with pd.ExcelWriter(path, engine='openpyxl') as xw:
                 if isinstance(c.value, float): c.number_format = '#,##0.000'
 print('planilha:', path)
 print('\nAnalisadas', len(an), '| Excluídas', (R.status == 'excluída').sum()); print(mot.to_string(index=False)); print(fl.to_string(index=False))
+print('% mu no piso', round(100 * an.mu_no_piso.mean(), 3), '| % mu no teto', round(100 * an.mu_no_teto.mean(), 3))
 print('\nSetores'); print(setor.round(3).to_string(index=False))
 print('\nTop 30'); print(top[['Empresa', 'Ticker (σ_E)', 'DD', 'PD_RN', 'PD_RW', 'Flags']].round(3).to_string(index=False))
 print('\nSanidade'); print(san.round(3).to_string(index=False)); print(grp.round(3).to_string(index=False))
