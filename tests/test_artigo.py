@@ -11,10 +11,14 @@ def _res():
 def test_correcao_quantidade_yahoo():
     """Conferência da quantidade: cada divergente fica com decisão registrada; JFEN3 (grupamento confirmado, Yahoo defasado) mantém a CVM."""
     R = _res(); fl = R['flags'].fillna('')
-    subst = fl.str.contains('qtd substituída pelo Yahoo', regex=False)
+    subst = fl.str.contains('qtd substituída pelo Yahoo', regex=False) | fl.str.contains('evento pós-ITR registrado no Yahoo', regex=False) | fl.str.contains('não refletido na CVM', regex=False)
     assert not R[subst].ticker.str.endswith('11').any()
     dec = fl.str.contains('Yahoo defasado (evento confirmado)', regex=False) | fl.str.contains('qtd divergente sem resolução', regex=False) | subst
     assert set(ESPERADAS) <= set(R.ticker[dec])  # as 12 divergências conhecidas têm decisão
+    for t in ('SEQL3', 'ENJU3', 'TCSA3', 'FASA3'):  # splits do Yahoo posteriores ao ITR explicam a divergência (CVM × Π)
+        assert 'evento pós-ITR registrado no Yahoo' in R[R.ticker == t].iloc[0]['flags'], t
+    assert 'não refletido na CVM (fator 0.300)' in R[R.ticker == 'CTAX3'].iloc[0]['flags']
+    assert 'qtd ITR convertida' in R[R.ticker == 'LUPA3'].iloc[0]['flags'] and not R[R.ticker == 'LUPA3'].iloc[0]['flags'].count('Yahoo')
     j = R[R.ticker == 'JFEN3'].iloc[0]
     assert 'Yahoo defasado (evento confirmado)' in j['flags'] and 'qtd substituída' not in j['flags']
 

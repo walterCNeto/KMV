@@ -14,7 +14,7 @@ P = pd.read_parquet(f'{H}/precos_{DATA}.parquet')
 S = pd.read_parquet(f'{H}/series_{DATA}.parquet')
 R['raiz'] = R.ticker.fillna(R.tickers_fca.fillna('').str.split(',').str[0]).str[:4]
 R['conhecido'] = conhecidos.caso_conhecido(R)  # lista única em src/conhecidos.py (+ overrides.csv)
-R['corrigida'] = R['flags'].fillna('').str.contains('qtd substituída pelo Yahoo')
+R['corrigida'] = R['flags'].fillna('').str.contains('qtd substituída pelo Yahoo|evento pós-ITR registrado no Yahoo|evento registrado no Yahoo e não refletido|qtd manual')
 A = R[R.status == 'analisada'].copy()
 last = P.sort_values('date').groupby('ticker').close.last()
 A['E_yahoo'] = A.shares_yahoo * A.ticker.map(last)
@@ -119,6 +119,9 @@ for k, v in dict(
         Spearman=A[['PD_RN', 'PD_RW']].corr(method='spearman').iloc[0, 1], DifMinima=(A.PD_RW - A.PD_RN).min(),
         NIterativo=int((A.metodo == 'iterativo').sum()), NDuasEq=int((A.metodo == '2 eq.').sum()), NIngenua=int((A.metodo == 'ingênua').sum()),
         NIliquidas=int(fl.str.contains('ilíquido').sum()), NRJ=int(fl.str.contains('RJ/falência').sum()), NEscala=int(fl.str.contains('qtd ITR corrigida').sum()),
+        NSplitPosItr=int(R.decisao_qtd.fillna('').str.startswith('yahoo_split').sum()), ListaSplitPosItr=junta(esc(t) for t in R.ticker[R.decisao_qtd.fillna('').str.startswith('yahoo_split')]) or 'nenhuma',
+        NDefasado=int((R.decisao_qtd == 'cvm_yahoo_defasado').sum()), ListaDefasado=junta(esc(t) for t in R.ticker[R.decisao_qtd == 'cvm_yahoo_defasado']) or 'nenhuma',
+        NSemResolucao=int((R.decisao_qtd == 'cvm_sem_resolucao').sum()), NConvSplit=int(fl.str.contains('convertida para base pós-split').sum()),
         NCorrigidas=int(len(corr)), NInconsistentes=int(A.inconsistente.sum()), ListaCorrigidas=junta(esc(t) for t in corr.ticker),
         NTopConhecidos=int(t30.conhecido.sum())).items():
     put(k, v)
@@ -149,9 +152,11 @@ put('FraseTopMetodo', f"Entre as dez primeiras posições, {extenso(int(mt.get('
 resid = A[A.inconsistente].sort_values('razao_mkt', ascending=False)
 put('TextoLimiteQtd',
     (f"Depois da normalização de escala, o valor de mercado $E$ calculado com as quantidades da CVM foi comparado a $E^{{\\text{{Yahoo}}}}$, obtido com as ações em circulação do Yahoo Finance e o último preço do ticker de $\\sigma_E$. "
-     + (f"Em {M['NCorrigidas']} companhias ({M['ListaCorrigidas']}), $|\\ln(E/E^{{\\text{{Yahoo}}}})|$ excedeu $\\ln 3$, o que sugere grupamento ou mudança de escala posterior ao último balanço, e a quantidade total foi substituída pela do Yahoo, mantida a proporção ON/PN do balanço (Tabela~\\ref{{tab:incons}}). "
-        "Essas companhias permanecem marcadas e devem ser lidas com cautela, porque a quantidade do Yahoo não vem de fonte regulatória. "
+     + (f"Em {M['NCorrigidas']} companhias ({M['ListaCorrigidas']}), $|\\ln(E/E^{{\\text{{Yahoo}}}})|$ excedeu $\\ln 3$ e a divergência é explicada por splits que o Yahoo registrou depois do último balanço (ou, em menor número, pela regra de substituição pela quantidade do Yahoo); a quantidade da CVM foi multiplicada pelo fator acumulado dos splits e os preços, já ajustados, foram mantidos (Tabela~\\ref{{tab:incons}}). "
+        "Essas companhias permanecem marcadas e devem ser lidas com cautela. "
         if len(corr) else "Nenhuma companhia exigiu a correção. ")
+     + (f"Em {M['NDefasado']} companhia(s) ({M['ListaDefasado']}), o grupamento aparece no preço e já consta do último ITR, enquanto o Yahoo ainda informa a quantidade anterior ao evento; mantém-se a CVM. " if int(M['NDefasado']) else '')
+     + (f"Em {M['NSemResolucao']} companhias a divergência não foi resolvida por nenhuma das regras e permanece a quantidade da CVM, marcada como divergente sem resolução. " if int(M['NSemResolucao']) else '')
      + ('Depois da correção, nenhuma companhia analisada fica com razão fora de $[1/3,\\,3]$. ' if not len(resid) else
         f"Depois da correção, uma companhia permanece com razão fora de $[1/3,\\,3]$: {esc(resid.ticker.iloc[0])}. " if len(resid) == 1 else
         f"Depois da correção, {extenso(len(resid))} companhias permanecem com razão fora de $[1/3,\\,3]$: {junta(esc(t) for t in resid.ticker)}. ")

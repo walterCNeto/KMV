@@ -36,7 +36,7 @@ def test_empresa_varias():
 
 def test_filtro_qtd_yahoo():
     at = _app(); at.sidebar.radio(key='qtd_yahoo').set_value('só substituídas').run(); assert not at.exception
-    assert at.tabs[0].metric[0].value == str(int(_res()['flags'].fillna('').str.contains('substituída pelo Yahoo').sum()))
+    assert at.tabs[0].metric[0].value == str(int(_res()['flags'].fillna('').str.contains('qtd substituída pelo Yahoo|evento pós-ITR registrado no Yahoo|evento registrado no Yahoo e não refletido|qtd manual').sum()))
 
 def test_aba_artigo():
     at = _app()

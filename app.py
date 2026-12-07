@@ -32,7 +32,7 @@ def carrega(data):
     R['raiz'] = R.ticker.fillna(R.tickers_fca.fillna('').str.split(',').str[0]).str[:4]
     R['caso_conhecido'] = conhecidos.caso_conhecido(R)
     R['ilíquido'] = R['flags'].str.contains('ilíquido')
-    R['qtd_yahoo'] = R['flags'].str.contains('qtd substituída pelo Yahoo')
+    R['qtd_yahoo'] = R['flags'].str.contains('qtd substituída pelo Yahoo|evento pós-ITR registrado no Yahoo|evento registrado no Yahoo e não refletido|qtd manual')
     if 'fator_qtd_yahoo' not in R: R['fator_qtd_yahoo'] = np.nan
     for c in ('E', 'DP', 'V', 'PC', 'PNC'): R[c + '_mi'] = R[c] / 1e6
     R['rotulo'] = R.empresa.fillna('') + ' (' + R.ticker.fillna(R.tickers_fca.fillna('').str.split(',').str[0]) + ')'
@@ -238,6 +238,15 @@ with tabs[4]:
 # ---------------------------------------------------------------- 6. tratamento e exclusões
 with tabs[5]:
     TR = carrega_opc('tratamento', data + '.csv')
+    st.subheader('Quantidade de ações: divergências sem resolução')
+    SR = R[(R.status == 'analisada') & R['flags'].fillna('').str.contains('qtd divergente sem resolução')].copy()
+    for c_ in ('razao_yahoo_cvm', 'pvpa_cvm', 'pvpa_yahoo'):
+        if c_ not in SR: SR[c_] = np.nan
+    if SR.empty: st.info('Nenhuma divergência de quantidade sem resolução nesta rodada.')
+    else:
+        st.dataframe(SR[['empresa', 'ticker', 'razao_yahoo_cvm', 'pvpa_cvm', 'pvpa_yahoo', 'PD_RN']].rename(columns={'razao_yahoo_cvm': 'Razão Yahoo/CVM', 'pvpa_cvm': 'P/VPA (CVM)', 'pvpa_yahoo': 'P/VPA (Yahoo)'}),
+                     column_config={c: st.column_config.NumberColumn(format='%.3f') for c in ['Razão Yahoo/CVM', 'P/VPA (CVM)', 'P/VPA (Yahoo)', 'PD_RN']}, hide_index=True, use_container_width=True)
+        st.caption('Conferir no RI da companhia e preencher `src/qtd_manual.csv` (ticker, qtd_on, qtd_pn, data_ref, fonte, observacao). A linha tem prioridade sobre qualquer decisão e a quantidade vale para a janela inteira (já após todos os splits).')
     st.subheader('Tratamento de preços')
     if TR is None or TR.empty: st.info('Sem tratamentos nesta rodada.')
     else:
