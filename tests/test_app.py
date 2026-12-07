@@ -9,6 +9,14 @@ pytestmark = pytest.mark.skipif(not glob.glob(os.path.join(HIST, 'resultado_*.cs
 def _app():
     at = AppTest.from_file(os.path.join(BASE, 'app.py'), default_timeout=180); at.run(); assert not at.exception, at.exception; return at
 
+def _cartao(tab, rotulo):
+    """Valor do cartão HTML (st.markdown) com o rótulo dado."""
+    import re
+    for m in tab.markdown:
+        g = re.search(r'kmv-l">' + re.escape(rotulo) + r'</div><div class="kmv-v">([^<]*)<', m.value)
+        if g: return __import__('html').unescape(g.group(1))
+    raise AssertionError(f'cartão {rotulo!r} não encontrado')
+
 def _res():
     f = sorted(f for f in glob.glob(os.path.join(HIST, 'resultado_*.csv')) if not os.path.basename(f).startswith('ref_'))[-1]
     return pd.read_csv(f)
@@ -36,10 +44,31 @@ def test_empresa_varias():
 
 def test_filtro_qtd_yahoo():
     at = _app(); at.sidebar.radio(key='qtd_yahoo').set_value('só substituídas').run(); assert not at.exception
-    assert at.tabs[0].metric[0].value == str(int(_res()['flags'].fillna('').str.contains('qtd substituída pelo Yahoo|evento pós-ITR registrado no Yahoo|evento registrado no Yahoo e não refletido|qtd manual').sum()))
+    assert _cartao(at.tabs[0], 'Analisadas') == str(int(_res()['flags'].fillna('').str.contains('qtd substituída pelo Yahoo|evento pós-ITR registrado no Yahoo|evento registrado no Yahoo e não refletido|qtd manual').sum()))
 
 def test_aba_artigo():
     at = _app()
     pdf = os.path.join(BASE, 'saida', 'artigo', 'KMV_B3_artigo.pdf')
     txt = ' '.join(m.value for m in at.tabs[6].markdown) + ' '.join(i.value for i in at.tabs[6].info)
     assert ('PDF gerado em' in txt) if os.path.exists(pdf) else ('run_all.py --artigo' in txt)
+
+
+def test_todas_as_abas_formatadas():
+    """Percorre as 7 abas (aba Empresa para AZUL3/WEGE3/PDGR3) e confere os formatos pt-BR dos cartões."""
+    import sys; sys.path.insert(0, os.path.join(BASE, 'src')); import formato as fm
+    at = _app()
+    t0 = at.tabs[0]
+    assert _cartao(t0, 'Analisadas').isdigit()
+    assert _cartao(t0, 'CDI a.a.').endswith('%') and ',' in _cartao(t0, 'CDI a.a.')
+    assert _cartao(t0, 'Prêmio CAPM') == '5,00%'
+    assert len(at.tabs[1].dataframe) >= 1 and len(at.tabs[3].dataframe) >= 1       # Tabela e Ranking
+    A = _res(); A = A[A.status == 'analisada']
+    for tk in ('AZUL3', 'WEGE3', 'PDGR3'):
+        r = A[A.ticker == tk].iloc[0]
+        at.selectbox(key='empresa_sel').select(f"{r.empresa} ({r.ticker})").run(); assert not at.exception, (tk, at.exception)
+        tab = at.tabs[2]
+        for rot, v, f in (('E', r.E, fm.brl), ('DP', r.DP, fm.brl), ('V', r.V, fm.brl), ('PD_RN', r.PD_RN, fm.pct), ('σ_V', r.sigma_V, fm.pct), ('DD', r.DD, fm.num)):
+            assert _cartao(tab, rot) == f(v), (tk, rot)
+        if tk == 'WEGE3': assert _cartao(tab, 'E').endswith(' bi') and _cartao(tab, 'V').endswith(' bi')
+        assert '…' not in ''.join(m.value for m in tab.markdown)
+    assert not at.exception

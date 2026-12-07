@@ -1,5 +1,5 @@
 """App Streamlit de acompanhamento do Merton/KMV (B3). Lê somente saida/historico/. Uso: streamlit run app.py"""
-import glob, io, json, os, re, subprocess, sys, types, datetime
+import glob, html, io, json, os, re, subprocess, sys, types, datetime
 import numpy as np, pandas as pd, plotly.graph_objects as go, plotly.express as px, streamlit as st
 from scipy.stats import norm, rankdata
 
@@ -9,12 +9,49 @@ st.set_page_config(page_title='KMV B3', layout='wide')
 
 sys.path.insert(0, os.path.join(BASE, 'src'))
 import conhecidos  # lista única de casos conhecidos (src/conhecidos.py)
+import formato as fmt  # formatação pt-BR só para exibição (src/formato.py); CSV/XLSX seguem com valores crus
 sys.path.insert(0, os.path.join(BASE, 'artigo'))
 import matplotlib.pyplot as plt
 import figs  # figuras do artigo (artigo/figs.py): fichas de Merton
 PDF_ARTIGO = os.path.join(BASE, 'saida', 'artigo', 'KMV_B3_artigo.pdf')
 C_ESC, C_AZ, C_VM, C_CZ, C_RD = '#44546a', '#2f5d8a', '#9a3b3b', '#7f8c8d', '#b8860b'
-f3 = lambda x: '—' if x is None or (isinstance(x, float) and not np.isfinite(x)) else f'{x:,.3f}'
+
+st.markdown('''<style>
+.kmv-card{border:1px solid rgba(128,128,128,.35);border-radius:8px;padding:.55rem .8rem;margin-bottom:.6rem;min-height:4.4rem}
+.kmv-l{font-size:.82rem;opacity:.7;line-height:1.2}
+.kmv-v{font-size:1.45rem;font-weight:600;line-height:1.3;overflow-wrap:anywhere}
+</style>''', unsafe_allow_html=True)
+
+def cartao(col, rotulo, valor, exato=''):
+    """Cartão de indicador em HTML: o valor sai inteiro (st.metric trunca com «…»); o valor exato fica no tooltip."""
+    e = lambda t: html.escape(str(t)).replace('$', '&#36;')   # '$' em HTML/markdown viraria LaTeX
+    col.markdown(f'<div class="kmv-card" title="{e(exato or valor)}"><div class="kmv-l">{e(rotulo)}</div><div class="kmv-v">{e(str(valor))}</div></div>', unsafe_allow_html=True)
+
+def cartoes(itens, por_linha=4):
+    """itens: (rótulo, valor formatado, valor exato). No máximo `por_linha` cartões por linha."""
+    for i in range(0, len(itens), por_linha):
+        cols = st.columns(por_linha)
+        for c_, it in zip(cols, itens[i:i + por_linha]): cartao(c_, *it)
+
+def _largura(n): return 'small' if n <= 9 else 'medium' if n <= 24 else 'large'
+
+def mostra(df, rotulos=None, **kw):
+    """st.dataframe com Styler.format pt-BR (exibição formatada, ordenação numérica) e cabeçalhos com unidade; larguras que não cortam números."""
+    rot = {**fmt.ROTULOS, **(rotulos or {})}; fm, cfg = {}, {}
+    for c in df.columns:
+        t = fmt.tipo_coluna(c); f = fmt.FUNCOES[t] if t else (fmt.auto if df[c].dtype.kind == 'f' else None); nome = rot.get(c, c)
+        if f is not None:
+            fm[nome] = f; n = max([len(nome) + 3] + [len(f(v)) for v in df[c].dropna().unique()[:5000]] + [0]); cfg[nome] = st.column_config.Column(nome, width=_largura(n))
+        elif df[c].dtype == bool: cfg[nome] = st.column_config.CheckboxColumn(nome)
+    d2 = df.rename(columns={c: rot[c] for c in df.columns if c in rot})
+    kw.setdefault('hide_index', True); kw.setdefault('use_container_width', True)
+    st.dataframe(d2.style.format(fm, na_rep='–'), column_config=cfg, **kw)
+
+def graf(fig, **kw):
+    """Plotly pt-BR: separadores ',.' (decimal vírgula, milhar ponto)."""
+    st.plotly_chart(fig.update_layout(separators=',.'), use_container_width=True, **kw)
+
+PCT2 = dict(tickformat='.2%', hoverformat='.2%')
 
 # ---------------------------------------------------------------- dados
 @st.cache_data
@@ -34,7 +71,6 @@ def carrega(data):
     R['ilíquido'] = R['flags'].str.contains('ilíquido')
     R['qtd_yahoo'] = R['flags'].str.contains('qtd substituída pelo Yahoo|evento pós-ITR registrado no Yahoo|evento registrado no Yahoo e não refletido|qtd manual')
     if 'fator_qtd_yahoo' not in R: R['fator_qtd_yahoo'] = np.nan
-    for c in ('E', 'DP', 'V', 'PC', 'PNC'): R[c + '_mi'] = R[c] / 1e6
     R['rotulo'] = R.empresa.fillna('') + ' (' + R.ticker.fillna(R.tickers_fca.fillna('').str.split(',').str[0]) + ')'
     return R
 
@@ -126,24 +162,26 @@ tabs = st.tabs(['Visão geral', 'Tabela', 'Empresa', 'Ranking', 'Sanidade', 'Tra
 
 # ---------------------------------------------------------------- 1. visão geral
 with tabs[0]:
-    c = st.columns(6)
-    c[0].metric('Analisadas', f'{len(FA)}'); c[1].metric('Excluídas', f'{int((F.status == "excluída").sum())}')
-    c[2].metric(f'{metrica} mediana', f3(FA[metrica].median())); c[3].metric('% ilíquidos', f3(100 * FA['ilíquido'].mean() if len(FA) else np.nan))
-    c[4].metric('CDI a.a. % / r contínuo', f"{f3(params.get('cdi_pct'))} / {f3(params.get('r_continuo'))}" if params else '—')
-    c[5].metric('Prêmio CAPM', f3(params.get('premio')) if params else '—')
+    med = FA[metrica].median(); il = FA['ilíquido'].mean() if len(FA) else np.nan
+    cartoes([('Analisadas', f'{len(FA)}', ''), ('Excluídas', f'{int((F.status == "excluída").sum())}', ''),
+             (f'{metrica} mediana', fmt.pct(med), fmt.exato(med, 'pct')), ('% ilíquidos', fmt.pct(il), fmt.exato(il, 'pct')),
+             ('CDI a.a.', fmt.pct(params['cdi_pct'] / 100) if params else '–', fmt.exato(params['cdi_pct'] / 100, 'pct') if params else ''),
+             ('r contínuo', fmt.pct(params.get('r_continuo')), fmt.exato(params.get('r_continuo'), 'pct')),
+             ('Prêmio CAPM', fmt.pct(params.get('premio')), fmt.exato(params.get('premio'), 'pct'))])
     if 'tickers_falha_download' in params:
         st.caption(f"Download do Yahoo: **{params['tickers_falha_download']}** tickers sem preço após as tentativas; **{params.get('tickers_recuperados_historico', 0)}** recuperados pelo histórico "
                    f"(flag «preço do histórico (falha no download)»)" + (f": {', '.join(params['lista_recuperados_historico'])}" if params.get('lista_recuperados_historico') else '') + '.')
     if FA.empty: st.warning('Nenhuma empresa analisada com os filtros atuais.')
     else:
         g1, g2 = st.columns(2)
-        g1.plotly_chart(px.histogram(FA, x=DDc, nbins=40, color_discrete_sequence=[C_AZ], title=f'Distribuição de {DDc}').update_layout(bargap=0.05), use_container_width=True)
+        with g1: graf(px.histogram(FA, x=DDc, nbins=40, color_discrete_sequence=[C_AZ], title=f'Distribuição de {DDc}', labels={DDc: DDc, 'count': 'Empresas'})
+                       .update_layout(bargap=0.05, yaxis_title='Empresas').update_xaxes(tickformat='.2f', hoverformat='.2f'))
         ordem = FA.groupby('setor')[metrica].median().sort_values().index.tolist()
-        g2.plotly_chart(px.box(FA, x='setor', y=metrica, category_orders={'setor': ordem}, color_discrete_sequence=[C_ESC], title=f'{metrica} por setor (ordenado pela mediana)')
-                        .update_xaxes(tickangle=45), use_container_width=True)
+        with g2: graf(px.box(FA, x='setor', y=metrica, category_orders={'setor': ordem}, color_discrete_sequence=[C_ESC], title=f'{metrica} por setor (ordenado pela mediana)')
+                       .update_xaxes(tickangle=45).update_yaxes(title=f'{metrica} (%)', **PCT2))
         fig = px.scatter(FA, x='alavancagem_DP_V', y='sigma_V', color=metrica, color_continuous_scale='RdBu_r', range_color=(0, 1), hover_name='rotulo',
-                         hover_data={'metodo': True, 'DD': ':.3f', 'PD_RN': ':.3f', 'PD_RW': ':.3f', 'alavancagem_DP_V': ':.3f', 'sigma_V': ':.3f'}, title='DP/V × σ_V')
-        st.plotly_chart(fig.update_layout(xaxis_title='DP/V', yaxis_title='σ_V'), use_container_width=True)
+                         hover_data={'metodo': True, 'DD': ':.2f', 'PD_RN': ':.2%', 'PD_RW': ':.2%', 'alavancagem_DP_V': ':.2f', 'sigma_V': ':.2%'}, title='DP/V × σ_V')
+        graf(fig.update_layout(xaxis_title='DP/V', yaxis_title='σ_V (%)', coloraxis_colorbar=dict(title=f'{metrica} (%)', tickformat='.0%')).update_yaxes(**PCT2).update_xaxes(tickformat='.2f', hoverformat='.2f'))
         st.warning('Atenção: os métodos (iterativo, 2 eq., ingênua) dão σ_V diferentes para a mesma empresa; compare σ_V e PD dentro do mesmo método com cautela.')
 
 # ---------------------------------------------------------------- 2. tabela
@@ -151,18 +189,22 @@ with tabs[1]:
     T = F.copy()
     if RC is not None:
         T['PD_comparação'] = T.cnpj.map(RC.set_index('cnpj')[metrica]); T[f'Δ{metrica}'] = T[metrica] - T['PD_comparação']
-    cols = ['empresa', 'ticker', 'setor', 'status', 'E_mi', 'sigma_E', 'DP_mi', 'V_mi', 'sigma_V', 'alavancagem_DP_V', 'beta_V', 'DD', 'PD_RN', 'DD_RW', 'PD_RW', 'metodo', 'qtd_yahoo', 'fator_qtd_yahoo', 'flags'] \
-        + (['PD_comparação', f'Δ{metrica}'] if RC is not None else [])
+    cols = ['empresa', 'ticker', 'E', 'DP', 'V', 'sigma_E', 'sigma_V', 'alavancagem_DP_V', 'beta_V', 'DD', 'PD_RN', 'DD_RW', 'PD_RW', 'setor', 'status', 'metodo', 'qtd_yahoo', 'fator_qtd_yahoo', 'flags']         + (['PD_comparação', f'Δ{metrica}'] if RC is not None else [])
     T = T[[c for c in cols if c in T]].sort_values(metrica, ascending=False)
-    num = {c: st.column_config.NumberColumn(format='%.3f') for c in T.columns if T[c].dtype.kind == 'f'}
-    num.update({'E_mi': st.column_config.NumberColumn('E (R$ mi)', format='%.3f'), 'DP_mi': st.column_config.NumberColumn('DP (R$ mi)', format='%.3f'),
-                'V_mi': st.column_config.NumberColumn('V (R$ mi)', format='%.3f')})
-    num.update({'qtd_yahoo': st.column_config.CheckboxColumn('Qtd substituída (Yahoo)'), 'fator_qtd_yahoo': st.column_config.NumberColumn('Fator qtd Yahoo/CVM', format='%.3f')})
-    st.dataframe(T, column_config=num, use_container_width=True, hide_index=True, height=520)
+    mostra(T, height=520)
+    st.caption('Valores monetários na tela em R&#36; mi/bi conforme a escala; no CSV/XLSX, E, DP e V vão em R&#36; e as probabilidades como fração (0–1), sem arredondar.')
     d1, d2 = st.columns(2)
-    d1.download_button('Baixar CSV', T.to_csv(index=False, float_format='%.3f').encode('utf-8'), f'kmv_{data}.csv', 'text/csv', key='dl_csv')
+    d1.download_button('Baixar CSV', T.to_csv(index=False).encode('utf-8'), f'kmv_{data}.csv', 'text/csv', key='dl_csv')
     bio = io.BytesIO()
-    with pd.ExcelWriter(bio, engine='openpyxl') as xw: T.round(3).to_excel(xw, index=False, sheet_name='Recorte')
+    with pd.ExcelWriter(bio, engine='openpyxl') as xw:
+        T.to_excel(xw, index=False, sheet_name='Recorte'); ws = xw.sheets['Recorte']
+        for j, c in enumerate(T.columns, 1):  # valores crus; só o number_format faz a planilha abrir formatada
+            t = fmt.tipo_coluna(c); nf = '0.00%' if t == 'pct' else '#,##0.00' if (t or T[c].dtype.kind == 'f') else None
+            if nf:
+                for cel in ws.iter_cols(min_col=j, max_col=j, min_row=2):
+                    for x in cel: x.number_format = nf
+            ws.column_dimensions[ws.cell(1, j).column_letter].width = max(12, min(45, len(str(c)) + 4))
+        ws.freeze_panes = 'A2'
     d2.download_button('Baixar XLSX', bio.getvalue(), f'kmv_{data}.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', key='dl_xlsx')
 
 # ---------------------------------------------------------------- 3. empresa
@@ -172,16 +214,15 @@ with tabs[2]:
         opts = A.sort_values('empresa').rotulo.tolist()
         sel = st.selectbox('Empresa', opts, index=0, key='empresa_sel')
         row = A[A.rotulo == sel].iloc[0]
-        c = st.columns(6)
-        c[0].metric('E (R$ mi)', f3(row.E_mi)); c[1].metric('σ_E', f3(row.sigma_E)); c[2].metric('DP (R$ mi)', f3(row.DP_mi)); c[3].metric('V (R$ mi)', f3(row.V_mi))
-        c[4].metric('σ_V', f3(row.sigma_V)); c[5].metric('β_V', f3(row.beta_V))
-        c = st.columns(6)
-        c[0].metric('DD', f3(row.DD)); c[1].metric('PD_RN', f3(row.PD_RN)); c[2].metric('PD_RW', f3(row.PD_RW)); c[3].metric('Data do balanço', str(row.data_balanco))
-        c[4].metric('Fonte', str(row.fonte_balanco)); c[5].metric('Método', str(row.metodo))
+        ex = lambda v, t: fmt.exato(v, t)
+        cartoes([('E', fmt.brl(row.E), ex(row.E, 'brl')), ('DP', fmt.brl(row.DP), ex(row.DP, 'brl')), ('V', fmt.brl(row.V), ex(row.V, 'brl')), ('DD', fmt.num(row.DD), ex(row.DD, 'num')),
+                 ('σ_E', fmt.pct(row.sigma_E), ex(row.sigma_E, 'pct')), ('σ_V', fmt.pct(row.sigma_V), ex(row.sigma_V, 'pct')), ('β_V', fmt.num(row.beta_V), ex(row.beta_V, 'num')),
+                 ('PD_RN', fmt.pct(row.PD_RN), ex(row.PD_RN, 'pct')), ('PD_RW', fmt.pct(row.PD_RW), ex(row.PD_RW, 'pct')), ('Data do balanço', str(row.data_balanco), ''),
+                 ('Fonte', str(row.fonte_balanco), ''), ('Método', str(row.metodo), '')])
         st.caption('Flags: ' + (row['flags'] if row['flags'] else '—'))
         if row.qtd_yahoo:
-            st.warning(f"Quantidade de ações substituída pela do Yahoo (grupamento/escala pós-ITR): fator {f3(row.fator_qtd_yahoo)}; E antes da correção ≈ R$ {f3(row.E_mi / row.fator_qtd_yahoo)} mi, depois R$ {f3(row.E_mi)} mi. Ler com cautela.")
-        st.table(pd.DataFrame({'Item': ['PC', 'PNC', 'DP = PC + 0,5·PNC'], 'R$ mi': [f3(row.PC_mi), f3(row.PNC_mi), f3(row.DP_mi)]}))
+            st.warning(f"Quantidade de ações substituída pela do Yahoo (grupamento/escala pós-ITR): fator {fmt.num(row.fator_qtd_yahoo)}; E antes da correção ≈ {fmt.brl(row.E / row.fator_qtd_yahoo)}, depois {fmt.brl(row.E)}. Ler com cautela.".replace('$', '&#36;'))
+        st.table(pd.DataFrame({'Item': ['PC', 'PNC', 'DP = PC + 0,5·PNC'], 'Valor': [fmt.brl(row.PC), fmt.brl(row.PNC), fmt.brl(row.DP)]}))
         # preço do ticker de σ_E com pregões descartados
         pr = carrega_opc('precos', data + '.parquet')
         if pr is not None: pr = pr.assign(date=pd.to_datetime(pr.date))
@@ -191,17 +232,21 @@ with tabs[2]:
             ok = p[(p.volume > 0) & ~p.date.isin(rem)]; bad = p[p.date.isin(rem)]
             fp = go.Figure(); fp.add_scatter(x=ok.date, y=ok.close, name='close (pregões válidos)', line=dict(color=C_ESC))
             if len(bad): fp.add_scatter(x=bad.date, y=bad.close, mode='markers', name='descartados', marker=dict(color=C_VM, size=9, symbol='x'))
-            st.plotly_chart(fp.update_layout(title=f'Preço de {row.ticker} (σ_E) — escala log', yaxis_type='log', legend=dict(orientation='h', y=-0.25)), use_container_width=True)
+            tv = [float(f'{v:.2g}') for v in np.geomspace(max(p.close.min(), 0.01), max(p.close.max(), 0.02), 6)]  # poucos rótulos nítidos no eixo log
+            fp.update_traces(hovertemplate='%{x|%d/%m/%Y}<br>R$ %{y:,.2f}<extra>%{fullData.name}</extra>')
+            graf(fp.update_layout(title=f'Preço de {row.ticker} (σ_E) — escala log', yaxis=dict(type='log', tickvals=tv, ticktext=['R$ ' + fmt.num(v) for v in tv], title='Preço (R$)'), legend=dict(orientation='h', y=-0.25)))
         # evolução entre as rodadas
         H = carrega_todas(); H = H[(H.cnpj == row.cnpj) & (H.status == 'analisada')]
         fe = go.Figure(); fe.add_scatter(x=H.rodada, y=H.DD, mode='lines+markers', name='DD', line=dict(color=C_AZ))
         fe.add_scatter(x=H.rodada, y=H.PD_RN, mode='lines+markers', name='PD_RN', yaxis='y2', line=dict(color=C_VM))
-        st.plotly_chart(fe.update_layout(title='Evolução entre as rodadas', yaxis2=dict(overlaying='y', side='right', range=[0, 1], title='PD'), yaxis_title='DD',
-                                         xaxis=dict(type='category'), legend=dict(orientation='h', y=-0.25)), use_container_width=True)
+        fe.update_traces(selector=dict(name='DD'), hovertemplate='%{x}<br>DD = %{y:.2f}<extra></extra>')
+        fe.update_traces(selector=dict(name='PD_RN'), hovertemplate='%{x}<br>PD_RN = %{y:.2%}<extra></extra>')
+        graf(fe.update_layout(title='Evolução entre as rodadas', yaxis2=dict(overlaying='y', side='right', range=[0, 1], title='PD_RN (%)', tickformat='.0%'), yaxis=dict(title='DD', tickformat='.2f'),
+                              xaxis=dict(type='category'), legend=dict(orientation='h', y=-0.25)))
         modo = st.radio('Drift da projeção', ['μ = r (risco-neutro)', 'μ = m_CAPM (real-world)'], index=1, key='drift', horizontal=True)
         S = carrega_opc('series', data + '.parquet')
         if S is not None and pr is not None:
-            fig, rec = figs.ficha_fig(types.SimpleNamespace(**row.to_dict()), S, pr, data, params.get('r_continuo', np.log(1.1365)), 'RW' if modo.startswith('μ = m') else 'RN')
+            fig, rec = figs.ficha_fig(types.SimpleNamespace(**row.to_dict()), S, pr, data, params.get('r_continuo', np.log(1.1365)), 'RW' if modo.startswith('μ = m') else 'RN', estilo='app')
             st.pyplot(fig); plt.close(fig)
             st.caption('Ficha no padrão do artigo (cinza): trajetória de V_t, difusão ±1/±2σ, densidade de V_T deitada no horizonte, área abaixo do DP (PD), seta do DD e payoff com a mesma densidade.'
                        + (' Trajetória de V_t reconstruída a partir do preço (sem série completa do método iterativo).' if rec else ''))
@@ -211,29 +256,29 @@ with tabs[2]:
 with tabs[3]:
     n = st.slider('Top N', 5, 100, 20, key='topn')
     st.subheader(f'Maiores {metrica}')
-    st.dataframe(FA.sort_values(metrica, ascending=False).head(n)[['empresa', 'ticker', 'setor', 'sigma_V', 'alavancagem_DP_V', DDc, metrica, 'metodo']],
-                 column_config={c: st.column_config.NumberColumn(format='%.3f') for c in ['sigma_V', 'alavancagem_DP_V', DDc, metrica]}, hide_index=True, use_container_width=True)
+    mostra(FA.sort_values(metrica, ascending=False).head(n)[['empresa', 'ticker', 'setor', 'sigma_V', 'alavancagem_DP_V', DDc, metrica, 'metodo']])
     if RC is None: st.info('Escolha uma data de comparação na barra lateral para ver as maiores pioras e melhoras.')
     else:
         V2 = FA.assign(antes=FA.cnpj.map(RC.set_index('cnpj')[metrica])); V2['variação'] = V2[metrica] - V2.antes; V2 = V2.dropna(subset=['variação'])
-        cc = {c: st.column_config.NumberColumn(format='%.3f') for c in ['antes', metrica, 'variação']}
         a, b = st.columns(2)
-        a.subheader('Maiores pioras'); a.dataframe(V2.sort_values('variação', ascending=False).head(n)[['empresa', 'ticker', 'antes', metrica, 'variação']], column_config=cc, hide_index=True)
-        b.subheader('Maiores melhoras'); b.dataframe(V2.sort_values('variação').head(n)[['empresa', 'ticker', 'antes', metrica, 'variação']], column_config=cc, hide_index=True)
+        a.subheader('Maiores pioras')
+        with a: mostra(V2.sort_values('variação', ascending=False).head(n)[['empresa', 'ticker', 'antes', metrica, 'variação']])
+        b.subheader('Maiores melhoras')
+        with b: mostra(V2.sort_values('variação').head(n)[['empresa', 'ticker', 'antes', metrica, 'variação']])
 
 # ---------------------------------------------------------------- 5. sanidade
 with tabs[4]:
     y = A.caso_conhecido.astype(int).values
     g = A.assign(grupo=np.where(A.caso_conhecido, 'RJ/estresse conhecido', 'demais'))
     resumo = g.groupby('grupo').agg(Empresas=('cnpj', 'size'), PD_RN_mediana=('PD_RN', 'median'), PD_RW_mediana=('PD_RW', 'median'), DD_mediana=('DD', 'median'), DD_RW_mediana=('DD_RW', 'median')).reset_index()
-    st.dataframe(resumo, column_config={c: st.column_config.NumberColumn(format='%.3f') for c in resumo.columns if c not in ('grupo', 'Empresas')}, hide_index=True)
-    c = st.columns(2); c[0].metric('AUC PD_RN', f3(auc(A.PD_RN.values, y))); c[1].metric('AUC PD_RW', f3(auc(A.PD_RW.values, y)))
+    mostra(resumo, rotulos={'grupo': 'Grupo'})
+    a1, a2 = auc(A.PD_RN.values, y), auc(A.PD_RW.values, y)
+    cartoes([('AUC PD_RN', fmt.num(a1), fmt.exato(a1, 'num')), ('AUC PD_RW', fmt.num(a2), fmt.exato(a2, 'num'))])
     fh = px.histogram(g, x=metrica, color='grupo', barmode='overlay', opacity=0.6, nbins=40, color_discrete_map={'RJ/estresse conhecido': C_VM, 'demais': C_AZ}, title=f'{metrica}: conhecidos × demais')
-    st.plotly_chart(fh, use_container_width=True)
+    graf(fh.update_xaxes(title=f'{metrica} (%)', **PCT2).update_yaxes(title='Empresas'))
     K = R[R.caso_conhecido].copy(); K['percentil'] = K[metrica].map(lambda p: (A[metrica] <= p).mean() if pd.notna(p) else np.nan)
     st.subheader('Casos conhecidos')
-    st.dataframe(K.sort_values(metrica, ascending=False)[['empresa', 'ticker', 'status', 'motivo_exclusao', 'DD', 'PD_RN', 'PD_RW', 'percentil', 'flags']],
-                 column_config={c: st.column_config.NumberColumn(format='%.3f') for c in ['DD', 'PD_RN', 'PD_RW', 'percentil']}, hide_index=True, use_container_width=True)
+    mostra(K.sort_values(metrica, ascending=False)[['empresa', 'ticker', 'status', 'motivo_exclusao', 'DD', 'PD_RN', 'PD_RW', 'percentil', 'flags']])
 
 # ---------------------------------------------------------------- 6. tratamento e exclusões
 with tabs[5]:
@@ -244,15 +289,13 @@ with tabs[5]:
         if c_ not in SR: SR[c_] = np.nan
     if SR.empty: st.info('Nenhuma divergência de quantidade sem resolução nesta rodada.')
     else:
-        st.dataframe(SR[['empresa', 'ticker', 'razao_yahoo_cvm', 'pvpa_cvm', 'pvpa_yahoo', 'PD_RN']].rename(columns={'razao_yahoo_cvm': 'Razão Yahoo/CVM', 'pvpa_cvm': 'P/VPA (CVM)', 'pvpa_yahoo': 'P/VPA (Yahoo)'}),
-                     column_config={c: st.column_config.NumberColumn(format='%.3f') for c in ['Razão Yahoo/CVM', 'P/VPA (CVM)', 'P/VPA (Yahoo)', 'PD_RN']}, hide_index=True, use_container_width=True)
+        mostra(SR[['empresa', 'ticker', 'razao_yahoo_cvm', 'pvpa_cvm', 'pvpa_yahoo', 'PD_RN']])
         st.caption('Conferir no RI da companhia e preencher `src/qtd_manual.csv` (ticker, qtd_on, qtd_pn, data_ref, fonte, observacao). A linha tem prioridade sobre qualquer decisão e a quantidade vale para a janela inteira (já após todos os splits).')
     st.subheader('Tratamento de preços')
     if TR is None or TR.empty: st.info('Sem tratamentos nesta rodada.')
     else:
         TR = TR.copy(); TR['PD_RN antes (ref)'] = TR.cnpj.map(ref_pd()); TR['PD_RN depois'] = TR.cnpj.map(R.set_index('cnpj').PD_RN)
-        st.dataframe(TR.drop(columns=[c for c in ('cnpj', 'datas_pass1', 'datas_pass2', 'datas_close_baixo') if c in TR]),
-                     column_config={c: st.column_config.NumberColumn(format='%.3f') for c in TR.columns if TR[c].dtype.kind == 'f'}, hide_index=True, use_container_width=True)
+        mostra(TR.drop(columns=[c for c in ('cnpj', 'datas_pass1', 'datas_pass2', 'datas_close_baixo') if c in TR]), rotulos={'PD_RN antes (ref)': 'PD_RN antes (%)', 'PD_RN depois': 'PD_RN depois (%)'})
     st.subheader('Exclusões')
     X = R[R.status == 'excluída']
     st.dataframe(X.motivo_exclusao.value_counts().rename_axis('Motivo').reset_index(name='Empresas'), hide_index=True)
@@ -267,7 +310,8 @@ with tabs[6]:
         with open(PDF_ARTIGO, 'rb') as fh:
             st.download_button('Baixar PDF do artigo', fh.read(), 'KMV_B3_artigo.pdf', 'application/pdf', key='dl_artigo')
         Rl = carrega(datas[-1]); Al = Rl[Rl.status == 'analisada']; yl = Al.caso_conhecido.astype(int).values
-        c = st.columns(3); c[0].metric('Amostra (analisadas)', f'{len(Al)}'); c[1].metric('AUC PD_RN', f3(auc(Al.PD_RN.values, yl))); c[2].metric('PD_RN mediana', f3(Al.PD_RN.median()))
+        al, pm = auc(Al.PD_RN.values, yl), Al.PD_RN.median()
+        cartoes([('Amostra (analisadas)', f'{len(Al)}', ''), ('AUC PD_RN', fmt.num(al), fmt.exato(al, 'num')), ('PD_RN mediana', fmt.pct(pm), fmt.exato(pm, 'pct'))])
     else:
         st.info('O PDF do artigo ainda não foi gerado. Rode `python run_all.py --artigo` (ou `python artigo/gerar_artigo.py`); é preciso ter o MiKTeX instalado (https://miktex.org). '
                 'O agendamento (`run_kmv.bat`) gera o PDF às sextas-feiras.')

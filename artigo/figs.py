@@ -5,6 +5,7 @@ import matplotlib; matplotlib.use('Agg')
 import matplotlib.pyplot as plt, matplotlib.dates as mdates
 from scipy.stats import norm, lognorm
 import comum
+import formato  # src/formato.py (comum.py põe src/ no sys.path): rótulos pt-BR do estilo 'app'
 
 K, G1, G2, G3 = '0.0', '0.35', '0.65', '0.85'
 
@@ -17,6 +18,15 @@ def inv_V(E, D, s, r, n=90):
     for _ in range(n):
         m = .5 * (lo + hi); c = bs_call(m, D, s, r); lo = np.where(c < E, m, lo); hi = np.where(c < E, hi, m)
     return .5 * (lo + hi)
+
+def _tick(v, _=None):
+    """Rótulo de eixo pt-BR sem zeros à direita: 2,5 / 10 / 1.250."""
+    s = formato.num(v, 2)
+    return s.rstrip('0').rstrip(',') if ',' in s else s
+
+def _eixos_br(*eixos):
+    from matplotlib.ticker import FuncFormatter
+    for ax in eixos: ax.set_major_formatter(FuncFormatter(_tick))
 
 def escala(x):
     return (1e9, 'R\\$ bi') if x >= 1e9 else (1e6, 'R\\$ mi')
@@ -38,7 +48,7 @@ def serie_V(e, S, P, data, r):
     Et = e.E * p.close.values / p.close.values[-1]
     return p.date.values, inv_V(Et, e.DP, e.sigma_V, r), True
 
-def painel_dd(ax, t_obs, V_obs, V0, D, s, mu, pd_lbl, dd, t0, esc, horizonte=365, dens_w=0.42, legenda=True):
+def painel_dd(ax, t_obs, V_obs, V0, D, s, mu, pd_lbl, dd, t0, esc, horizonte=365, dens_w=0.42, legenda=True, estilo='artigo'):
     """Trajetória observada, difusão até T=1 e densidade de V_T deitada no horizonte."""
     f, un = esc
     T1 = t0 + np.timedelta64(horizonte, 'D')
@@ -71,9 +81,10 @@ def painel_dd(ax, t_obs, V_obs, V0, D, s, mu, pd_lbl, dd, t0, esc, horizonte=365
     mT_lvl = np.exp(mT)
     if abs(mT_lvl - D) > 0.03 * ytop: ax.annotate('', xy=(xa, D / f), xytext=(xa, mT_lvl / f), arrowprops=dict(arrowstyle='<->', lw=.7, color=K, shrinkA=0, shrinkB=0))
     xl = T1 + np.timedelta64(int(w * 1.05) + 3, 'D')
-    ax.text(xl, max(mT_lvl, D * 1.02) / f, f'DD = {dd:.3f}'.replace('.', ','), fontsize=7.5, va='bottom')
+    ax.text(xl, max(mT_lvl, D * 1.02) / f, f'DD = {formato.num(dd)}' if estilo == 'app' else f'DD = {dd:.3f}'.replace('.', ','), fontsize=7.5, va='bottom')
     ax.annotate(pd_lbl.replace('.', ','), (xl, D / f), xytext=(0, -4), textcoords='offset points', fontsize=7.5, va='top')
     ax.set_ylim(0, ytop * 1.05 / f); ax.set_ylabel(f'Valor dos ativos ({un})')
+    if estilo == 'app': _eixos_br(ax.yaxis)
     ax.set_xlim((t_obs[0] if len(t_obs) > 1 else t0 - np.timedelta64(120, 'D')), T1 + np.timedelta64(int(w * 1.75) + 10, 'D'))
     ax.xaxis.set_major_locator(mdates.MonthLocator(bymonth=[1, 4, 7, 10]))
     ax.xaxis.set_major_formatter(mdates.DateFormatter('%m/%y'))
@@ -85,7 +96,7 @@ def painel_dd(ax, t_obs, V_obs, V0, D, s, mu, pd_lbl, dd, t0, esc, horizonte=365
         ax.figure.legend(h, l, loc='upper center', ncol=4, fontsize=7, handlelength=2.2, bbox_to_anchor=(0.5, 1.0))
     elif legenda: ax.legend(loc='upper left', fontsize=6.8, ncol=2, handlelength=2.2)
 
-def painel_payoff(ax, V0, D, s, mu, esc):
+def painel_payoff(ax, V0, D, s, mu, esc, estilo='artigo'):
     f, un = esc
     mT, sT = np.log(V0) + (mu - .5 * s * s), s
     xmax = max(2.2 * D, np.exp(mT + 2.5 * sT), 1.3 * V0)
@@ -104,17 +115,20 @@ def painel_payoff(ax, V0, D, s, mu, esc):
     ax.text(D / f, ytop * 0.97 / f, ' DP', fontsize=7.5, va='top')
     ax.set_xlim(0, xmax / f); ax.set_ylim(0, ytop / f)
     ax.set_xlabel(f'$V_T$ ({un})'); ax.set_ylabel(f'Payoff no vencimento ({un})')
+    if estilo == 'app': _eixos_br(ax.xaxis, ax.yaxis)
 
-def ficha_fig(e, S, P, data, r, medida='RW'):
+def ficha_fig(e, S, P, data, r, medida='RW', estilo='artigo'):
     """Ficha de uma companhia: painel de difusão de V (esquerda) e payoff (direita). e: linha de resultado (atributos E, DP, V, sigma_V,
-    DD, DD_RW, PD_RW, PD_RN, m_CAPM, ticker, cnpj, metodo...). medida 'RW' (drift m_CAPM) ou 'RN' (drift r). Retorna (figura, reconstruída)."""
+    DD, DD_RW, PD_RW, PD_RN, m_CAPM, ticker, cnpj, metodo...). medida 'RW' (drift m_CAPM) ou 'RN' (drift r).
+    estilo 'artigo' (padrão: PD$_{RN}$ = 0,424; 3 casas) ou 'app' (PD = 42,40%; DD = 0,19; eixos em R$ mi/bi pt-BR). Retorna (figura, reconstruída)."""
     t, Vs, rec = serie_V(e, S, P, data, r)
     t0 = np.datetime64(data); esc = escala(max(e.V, e.DP))
     mu, dd, pdv, nome = (e.m_CAPM, e.DD_RW, e.PD_RW, 'RW') if medida == 'RW' else (r, e.DD, e.PD_RN, 'RN')
     with plt.rc_context(comum.rc()):
         fig, (a1, a2) = plt.subplots(1, 2, figsize=(7.0, 2.95), gridspec_kw={'width_ratios': [2.15, 1]})
-        painel_dd(a1, t, Vs, e.V, e.DP, e.sigma_V, mu, f'PD$_{{{nome}}}$ = {pdv:.3f}', dd, t0, esc, legenda='fig')
-        painel_payoff(a2, e.V, e.DP, e.sigma_V, mu, esc)
+        pd_lbl = f'PD = {formato.pct(pdv)}' if estilo == 'app' else f'PD$_{{{nome}}}$ = {pdv:.3f}'
+        painel_dd(a1, t, Vs, e.V, e.DP, e.sigma_V, mu, pd_lbl, dd, t0, esc, legenda='fig', estilo=estilo)
+        painel_payoff(a2, e.V, e.DP, e.sigma_V, mu, esc, estilo=estilo)
         if rec and len(Vs) > 1: a1.text(0.99, 0.02, 'trajetória reconstruída', transform=a1.transAxes, ha='right', fontsize=6.5, style='italic')
         fig.tight_layout(pad=0.3, w_pad=1.0, rect=(0, 0, 1, 0.91))
     return fig, rec
