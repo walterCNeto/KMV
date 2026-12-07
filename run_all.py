@@ -2,7 +2,7 @@
     pip install -r requirements.txt
     python run_all.py [--artigo]
 Gera saida/KMV_B3_<data>.xlsx; com --artigo, também o PDF saida/artigo/KMV_B3_artigo.pdf (artigo/gerar_artigo.py)."""
-import datetime as dt, io, json, os, subprocess, sys, urllib.request, zipfile
+import datetime as dt, glob, io, json, os, subprocess, sys, time, urllib.request, zipfile
 import pandas as pd, yfinance as yf
 
 os.environ.setdefault('PYTHONIOENCODING', 'utf-8')  # saída UTF-8 também em subprocessos
@@ -11,6 +11,8 @@ RAW, WORK, OUT = (os.path.join(BASE, d) for d in ('raw', 'work', 'saida'))
 for d in (RAW, WORK, OUT): os.makedirs(d, exist_ok=True)
 CVM = 'https://dados.cvm.gov.br/dados/CIA_ABERTA'
 hoje = dt.date.today(); ano = hoje.year
+ESPERAS = (5, 15, 45)  # espera (s) antes de cada nova tentativa de um lote do Yahoo
+MAX_DEFASAGEM = 5  # pregões: idade máxima do último preço do histórico usado como reserva
 PREMIO = 0.05  # prêmio de risco de mercado (CAPM) sobre o CDI; μ = CDI + β_V × PREMIO
 
 def get(url):
@@ -39,50 +41,33 @@ print('CDI', cdi)
 # 3) Preços yfinance (até D-1)
 tkdf = pd.read_csv(os.path.join(WORK, 'tickers.csv'), dtype={'ticker': str})
 tick = sorted(tkdf.ticker)
-L = []
+HIST = os.path.join(OUT, 'historico'); os.makedirs(HIST, exist_ok=True)
 
-def baixa_precos(tickers):
-    out = []
-    for i in range(0, len(tickers), 50):
-        lote = [x + '.SA' for x in tickers[i:i + 50]]
-        d = yf.download(lote, start=hoje - dt.timedelta(days=430), end=hoje, auto_adjust=False,
-                        group_by='ticker', progress=False, threads=True)
-        for x in lote:
-            if x not in d.columns.get_level_values(0): continue
-            q = d[x].dropna(subset=['Close']).reset_index()
-            if q.empty: continue
-            out.append(pd.DataFrame(dict(ticker=x[:-3], date=q['Date'].dt.date, close=q['Close'],
-                                         adjclose=q['Adj Close'], volume=q['Volume'])))
-    return out
+sys.path.insert(0, os.path.join(BASE, 'src'))
+import precos_yahoo as py
+HP = py.historico_precos(HIST)
+# tickers que deveriam ter cotação: negociados nas últimas 2 semanas segundo o histórico (só para estes vale esperar e tentar de novo)
+ESPERADOS = {t for t, g in HP.items() if pd.Timestamp(max(g.date)).date() >= hoje - dt.timedelta(days=14)}
+baixa_precos = lambda tickers, esperas=ESPERAS: py.baixa_precos(tickers, hoje, ESPERADOS, esperas)
 
-for i in range(0, len(tick), 50):
-    lote = [x + '.SA' for x in tick[i:i + 50]]
-    d = yf.download(lote, start=hoje - dt.timedelta(days=430), end=hoje, auto_adjust=False,
-                    group_by='ticker', progress=False, threads=True)
-    for x in lote:
-        if x not in d.columns.get_level_values(0): continue
-        q = d[x].dropna(subset=['Close']).reset_index()
-        if q.empty: continue
-        L.append(pd.DataFrame(dict(ticker=x[:-3], date=q['Date'].dt.date, close=q['Close'],
-                                   adjclose=q['Adj Close'], volume=q['Volume'])))
-    print(f'preços {min(i + 50, len(tick))}/{len(tick)}')
+L, sem_preco = baixa_precos(tick)
 
-# 3a) Nova tentativa para tickers sem preço (falhas transitórias do Yahoo, ex.: timeout)
-_sem = [t for t in tick if t not in {x for d in L for x in d.ticker.unique()}]
-if _sem:
-    L += baixa_precos(_sem); print('nova tentativa:', len(_sem), 'tickers; recuperados:', len(_sem) - len([t for t in _sem if t not in {x for d in L for x in d.ticker.unique()}]))
+# 3a) Reserva pelo histórico: ticker sem preço após as tentativas usa o histórico se o último pregão tiver <= MAX_DEFASAGEM pregões de defasagem
+L2, recuperados = py.recupera_historico(sem_preco, L, HP, MAX_DEFASAGEM); L += L2
+print(f'tickers sem preço no download: {len(sem_preco)}; recuperados pelo histórico: {len(recuperados)}', recuperados)
+pd.DataFrame(dict(ticker=recuperados)).to_csv(os.path.join(WORK, 'precos_historico.csv'), index=False)  # lido por kmv.py (flag)
 
 # 3b) Tickers desatualizados: sem preço -> mesma raiz com sufixos 3,4,5,6,11 (>= 20 pregões nos últimos 60 dias)
 #     e mapa manual (src/ticker_map.csv). A classe (ON/PN/UNIT) vem do sufixo.
 CLASSE = {'3': 'ON', '4': 'PN', '5': 'PN', '6': 'PN', '11': 'UNIT'}
-P0 = pd.concat(L); com_preco = set(P0.ticker)
+P0 = pd.concat(L); com_preco = set(P0.ticker)  # (tickers recuperados pelo histórico já têm preço aqui)
 faltam = [t for t in tick if t not in com_preco]
 conhecidos = set(tick)
 cand = {t: [t[:4] + sfx for sfx in CLASSE if t[:4] + sfx not in conhecidos] for t in faltam}
 manual = pd.read_csv(os.path.join(BASE, 'src', 'ticker_map.csv'), dtype=str).dropna(subset=['antigo', 'novo'])
 manual = {a.strip().upper(): n.strip().upper() for a, n in zip(manual.antigo, manual.novo)}
 extra = sorted({c for v in cand.values() for c in v} | set(manual.values()))
-_n = baixa_precos(extra) if extra else []
+_n = baixa_precos(extra, esperas=())[0] if extra else []  # palpites de ticker: sem espera/repetição
 Pn = pd.concat(_n) if _n else pd.DataFrame(columns=P0.columns)
 corte = hoje - dt.timedelta(days=60)
 n60 = Pn[Pn.date >= corte].groupby('ticker').size().to_dict() if len(Pn) else {}
@@ -123,7 +108,6 @@ subprocess.run([sys.executable, os.path.join(BASE, 'src', 'kmv.py'), WORK, preco
 subprocess.run([sys.executable, os.path.join(BASE, 'src', 'relatorio.py'), WORK, OUT, cdi['valor'], cdi['data'], str(PREMIO)], check=True)
 
 # 5) Histórico: resultado completo + preços dos tickers usados (sobrescreve se a data já existir)
-HIST = os.path.join(OUT, 'historico'); os.makedirs(HIST, exist_ok=True)
 ult = max(PP.date).isoformat()
 res = pd.read_csv(os.path.join(WORK, 'resultado.csv'), dtype={'cnpj': str})
 res.to_csv(os.path.join(HIST, f'resultado_{ult}.csv'), index=False)
@@ -133,7 +117,9 @@ import shutil
 shutil.copy(os.path.join(WORK, 'series.parquet'), os.path.join(HIST, f'series_{ult}.parquet'))
 _tr = os.path.join(WORK, 'tratamento.csv')
 if os.path.exists(_tr): shutil.copy(_tr, os.path.join(HIST, f'tratamento_{ult}.csv'))
-json.dump(dict(data=ult, cdi_pct=float(cdi['valor']), data_cdi=cdi['data'], r_continuo=float(__import__('math').log(1 + float(cdi['valor']) / 100)), premio=PREMIO),
+json.dump(dict(data=ult, cdi_pct=float(cdi['valor']), data_cdi=cdi['data'], r_continuo=float(__import__('math').log(1 + float(cdi['valor']) / 100)), premio=PREMIO,
+               tickers_falha_download=len(sem_preco), tickers_recuperados_historico=len(recuperados),
+               lista_falha_download=sorted(sem_preco), lista_recuperados_historico=sorted(recuperados)),
           open(os.path.join(HIST, f'params_{ult}.json'), 'w'))
 print('histórico:', ult)
 

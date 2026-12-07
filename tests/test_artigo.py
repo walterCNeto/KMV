@@ -9,11 +9,14 @@ def _res():
     return pd.read_csv(f)
 
 def test_correcao_quantidade_yahoo():
-    R = _res(); m = R['flags'].fillna('').str.contains('qtd substituída pelo Yahoo (grupamento/escala pós-ITR)', regex=False)
-    assert set(R.ticker[m]) == set(ESPERADAS)
-    A = R[R.status == 'analisada']; A = A[~A.ticker.str.endswith('11')]
-    ratio = (A.E / (A.shares_yahoo * 1.0))  # E/ações: só checa que nenhuma corrigida é unit
-    assert not R[m].ticker.str.endswith('11').any() and len(ratio) > 0
+    """Conferência da quantidade: cada divergente fica com decisão registrada; JFEN3 (grupamento confirmado, Yahoo defasado) mantém a CVM."""
+    R = _res(); fl = R['flags'].fillna('')
+    subst = fl.str.contains('qtd substituída pelo Yahoo', regex=False)
+    assert not R[subst].ticker.str.endswith('11').any()
+    dec = fl.str.contains('Yahoo defasado (evento confirmado)', regex=False) | fl.str.contains('qtd divergente sem resolução', regex=False) | subst
+    assert set(ESPERADAS) <= set(R.ticker[dec])  # as 12 divergências conhecidas têm decisão
+    j = R[R.ticker == 'JFEN3'].iloc[0]
+    assert 'Yahoo defasado (evento confirmado)' in j['flags'] and 'qtd substituída' not in j['flags']
 
 def test_macros_so_letras_sem_colisao(tmp_path):
     r = subprocess.run([sys.executable, os.path.join(BASE, 'artigo', 'tabelas.py'), '--out', str(tmp_path)], capture_output=True, text=True, encoding='utf-8')

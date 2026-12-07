@@ -79,6 +79,7 @@ P['vfin'] = P.close * P.volume
 # --- (2) eventos societários (quantidade em circulação sem tesouraria, ITR/DFP consecutivos)
 # Normalização de escala: a CVM não informa a escala da composição de capital (algumas companhias informam em milhares).
 LN3, LN1000, LN12, LN15, LR_EV = np.log(3), np.log(1000), np.log(1.2), np.log(1.5), 0.30
+PVPA_MIN, PVPA_MAX = 0.05, 50.0  # faixa plausível do P/VPA
 QH = pd.read_csv(f"{W}/qtd_historico.csv", dtype={'cnpj': str}, parse_dates=['dt_refer']).sort_values(['cnpj', 'dt_refer'])
 QGRP = {cn: g.reset_index(drop=True) for cn, g in QH.groupby('cnpj')}
 SH = pd.read_csv(f"{W}/shares_yahoo.csv", dtype={'ticker': str}).set_index('ticker').shares if os.path.exists(f"{W}/shares_yahoo.csv") else pd.Series(dtype=float)
@@ -124,8 +125,8 @@ def detecta_eventos(qs, ds, lr):
             for ln_ in range(1, 6):
                 if st + ln_ > len(v): break
                 sm += v[st + ln_ - 1]; res = abs(sm + np.log(ratio))
-                if abs(sm) > LR_EV and res < LR_EV and (best is None or res < best[0]): best = (res, lq.index[st])
-        ev = dict(dq=dq, dt_ant=lo, dt_novo=hi, fator=ratio, truncar=False)
+                if abs(sm) > LR_EV and res < LR_EV and (best is None or res < best[0]): best = (res, lq.index[st], sm)
+        ev = dict(dq=dq, dt_ant=lo, dt_novo=hi, fator=ratio, truncar=False, slr=best[2] if best is not None else np.nan)
         if best is not None: ev.update(tipo='grupamento/desdobramento', data=pd.Timestamp(best[1]))
         else:
             if len(lq) and lq.abs().max() > LR_EV: ev['data'] = pd.Timestamp(lq.abs().idxmax()); big = True
@@ -136,6 +137,8 @@ def detecta_eventos(qs, ds, lr):
         evs.append(ev)
     return evs
 
+_ph = os.path.join(W, 'precos_historico.csv')
+PRECO_HIST = set(pd.read_csv(_ph, dtype=str).ticker) if os.path.exists(_ph) else set()  # preço vindo do histórico (falha no download)
 rows = []; TR = []
 for _, e in emp.iterrows():
     out = dict(empresa=e.DENOM_COMERC if isinstance(e.DENOM_COMERC, str) else e.nome_fca, razao_social=e.DENOM_SOCIAL if isinstance(e.DENOM_SOCIAL, str) else e.nome_fca,
@@ -219,24 +222,51 @@ for _, e in emp.iterrows():
         if on is None and pn is None: motivo = 'sem cotação ON/PN'
         elif sum(1 for x in cls.index if cls[x] == 'PN' and x in liq.index) > 1: flags.append('várias classes PN: preço da mais líquida')
     if motivo is None and np.isfinite(sh_y) and sh_y > 0 and not tmain.endswith('11') and qon + qpn > 0:
-        # (A1) correção de quantidade pós-ITR: se E (qtd CVM normalizada × preços) difere do Yahoo (ações × último preço do ticker σ_E)
-        # por mais de um fator 3 (grupamento/escala posterior ao balanço), a quantidade total passa a ser a do Yahoo, mantendo a proporção ON/PN do ITR.
+        # (A1) conferência da quantidade pós-ITR: E (qtd CVM normalizada × preços) contra o Yahoo (ações × último preço do ticker σ_E).
+        # Divergência > fator 3: o Yahoo só substitui a CVM se (B) um grupamento/desdobramento posterior ao último ITR for confirmado pelo preço
+        # com a razão Yahoo/CVM, ou (C) o P/VPA com a CVM estiver fora de [0,05; 50] e com o Yahoo dentro. Se um evento confirmado do último trimestre
+        # (CVM coerente com ele) explica a razão, o Yahoo está defasado (A). Demais casos: mantém a CVM.
         E_pre = f.iloc[-1] * (qon * (wide[on].iloc[-1] if on else 0) + qpn * (wide[pn].iloc[-1] if pn else 0))
         if E_pre > 0 and abs(np.log(E_pre / (sh_y * s.iloc[-1]))) > LN3:
-            fac = sh_y / (qon + qpn); qon, qpn = qon * fac, qpn * fac
-            out.update(qtd_cvm_antes=qon / fac + qpn / fac, fator_qtd_yahoo=fac)
-            # a nova quantidade entra como um último "trimestre" (último pregão): grupamento se o preço confirmar, senão quantidade constante
-            evs, ev_real, f, M, sE, sE_rb = eventos_sigma(qs_n + [qs_n[-1] * fac], ds_n + [pd.Timestamp(cal[-1])])
-            out.update(sigma_E_robusta=sE_rb)
-            flags = list(dict.fromkeys(flags + ['qtd substituída pelo Yahoo (grupamento/escala pós-ITR)'] + flags_eventos(evs)))
-            data_trunc = max([x['data'] for x in ev_real if x['truncar']], default=None)
-            if ev_real:
-                ult = max(ev_real, key=lambda x: x['data'])
-                out.update(delta_qtd=ult['dq'], data_evento=ult['data'].date().isoformat(), trimestre_evento=f"{(ult['dt_novo'].month - 1) // 3 + 1}T{ult['dt_novo'].year}")
-            out['n_eventos'] = len(ev_real)
+            fac = sh_y / (qon + qpn); lnr = np.log(fac); out.update(razao_yahoo_cvm=fac)
+            pl = float(e.PL) if pd.notna(e.PL) else np.nan
+            pvpa = lambda E_: E_ / pl if np.isfinite(pl) and pl > 0 else np.nan
+            ok_f = lambda v: np.isfinite(v) and PVPA_MIN <= v <= PVPA_MAX
+            ult_itr = pd.Timestamp(ds_n[-1]); pen_itr = pd.Timestamp(ds_n[-2]) if len(ds_n) > 1 else pd.Timestamp(cal[0])
+            # (A) eventos confirmados pelo preço no último trimestre, com a CVM coerente (|Σlr + ln(q_novo/q_antigo)| < 0,3)
+            conf = [x for x in evs if x['tipo'] == 'grupamento/desdobramento' and x['data'] > pen_itr and abs(x['slr'] + np.log(x['fator'])) < LR_EV]
+            expl_A = bool(conf) and abs(lnr + sum(np.log(x['fator']) for x in conf)) < LR_EV  # Yahoo ≈ quantidade anterior ao(s) evento(s)
+            # (B) salto de preço depois do último ITR compatível com a razão Yahoo/CVM (grupamento posterior ao balanço)
+            w = lr[lr.index > ult_itr]; v = w.values; salto_B = None
+            for st_ in range(len(v)):
+                sm_ = 0.0
+                for ln_ in range(1, 6):
+                    if st_ + ln_ > len(v): break
+                    sm_ += v[st_ + ln_ - 1]
+                    if abs(sm_) > LR_EV and abs(sm_ + lnr) < LR_EV and (salto_B is None or abs(sm_ + lnr) < salto_B[0]): salto_B = (abs(sm_ + lnr), w.index[st_])
+            pv_c, pv_y = pvpa(E_pre), pvpa(E_pre * fac)
+            out.update(pvpa_cvm=pv_c, pvpa_yahoo=pv_y)
+            if expl_A: dec, rot = 'cvm_yahoo_defasado', 'Yahoo defasado (evento confirmado)'
+            elif salto_B is not None: dec, rot = 'yahoo_grupamento_pos_itr', 'qtd substituída pelo Yahoo (grupamento/escala pós-ITR)'
+            elif not ok_f(pv_c) and ok_f(pv_y): dec, rot = 'yahoo_pvpa', 'qtd substituída pelo Yahoo (P/VPA fora da faixa)'
+            else: dec, rot = 'cvm_sem_resolucao', 'qtd divergente sem resolução'
+            out['decisao_qtd'] = dec; flags.append(rot)
+            if dec.startswith('yahoo'):
+                qon, qpn = qon * fac, qpn * fac
+                out.update(qtd_cvm_antes=qon / fac + qpn / fac, fator_qtd_yahoo=fac)
+                # a nova quantidade entra como um último "trimestre" (último pregão): grupamento se o preço confirmar, senão quantidade constante
+                evs, ev_real, f, M, sE, sE_rb = eventos_sigma(qs_n + [qs_n[-1] * fac], ds_n + [pd.Timestamp(cal[-1])])
+                out.update(sigma_E_robusta=sE_rb)
+                flags = list(dict.fromkeys(flags + flags_eventos(evs)))
+                data_trunc = max([x['data'] for x in ev_real if x['truncar']], default=None)
+                if ev_real:
+                    ult = max(ev_real, key=lambda x: x['data'])
+                    out.update(delta_qtd=ult['dq'], data_evento=ult['data'].date().isoformat(), trimestre_evento=f"{(ult['dt_novo'].month - 1) // 3 + 1}T{ult['dt_novo'].year}")
+                out['n_eventos'] = len(ev_real)
     if motivo is None:
         usados |= {x for x in (on, pn) if x in liq.index}
         out['tickers_preco'] = ','.join(sorted(usados))
+        if usados & PRECO_HIST: flags.append('preço do histórico (falha no download)')
         Es = f * (qon * (wide[on] if on else 0) + qpn * (wide[pn] if pn else 0))
         Es = Es.dropna(); Es = Es[Es > 0]
         reais = sorted(x for x in usados if x in REM)
@@ -317,6 +347,8 @@ for _, e in emp.iterrows():
     out['flags'] = '; '.join(flags); rows.append(out)
 
 R = pd.DataFrame(rows)
+for c in ('fator_qtd_yahoo', 'qtd_cvm_antes', 'razao_yahoo_cvm', 'pvpa_cvm', 'pvpa_yahoo', 'decisao_qtd'):
+    if c not in R: R[c] = np.nan  # colunas da conferência de quantidade existem mesmo sem divergência
 R.to_csv(f"{W}/resultado.csv", index=False)
 pd.concat(SERIES.values(), ignore_index=True).to_parquet(f"{W}/series.parquet", index=False)
 if os.environ.get('KMV_DEBUG'): pd.to_pickle(DEBUG, f"{W}/debug.pkl")

@@ -131,6 +131,9 @@ with tabs[0]:
     c[2].metric(f'{metrica} mediana', f3(FA[metrica].median())); c[3].metric('% ilíquidos', f3(100 * FA['ilíquido'].mean() if len(FA) else np.nan))
     c[4].metric('CDI a.a. % / r contínuo', f"{f3(params.get('cdi_pct'))} / {f3(params.get('r_continuo'))}" if params else '—')
     c[5].metric('Prêmio CAPM', f3(params.get('premio')) if params else '—')
+    if 'tickers_falha_download' in params:
+        st.caption(f"Download do Yahoo: **{params['tickers_falha_download']}** tickers sem preço após as tentativas; **{params.get('tickers_recuperados_historico', 0)}** recuperados pelo histórico "
+                   f"(flag «preço do histórico (falha no download)»)" + (f": {', '.join(params['lista_recuperados_historico'])}" if params.get('lista_recuperados_historico') else '') + '.')
     if FA.empty: st.warning('Nenhuma empresa analisada com os filtros atuais.')
     else:
         g1, g2 = st.columns(2)
