@@ -22,7 +22,7 @@ Saída: `saida/KMV_B3_<último pregão>.xlsx`, com as abas Resultado, Excluídas
 
 **Tickers desatualizados:** em `run_all.py`, ticker do FCA sem preço no yfinance é testado com a mesma raiz e sufixos 3, 4, 5, 6 e 11 (aceito se ≥ 20 pregões nos últimos 60 dias corridos); depois aplica-se o mapa manual `src/ticker_map.csv` (`antigo,novo,observacao`, só com mapeamentos verificados no yfinance). O resultado fica em `work/ticker_map_auto.csv`; a classe vem do sufixo (3 = ON, 4/5/6 = PN, 11 = UNIT) e a empresa recebe a flag `ticker remapeado`.
 
-**μ real-world (CAPM):** `run_all.py` baixa o ^BVSP; β_V = MQO dos excessos de retorno diários de V_t (r_d = (1+CDI)^(1/252) − 1) contra o Ibovespa, truncado em [0; 3] (sem série de V_t: β do equity × E/V). μ = CDI + β_V × PREMIO (PREMIO = 0,05, em `run_all.py` e `kmv.py`), m = ln(1+μ), DD_RW = (ln(V/DP) + m − σ_V²/2)/σ_V. Colunas `beta_V`, `mu_CAPM`, `m_CAPM`. Funções em `src/merton.py` (testes em `tests/`). **(obsoleto) μ no piso/teto:** o resultado traz `mu_no_piso` (μ < r) e `mu_no_teto` (μ > r + 15%); a aba Parâmetros mostra o % das empresas analisadas em cada caso (fallback de 2 equações não conta em nenhum).
+**μ real-world (CAPM):** `run_all.py` baixa o ^BVSP; β_V = MQO dos excessos de retorno diários de V_t (r_d = (1+CDI)^(1/252) − 1) contra o Ibovespa, truncado em [0; 3] (sem série de V_t: β do equity × E/V). μ = CDI + β_V × PREMIO (PREMIO = 0,05, em `run_all.py` e `kmv.py`), m = ln(1+μ), DD_RW = (ln(V/DP) + m − σ_V²/2)/σ_V. Colunas `beta_V`, `mu_CAPM`, `m_CAPM`. Funções em `src/merton.py` (testes em `tests/`).
 
 **Nomes:** `DENOM_COMERC`/`DENOM_SOCIAL` com acentuação quebrada ("Ã" + caractere fora de A–Z) são corrigidos por `encode('latin1').decode('utf8')`; se falhar, usa-se o nome do FCA.
 
@@ -37,3 +37,11 @@ Saída: `saida/KMV_B3_<último pregão>.xlsx`, com as abas Resultado, Excluídas
 **Eventos societários:** entre datas consecutivas, |ln(q_novo/q_antigo)| > ln 1,2 é evento. Grupamento/desdobramento: soma de até 5 log-retornos consecutivos com |Σlr| > 0,3 e |Σlr + ln(q_novo/q_antigo)| < 0,3. Emissão/conversão: degrau de quantidade só se o preço confirmar (|lr| > 0,3 no trimestre); senão quantidade constante. Se |ln| > ln 1,5 e |lr| > 0,3, a série do KMV recomeça após o evento (≥ 60 pregões). σ_E = desvio-padrão do valor de mercado q(t)·P (sem o dia de emissão/conversão).
 
 **Guardas:** quebra estrutural em V_t (|Δln V| > 0,7) reinicia a série; σ_V > σ_E cai para 2 equações; σ_V < 0,050 cai para 2 equações e depois para a σ_V ingênua de Bharath-Shumway (flags `E ≪ DP...` se E/DP < 0,01, senão `σ_V≈0: verificar dados`). `metodo`: iterativo / 2 eq. / ingênua.
+
+## App
+
+```
+pip install -r requirements.txt
+streamlit run app.py
+```
+Painel Streamlit + Plotly que lê **somente** `saida/historico/` (`resultado_`, `precos_`, `series_`, `tratamento_`, `params_<último pregão>`; arquivos `ref_*` só servem de PD "antes"). Barra lateral com data da rodada e de comparação, busca, setor, status, flags (contém alguma / não contém), método, ilíquidos, RJ/reestruturação, slider de PD (log opcional), métrica PD_RN/PD_RW e botão "Rodar pipeline agora" (executa `run_all.py` e mostra o log). Abas: Visão geral, Tabela (CSV/XLSX), Empresa (payoff de Merton e distância ao default), Ranking, Sanidade e Tratamento de preços/Exclusões. Sem histórico, o app orienta a rodar o pipeline. Testes: `pytest` (`tests/test_app.py` usa `streamlit.testing.v1.AppTest`).

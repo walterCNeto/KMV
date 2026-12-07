@@ -287,6 +287,7 @@ for _, e in emp.iterrows():
         mu_c = CDI / 100 + bV * PREMIO; m_c = np.log(1 + mu_c)
         DDrw, PDrw = merton.dd_pd(V, D, sV, m_c, T)
         out.update(beta_V=bV, beta_fonte=fb_b, mu_CAPM=mu_c, m_CAPM=m_c)
+        if Vs_ is None: SERIES[e.cnpj] = pd.DataFrame(dict(cnpj=[e.cnpj], date=[Es.index[-1]], E_t=[E], V_t=[V]))  # sem série completa: só o último ponto
         out.update(V=V, sigma_V=sV, alavancagem_DP_V=D / V, DD=DD, PD_RN=norm.cdf(-DD), DD_RW=DDrw, PD_RW=PDrw)
         if str(e.SIT_EMISSOR).startswith('EM RECUPERA') or 'FALIDA' in str(e.SIT_EMISSOR): flags.append('RJ/falência (CVM)')
         # tabela de tratamento (uma linha por tipo): erro de dado e cada evento societário
@@ -301,6 +302,7 @@ for _, e in emp.iterrows():
 
 R = pd.DataFrame(rows)
 R.to_csv(f"{W}/resultado.csv", index=False)
+pd.concat(SERIES.values(), ignore_index=True).to_parquet(f"{W}/series.parquet", index=False)
 if os.environ.get('KMV_DEBUG'): pd.to_pickle(DEBUG, f"{W}/debug.pkl")
 pd.DataFrame(TR).to_csv(f"{W}/tratamento.csv", index=False)
 print('r contínuo', round(r, 6), '| último pregão', pd.Timestamp(d_ult).date())

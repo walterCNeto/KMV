@@ -14,7 +14,8 @@ hoje = dt.date.today(); ano = hoje.year
 PREMIO = 0.05  # prêmio de risco de mercado (CAPM) sobre o CDI; μ = CDI + β_V × PREMIO
 
 def get(url):
-    with urllib.request.urlopen(url, timeout=120) as r: return r.read()
+    req = urllib.request.Request(url, headers={'User-Agent': 'kmv-pipeline', 'Cache-Control': 'no-cache'})
+    with urllib.request.urlopen(req, timeout=120) as r: return r.read()
 
 def baixa_zip(rel, nome):
     dest = os.path.join(RAW, nome)
@@ -31,7 +32,8 @@ if not os.path.exists(cad): open(cad, 'wb').write(get(f'{CVM}/CAD/DADOS/cad_cia_
 subprocess.run([sys.executable, os.path.join(BASE, 'src', 'build_cvm.py'), RAW, WORK, str(ano)], check=True)
 
 # 2) CDI anualizado (SGS 4389), último valor
-cdi = json.loads(get('https://api.bcb.gov.br/dados/serie/bcdata.sgs.4389/dados/ultimos/1?formato=json'))[0]
+_ini = (hoje - dt.timedelta(days=20)).strftime('%d/%m/%Y')  # janela de datas (o endpoint /ultimos/1 às vezes responde 304)
+cdi = json.loads(get(f"https://api.bcb.gov.br/dados/serie/bcdata.sgs.4389/dados?formato=json&dataInicial={_ini}&dataFinal={hoje.strftime('%d/%m/%Y')}"))[-1]
 print('CDI', cdi)
 
 # 3) Preços yfinance (até D-1)
@@ -122,4 +124,10 @@ res = pd.read_csv(os.path.join(WORK, 'resultado.csv'), dtype={'cnpj': str})
 res.to_csv(os.path.join(HIST, f'resultado_{ult}.csv'), index=False)
 usados = set(','.join(res.tickers_preco.dropna()).split(',')) | set(res.ticker.dropna()); usados.discard('')
 PP[PP.ticker.isin(usados)].to_parquet(os.path.join(HIST, f'precos_{ult}.parquet'), index=False)
+import shutil
+shutil.copy(os.path.join(WORK, 'series.parquet'), os.path.join(HIST, f'series_{ult}.parquet'))
+_tr = os.path.join(WORK, 'tratamento.csv')
+if os.path.exists(_tr): shutil.copy(_tr, os.path.join(HIST, f'tratamento_{ult}.csv'))
+json.dump(dict(data=ult, cdi_pct=float(cdi['valor']), data_cdi=cdi['data'], r_continuo=float(__import__('math').log(1 + float(cdi['valor']) / 100)), premio=PREMIO),
+          open(os.path.join(HIST, f'params_{ult}.json'), 'w'))
 print('histórico:', ult)

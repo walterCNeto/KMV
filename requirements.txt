@@ -4,3 +4,6 @@ scipy
 yfinance>=0.2.50
 openpyxl
 pyarrow
+streamlit
+plotly
+pytest
