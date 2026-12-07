@@ -58,16 +58,19 @@ datas = rodadas()
 st.title('Merton / KMV — companhias abertas da B3')
 sb = st.sidebar
 sb.header('Filtros')
-if sb.button('Rodar pipeline agora'):
-    with st.expander('Log do pipeline', expanded=True):
-        box = st.empty(); linhas = []
-        p = subprocess.Popen([sys.executable, os.path.join(BASE, 'run_all.py')], cwd=BASE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                             text=True, encoding='utf-8', errors='replace', env={**os.environ, 'PYTHONIOENCODING': 'utf-8'})
-        for ln in p.stdout:
-            linhas.append(ln.rstrip()); box.code('\n'.join(linhas[-200:]))
-        p.wait(); st.cache_data.clear()
-        st.success('Pipeline concluído.' if p.returncode == 0 else f'Pipeline terminou com erro (código {p.returncode}).')
-    datas = rodadas()
+if os.path.isdir(os.path.join(BASE, 'raw')):  # execução local
+    if sb.button('Rodar pipeline agora'):
+        with st.expander('Log do pipeline', expanded=True):
+            box = st.empty(); linhas = []
+            p = subprocess.Popen([sys.executable, os.path.join(BASE, 'run_all.py')], cwd=BASE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                 text=True, encoding='utf-8', errors='replace', env={**os.environ, 'PYTHONIOENCODING': 'utf-8'})
+            for ln in p.stdout:
+                linhas.append(ln.rstrip()); box.code('\n'.join(linhas[-200:]))
+            p.wait(); st.cache_data.clear()
+            st.success('Pipeline concluído.' if p.returncode == 0 else f'Pipeline terminou com erro (código {p.returncode}).')
+        datas = rodadas()
+else:
+    sb.caption(f"Dados atualizados pela rodada agendada local; última rodada: {datas[-1] if datas else '—'}")
 
 if not datas:
     st.info('Ainda não há histórico em saida/historico/. Rode o pipeline (`python run_all.py` ou o botão "Rodar pipeline agora") para gerar a primeira rodada.')
