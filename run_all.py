@@ -100,6 +100,9 @@ if len(RM):
 tkdf.to_csv(os.path.join(WORK, 'tickers.csv'), index=False)
 precos = os.path.join(WORK, 'precos.csv'); PP = pd.concat(L); PP.to_csv(precos, index=False)
 
+# 3c) Ações em circulação (yfinance) para validar a escala da composição de capital da CVM
+subprocess.run([sys.executable, os.path.join(BASE, 'src', 'shares_yahoo.py'), WORK], check=True)
+
 # 4) Modelo + planilha
 subprocess.run([sys.executable, os.path.join(BASE, 'src', 'kmv.py'), WORK, precos, cdi['valor']], check=True)
 subprocess.run([sys.executable, os.path.join(BASE, 'src', 'relatorio.py'), WORK, OUT, cdi['valor'], cdi['data']], check=True)

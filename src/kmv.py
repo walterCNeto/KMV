@@ -4,7 +4,10 @@ import sys, os, numpy as np, pandas as pd
 from scipy.stats import norm
 from scipy.optimize import brentq, fsolve
 W, PRE, CDI = sys.argv[1], sys.argv[2], float(sys.argv[3])
-T, N_PREG, MU_SPREAD = 1.0, 260, 0.15
+T, N_PREG, MU_SPREAD, SV_MIN = 1.0, 260, 0.15, 0.050
+QUEBRA_V = 0.7
+DEBUG = {}
+SERIES = {}  # cnpj -> série (E_t, V_t) do KMV iterativo
 r = np.log(1 + CDI / 100)
 
 FIN_SET = {'Bancos', 'Seguradoras e Corretoras', 'Intermediação Financeira', 'Bolsas de Valores/Mercadorias e Futuros',
@@ -57,9 +60,100 @@ ovr_flag = ovr.groupby('raiz').flag.apply(list).to_dict()
 P = pd.read_csv(PRE, parse_dates=['date']).sort_values(['ticker', 'date'])
 cal = np.sort(P.date.unique())[-N_PREG:]; d_ult = cal[-1]
 P = P[P.date.isin(cal)]
+P_bruto = P.copy()
+
+# --- (1) erro de dado: só pregões com volume > 0; descarta close <= 0,01 e aplica Hampel em duas passadas sobre ln(close):
+#     (1) mediana móvel centrada de 11 pregões, limite 1,0; (2) só pregões de baixo volume financeiro (< 5% da mediana do ticker),
+#     mediana centrada de 21 pregões, limite 0,5. Repete as duas até não haver novos descartes.
+H1_J, H1_K, H2_J, H2_K, H2_VOL = 11, 1.0, 21, 0.5, 0.05
+def descartes(g):
+    """(close<=0,01, descartados na passada 1, descartados na passada 2) -- conjuntos de datas."""
+    lp = set(g.date[(g.volume > 0) & (g.close <= 0.01)])
+    t = g[(g.volume > 0) & (g.close > 0.01)]
+    d, x = t.date.values, np.log(t.close.values)
+    vf = (t.close * t.volume).values; low = vf < H2_VOL * np.median(vf) if len(vf) else vf < 0
+    keep = np.ones(len(x), bool); p1, p2 = set(), set()
+    while True:
+        novo = False
+        idx = np.where(keep)[0]
+        if len(idx) >= 6:
+            m = pd.Series(x[idx]).rolling(H1_J, center=True, min_periods=6).median().values
+            bad = np.abs(x[idx] - m) > H1_K
+            if bad.any(): keep[idx[bad]] = False; p1 |= {pd.Timestamp(v) for v in d[idx[bad]]}; novo = True
+        idx = np.where(keep)[0]
+        if len(idx) >= 11:
+            m = pd.Series(x[idx]).rolling(H2_J, center=True, min_periods=11).median().values
+            bad = low[idx] & (np.abs(x[idx] - m) > H2_K)
+            if bad.any(): keep[idx[bad]] = False; p2 |= {pd.Timestamp(v) for v in d[idx[bad]]}; novo = True
+        if not novo: break
+    return {pd.Timestamp(v) for v in lp}, p1, p2
+REM = {tk_: descartes(g) for tk_, g in P.groupby('ticker')}
+_rm = pd.MultiIndex.from_tuples([(k, d) for k, v in REM.items() for d in (v[0] | v[1] | v[2])], names=['ticker', 'date'])
+P = P[(P.volume > 0) & (P.close > 0.01)]
+P = P[~pd.MultiIndex.from_frame(P[['ticker', 'date']]).isin(_rm)].copy()  # P = pregões negociados e válidos
 P['vfin'] = P.close * P.volume
 
-rows = []
+# --- (2) eventos societários (quantidade em circulação sem tesouraria, ITR/DFP consecutivos)
+# Normalização de escala: a CVM não informa a escala da composição de capital (algumas companhias informam em milhares).
+LN3, LN1000, LN12, LN15, LR_EV = np.log(3), np.log(1000), np.log(1.2), np.log(1.5), 0.30
+QH = pd.read_csv(f"{W}/qtd_historico.csv", dtype={'cnpj': str}, parse_dates=['dt_refer']).sort_values(['cnpj', 'dt_refer'])
+QGRP = {cn: g.reset_index(drop=True) for cn, g in QH.groupby('cnpj')}
+SH = pd.read_csv(f"{W}/shares_yahoo.csv", dtype={'ticker': str}).set_index('ticker').shares if os.path.exists(f"{W}/shares_yahoo.csv") else pd.Series(dtype=float)
+
+def normaliza_qtd(cn, q_fallback, tickers_ord, PL, preco):
+    """Retorna (qs, ds, k_latest, fonte, shares, qtd_cvm, eventos_escala): quantidades normalizadas dos ITR/DFP (k ∈ {0,3,6}).
+    Mais recente: k que aproxima q·10^k das ações do Yahoo (resíduo < ln 3); senão P/B em [0,05; 50]; senão k = 0 sem validação.
+    Anteriores: k que aproxima da mais recente normalizada; resíduo > ln 1000 descarta o trimestre."""
+    g = QGRP.get(cn)
+    qs = list(g.qt_total.astype(float)) if g is not None else [q_fallback]
+    ds = list(g.dt_refer) if g is not None else [pd.Timestamp(cal[-1])]
+    ql = qs[-1]; sh = next((float(SH[x]) for x in tickers_ord if x in SH.index and np.isfinite(SH[x]) and SH[x] > 0), np.nan)
+    k0, fonte = 0, 'sem validação'
+    if np.isfinite(sh):
+        kk = min((0, 3, 6), key=lambda k: abs(np.log(ql * 10.0 ** k / sh)))
+        if abs(np.log(ql * 10.0 ** kk / sh)) < LN3: k0, fonte = kk, 'yahoo'
+    if fonte != 'yahoo' and PL is not None and np.isfinite(PL) and PL > 0 and np.isfinite(preco):
+        for k in (0, 3, 6):
+            if 0.05 <= ql * 10.0 ** k * preco / PL <= 50: k0, fonte = k, 'P/B'; break
+    out_q, out_d, esc = [ql * 10.0 ** k0], [ds[-1]], []
+    if k0: esc.append(dict(tipo='escala', data=ds[-1], k=k0, dt_ant=ds[-1], dt_novo=ds[-1], dq=np.nan, descartado=False))
+    ref = out_q[0]
+    for i in range(len(qs) - 2, -1, -1):
+        k = min((0, 3, 6), key=lambda k: abs(np.log(qs[i] * 10.0 ** k / ref)))
+        if abs(np.log(qs[i] * 10.0 ** k / ref)) > LN1000:
+            esc.append(dict(tipo='qtd descartada', data=ds[i], k=np.nan, dt_ant=ds[i], dt_novo=ds[i], dq=np.nan, descartado=True)); continue
+        if k: esc.append(dict(tipo='escala', data=ds[i], k=k, dt_ant=ds[i], dt_novo=ds[i], dq=np.nan, descartado=False))
+        out_q.insert(0, qs[i] * 10.0 ** k); out_d.insert(0, ds[i])
+    return out_q, out_d, k0, fonte, sh, ql, esc
+
+def detecta_eventos(qs, ds, lr):
+    """Evento se |ln(q_novo/q_antigo)| > ln 1,2 entre datas consecutivas (já normalizadas). lr: log-retornos (close) do ticker de σ_E."""
+    evs = []
+    for i in range(1, len(qs)):
+        if pd.Timestamp(ds[i]) < cal[0]: continue
+        ratio = qs[i] / qs[i - 1]; dq = ratio - 1
+        if abs(np.log(ratio)) <= LN12: continue
+        lo, hi = pd.Timestamp(ds[i - 1]), pd.Timestamp(ds[i])
+        lq = lr[(lr.index > lo) & (lr.index <= hi)]; v = lq.values
+        best = None  # grupamento/desdobramento: soma dos log-retornos em até 5 pregões consecutivos
+        for st in range(len(v)):
+            sm = 0.0
+            for ln_ in range(1, 6):
+                if st + ln_ > len(v): break
+                sm += v[st + ln_ - 1]; res = abs(sm + np.log(ratio))
+                if abs(sm) > LR_EV and res < LR_EV and (best is None or res < best[0]): best = (res, lq.index[st])
+        ev = dict(dq=dq, dt_ant=lo, dt_novo=hi, fator=ratio, truncar=False)
+        if best is not None: ev.update(tipo='grupamento/desdobramento', data=pd.Timestamp(best[1]))
+        else:
+            if len(lq) and lq.abs().max() > LR_EV: ev['data'] = pd.Timestamp(lq.abs().idxmax()); big = True
+            else:
+                dd_ = cal[cal <= np.datetime64(hi)]; ev['data'] = pd.Timestamp(dd_[-1] if len(dd_) else cal[0]); big = False
+            ev['tipo'] = 'emissão/conversão' if big else 'emissão/conversão (sem confirmação de preço)'; ev['truncar'] = bool(abs(np.log(ratio)) > LN15 and big)
+        ev['degrau'] = best is not None or big
+        evs.append(ev)
+    return evs
+
+rows = []; TR = []
 for _, e in emp.iterrows():
     out = dict(empresa=e.DENOM_COMERC if isinstance(e.DENOM_COMERC, str) else e.nome_fca, razao_social=e.DENOM_SOCIAL if isinstance(e.DENOM_SOCIAL, str) else e.nome_fca,
                cnpj=e.cnpj, setor=e.SETOR_ATIV, tickers_fca=e.tickers, situacao_cvm=e.SIT, situacao_emissor=e.SIT_EMISSOR,
@@ -71,8 +165,8 @@ for _, e in emp.iterrows():
     elif pd.isna(e.dt_bal): motivo = 'sem balanço'
     elif fin: motivo = 'financeira'
     t = tk[tk.cnpj == e.cnpj]
-    px = P[P.ticker.isin(t.ticker) & (P.close > 0.01)]  # descarta preços <= 0,01
-    liq = px.groupby('ticker').agg(vf=('vfin', 'sum'), dias=('volume', lambda s: (s > 0).sum()))
+    px = P[P.ticker.isin(t.ticker)]  # só pregões negociados, sem erros de preço
+    liq = px.groupby('ticker').agg(vf=('vfin', 'sum'), dias=('volume', 'size'))
     if motivo is None and (liq.empty or liq.vf.max() <= 0): motivo = 'sem cotação'
     for raiz in sorted({x[:4] for x in str(e.tickers).split(',')} & set(ovr_flag)): flags += ovr_flag[raiz]
     if motivo is None and t.remapeado_de.notna().any() and set(t.ticker[t.remapeado_de.notna()]) & set(liq.index): flags.append('ticker remapeado')
@@ -81,27 +175,46 @@ for _, e in emp.iterrows():
         out['classe_sigma'] = t.set_index('ticker').classe[tmain]
         cov = liq.dias[tmain] / N_PREG; out['pct_pregoes'] = cov
         if cov < 0.8: flags.append('ilíquido')
-        s = px[(px.ticker == tmain) & (px.volume > 0)].set_index('date').adjclose.dropna()
-        lr = np.diff(np.log(s.values)); ld = s.index[1:]
-        sE_cl = np.std(lr, ddof=1) * np.sqrt(252)
-        sE_rb = 1.4826 * np.median(np.abs(lr - np.median(lr))) * np.sqrt(252)
-        salto = len(lr) > 2 and (np.abs(lr).max() > 1.0 or (sE_rb > 0 and sE_cl / sE_rb > 3))
-        sE = sE_cl; data_salto = None
-        out.update(sigma_E_classica=sE_cl, sigma_E_robusta=sE_rb, salto_preco=bool(salto))
-        if salto:
-            # dia do último salto: último |lr| > 1; se só a razão σ clássica/robusta disparou, o dia do maior |lr|
-            js = np.where(np.abs(lr) > 1.0)[0]; j = js[-1] if len(js) else int(np.abs(lr).argmax())
-            data_salto = pd.Timestamp(ld[j]); sE = sE_rb
-            out.update(data_ultimo_salto=data_salto.date().isoformat(), maior_log_retorno=lr[np.abs(lr).argmax()])
-            flags.append('salto de preço / evento societário')
+        sb = P_bruto[(P_bruto.ticker == tmain) & (P_bruto.volume > 0) & (P_bruto.close > 0)].set_index('date').close.dropna()
+        sE_bruta = np.std(np.diff(np.log(sb.values)), ddof=1) * np.sqrt(252) if len(sb) > 2 else np.nan
+        s = px[px.ticker == tmain].set_index('date').close
+        lr = np.log(s).diff().dropna()
+        tord = [tmain] + [x for x in liq.vf.sort_values(ascending=False).index if x != tmain]
+        qs_n, ds_n, k0, fonte_k, sh_y, q_cvm, esc = normaliza_qtd(e.cnpj, float(e.qt_on or 0) + float(e.qt_pn or 0), tord, float(e.PL) if pd.notna(e.PL) else np.nan, s.iloc[-1])
+        out.update(qtd_cvm=q_cvm, k_qtd=k0, fonte_k=fonte_k, shares_yahoo=sh_y, n_trim_descartados=sum(1 for x in esc if x.get('descartado')))
+        if fonte_k == 'sem validação': flags.append('qtd sem validação externa')
+        evs = detecta_eventos(qs_n, ds_n, lr) if len(s) > 2 else []
+        evs = esc + evs
+        ev_real = [x for x in evs if x.get('degrau')]
+        # quantidade em degrau: f(t) = q(t)/q_atual; cada evento (grupamento, emissão) muda q a partir do pregão do evento
+        f = pd.Series(1.0, index=pd.DatetimeIndex(cal))
+        for x in ev_real: f[f.index < x['data']] /= x['fator']
+        M = (s * f.reindex(s.index)).dropna()  # valor de mercado da classe σ_E (a menos de constante)
+        lrM = np.log(M).diff().dropna()
+        for x in ev_real:
+            if x['tipo'] == 'emissão/conversão': lrM = lrM.drop(index=x['data'], errors='ignore')  # retorno do dia do evento fora
+        sE = np.std(lrM.values, ddof=1) * np.sqrt(252) if len(lrM) > 1 else np.nan
+        sE_rb = 1.4826 * np.median(np.abs(lrM - np.median(lrM))) * np.sqrt(252) if len(lrM) else np.nan  # só diagnóstico
+        out.update(sigma_E_bruta=sE_bruta, sigma_E_robusta=sE_rb)
+        tipos = []
+        for x in evs:
+            if x['tipo'] == 'escala': flags.append('qtd ITR corrigida (escala ×10^k)')
+            elif x['tipo'] == 'qtd descartada': flags.append('trimestre de qtd descartado (erro de dado)')
+            else: flags.append(x['tipo'])
+        flags = list(dict.fromkeys(flags))
+        data_trunc = max([x['data'] for x in ev_real if x['truncar']], default=None)
+        if ev_real:
+            ult = max(ev_real, key=lambda x: x['data'])
+            out.update(delta_qtd=ult['dq'], data_evento=ult['data'].date().isoformat(), trimestre_evento=f"{(ult['dt_novo'].month - 1) // 3 + 1}T{ult['dt_novo'].year}")
+        out['n_eventos'] = len(ev_real)
         # preço por classe: classe mais líquida dentro de ON e de PN (units não entram em E)
         cls = t.set_index('ticker').classe
-        wide = px.pivot(index='date', columns='ticker', values='close').reindex(cal).ffill()
+        wide = px.pivot(index='date', columns='ticker', values='close').reindex(cal).ffill()  # forward-fill do último preço negociado válido
         def best(c):
             cand = [x for x in liq.index if cls.get(x) == c and liq.vf[x] > 0]
             return max(cand, key=lambda x: liq.vf[x]) if cand else None
         on, pn = best('ON'), best('PN')
-        qon, qpn = float(e.qt_on or 0), float(e.qt_pn or 0)
+        qon, qpn = float(e.qt_on or 0) * 10.0 ** k0, float(e.qt_pn or 0) * 10.0 ** k0
         usados = {tmain}
         # preço via unit (dia a dia): antes do fallback "ON sem cotação: preço PN"
         need_on, need_pn = qon > 0 and on is None, qpn > 0 and pn is None
@@ -125,8 +238,17 @@ for _, e in emp.iterrows():
     if motivo is None:
         usados |= {x for x in (on, pn) if x in liq.index}
         out['tickers_preco'] = ','.join(sorted(usados))
-        Es = (qon * (wide[on] if on else 0) + qpn * (wide[pn] if pn else 0)).dropna()
-        Es = Es[Es > 0]
+        Es = f * (qon * (wide[on] if on else 0) + qpn * (wide[pn] if pn else 0))
+        Es = Es.dropna(); Es = Es[Es > 0]
+        reais = sorted(x for x in usados if x in REM)
+        n_lp = sum(len(REM[x][0]) for x in reais); n_p1 = sum(len(REM[x][1]) for x in reais); n_p2 = sum(len(REM[x][2]) for x in reais)
+        n_rem = n_lp + n_p1 + n_p2
+        dts = lambda k: '; '.join(f"{x}:{pd.Timestamp(d).date()}" for x in reais for d in sorted(REM[x][k]))
+        if n_rem:
+            out.update(n_removidos=n_rem, n_pass1=n_p1, n_pass2=n_p2, n_close_baixo=n_lp, datas_removidas='; '.join(z for z in (dts(0), dts(1), dts(2)) if z))
+            flags.append(f"erro de preço removido ({n_rem} pregões)")
+        out['tipo_tratamento'] = '; '.join(dict.fromkeys(
+            (['erro de dado'] if n_rem else []) + [x['tipo'] for x in evs]))
         out['data_preco'] = pd.Timestamp(px.date.max()).date().isoformat()
         E = Es.iloc[-1]; D = float(e.PC or 0) + 0.5 * float(e.PNC or 0)
         out.update(E=E, sigma_E=sE, PC=float(e.PC or 0), PNC=float(e.PNC or 0), DP=D, qt_on=qon, qt_pn=qpn)
@@ -134,27 +256,42 @@ for _, e in emp.iterrows():
         if D <= 0: motivo = 'DP nulo'
         elif not np.isfinite(sE) or sE <= 0: motivo = 'σ_E inválida'
     if motivo is None:
-        def resolve(Ser, sig, pos_salto):
-            """KMV iterativo (fallback 2 eq.). Com salto: só pregões após o último salto, se >= 60; senão 2 eq."""
-            fb = False
-            if pos_salto is not None: Ser = Ser[Ser.index >= pos_salto]
-            if pos_salto is None or len(Ser) >= 60:
-                try:
-                    Vs, sV, it = kmv_iter(Ser.values, D, sig)
-                    return Vs[-1], sV, np.mean(np.diff(np.log(Vs))) * 252 + 0.5 * sV ** 2, f'KMV iterativo ({it} it.)', False
-                except Exception: pass
-            V, sV = kmv_2eq(Es.iloc[-1], D, sig)
-            return V, sV, np.nan, 'sistema 2 equações', True
+        def resolve(Ser, sig):
+            """KMV iterativo (série truncada após emissão grande e após quebras estruturais |Δln V| > 0,7, se >= 60 pregões);
+            2 equações como fallback (também se σ_V > σ_E); σ_V ingênua de Bharath-Shumway se degenerada (σ_V < 0,050)."""
+            S = Ser if data_trunc is None else Ser[Ser.index > data_trunc]
+            El = Ser.iloc[-1]; it_res = None
+            if data_trunc is None or len(S) >= 60:
+                while True:
+                    try: Vs, sV, it = kmv_iter(S.values, D, sig)
+                    except Exception: break
+                    bad = np.where(np.abs(np.diff(np.log(Vs))) > QUEBRA_V)[0]
+                    if len(bad) == 0:
+                        it_res = (Vs[-1], sV, np.mean(np.diff(np.log(Vs))) * 252 + 0.5 * sV ** 2, Vs, S.index, it); out['sigma_V_iter'] = sV; break
+                    brk = S.index[bad[-1] + 1]; out['n_quebras_V'] = out.get('n_quebras_V', 0) + 1
+                    flags.append(f"quebra estrutural em V_t ({pd.Timestamp(brk).date()})"); S = S[S.index > brk]
+                    if len(S) < 60: break
+            out['janela_iter'] = len(S); out['inicio_janela'] = pd.Timestamp(S.index[0]).date().isoformat() if len(S) else None
+            if it_res is not None and it_res[1] >= SV_MIN:
+                if it_res[1] <= sig: return it_res[:3] + ('iterativo', it_res[3], it_res[4], False)
+                flags.append('σ_V > σ_E: inconsistente'); out['guarda_sV_sE'] = True
+            degen = it_res is not None and it_res[1] < SV_MIN
+            if degen: flags.append('E ≪ DP: σ_V ingênua (Bharath-Shumway)' if El / D < 0.01 else 'σ_V≈0: verificar dados')
+            try:
+                V2, s2 = kmv_2eq(El, D, sig)
+                if s2 >= SV_MIN and s2 <= sig * (1 + 1e-9): return V2, s2, np.nan, '2 eq.', None, None, True
+            except Exception:
+                if it_res is None: raise
+            sV = El / (El + D) * sig + D / (El + D) * (0.05 + 0.25 * sig)  # Bharath-Shumway (2008)
+            if degen and El / D >= 0.01: flags.append('solução degenerada → σ_V ingênua (Bharath-Shumway)')
+            return inv_V(El, D, sV), sV, np.nan, 'ingênua', None, None, False
         try:
-            V, sV, mu, out['metodo'], fb = resolve(Es, sE, data_salto)
+            V, sV, mu, out['metodo'], Vs_, idx_, fb = resolve(Es, sE)
             if fb: flags.append('fallback 2 eq.')
+            DEBUG[e.cnpj] = dict(qs=qs_n, ds=ds_n, esc=esc, Es=Es, Vs=Vs_, idx=idx_)
+            if Vs_ is not None: SERIES[e.cnpj] = pd.DataFrame(dict(cnpj=e.cnpj, date=idx_, E_t=Es.reindex(idx_).values, V_t=Vs_))
         except Exception:
             motivo = 'não convergiu'
-        if salto and motivo is None:  # PD sem tratamento (σ_E clássica, série inteira), só para comparação
-            try:
-                V0, sV0, _, _, _ = resolve(Es, sE_cl, None)
-                out['PD_RN_sem_tratamento'] = norm.cdf(-(np.log(V0 / D) + (r - 0.5 * sV0 ** 2) * T) / (sV0 * np.sqrt(T)))
-            except Exception: pass
     if motivo is None:
         DD = (np.log(V / D) + (r - 0.5 * sV ** 2) * T) / (sV * np.sqrt(T))
         out['mu_no_piso'] = bool(np.isfinite(mu) and mu < r); out['mu_no_teto'] = bool(np.isfinite(mu) and mu > r + MU_SPREAD)
@@ -162,11 +299,20 @@ for _, e in emp.iterrows():
         DDrw = (np.log(V / D) + (mu_t - 0.5 * sV ** 2) * T) / (sV * np.sqrt(T))
         out.update(V=V, sigma_V=sV, alavancagem_DP_V=D / V, mu_V=mu, mu_truncado=mu_t, DD=DD, PD_RN=norm.cdf(-DD), DD_RW=DDrw, PD_RW=norm.cdf(-DDrw))
         if str(e.SIT_EMISSOR).startswith('EM RECUPERA') or 'FALIDA' in str(e.SIT_EMISSOR): flags.append('RJ/falência (CVM)')
+        # tabela de tratamento (uma linha por tipo): erro de dado e cada evento societário
+        base = dict(cnpj=e.cnpj, empresa=out['empresa'], ticker=tmain, sigma_E_bruta=sE_bruta, sigma_E=sE, janela_iter=out['janela_iter'])
+        if n_rem: TR.append(dict(base, tipo='erro de dado', datas='; '.join(z for z in (dts(0), dts(1), dts(2)) if z), n_close_baixo=n_lp, n_pass1=n_p1, n_pass2=n_p2,
+                                 datas_pass1=dts(1), datas_pass2=dts(2), datas_close_baixo=dts(0)))
+        for x in evs:
+            TR.append(dict(base, tipo=x['tipo'], datas=f"{x['data'].date()}" + (f" (×10^{int(x['k'])})" if x['tipo'] == 'escala' else ''),
+                           delta_qtd=x['dq'], truncou_janela=x.get('truncar', False)))
     out['status'] = 'analisada' if motivo is None else 'excluída'; out['motivo_exclusao'] = motivo
     out['flags'] = '; '.join(flags); rows.append(out)
 
 R = pd.DataFrame(rows)
 for c in ('mu_no_piso', 'mu_no_teto'): R[c] = R[c].fillna(False).astype(bool)
 R.to_csv(f"{W}/resultado.csv", index=False)
+if os.environ.get('KMV_DEBUG'): pd.to_pickle(DEBUG, f"{W}/debug.pkl")
+pd.DataFrame(TR).to_csv(f"{W}/tratamento.csv", index=False)
 print('r contínuo', round(r, 6), '| último pregão', pd.Timestamp(d_ult).date())
 print(R.status.value_counts().to_dict(), R.motivo_exclusao.value_counts().to_dict())

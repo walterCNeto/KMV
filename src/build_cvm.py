@@ -60,7 +60,7 @@ def bpp(doc, year, tipo):
     f = f[f.ORDEM_EXERC == 'ÚLTIMO']
     f['VERSAO'] = f.VERSAO.astype(int)
     f = f[f.VERSAO == f.groupby(['CNPJ_CIA', 'DT_REFER']).VERSAO.transform('max')]
-    f = f[f.CD_CONTA.isin(['2.01', '2.02'])]
+    f = f[f.CD_CONTA.isin(['2.01', '2.02', '2.03'])]
     f['v'] = f.VL_CONTA.astype(float) * np.where(f.ESCALA_MOEDA == 'MIL', 1e3, 1.0)
     p = f.pivot_table(index=['CNPJ_CIA', 'DT_REFER'], columns='CD_CONTA', values='v', aggfunc='sum').reset_index()
     p['fonte'] = f"{doc.upper()} {'consolidado' if tipo == 'con' else 'individual'}"
@@ -70,7 +70,7 @@ cands = []
 for doc, year in [('itr', ANO), ('dfp', ANO - 1)]:
     for pri, tipo in [(0, 'con'), (1, 'ind')]:
         b = bpp(doc, year, tipo); b['pri_tipo'] = pri; cands.append(b)
-B = pd.concat(cands).rename(columns={'CNPJ_CIA': 'cnpj', '2.01': 'PC', '2.02': 'PNC', 'DT_REFER': 'dt_bal'})
+B = pd.concat(cands).rename(columns={'CNPJ_CIA': 'cnpj', '2.01': 'PC', '2.02': 'PNC', '2.03': 'PL', 'DT_REFER': 'dt_bal'})
 # mais recente; empate -> consolidado
 B = B.sort_values(['cnpj', 'dt_bal', 'pri_tipo'], ascending=[True, False, True]).drop_duplicates('cnpj')
 
@@ -86,6 +86,10 @@ def cc(doc, year):
     f['doc'] = doc
     return f[['CNPJ_CIA', 'DT_REFER', 'doc', 'qt_on', 'qt_pn']].rename(columns={'CNPJ_CIA': 'cnpj', 'DT_REFER': 'dt_bal'})
 C = pd.concat([cc('itr', ANO), cc('dfp', ANO - 1)])
+# histórico da quantidade em circulação (on+pn, sem tesouraria) de todos os ITR/DFP disponíveis: detecção de eventos societários
+QH = C.assign(qt_total=C.qt_on + C.qt_pn).rename(columns={'dt_bal': 'dt_refer'})
+QH = QH[QH.qt_total > 0].sort_values(['cnpj', 'dt_refer']).drop_duplicates(['cnpj', 'dt_refer'], keep='last')[['cnpj', 'dt_refer', 'qt_total']]
+QH.to_csv(f"{OUT}/qtd_historico.csv", index=False)
 B = B.merge(C, on=['cnpj', 'dt_bal', 'doc'], how='left')
 # fallback: composição mais recente disponível
 Cl = C.sort_values('dt_bal').drop_duplicates('cnpj', keep='last').set_index('cnpj')
@@ -95,7 +99,7 @@ B.loc[m, 'qt_on'] = B.loc[m, 'cnpj'].map(Cl.qt_on); B.loc[m, 'qt_pn'] = B.loc[m,
 emp = tk.groupby('cnpj').agg(nome_fca=('Nome_Empresarial', 'first'), tickers=('ticker', lambda s: ','.join(sorted(s)))).reset_index()
 emp = emp.merge(cad, on='cnpj', how='left')
 for c in ['DENOM_COMERC', 'DENOM_SOCIAL']: emp[c] = [fix_nome(a, b) for a, b in zip(emp[c], emp.nome_fca)]
-emp = emp.merge(B[['cnpj', 'dt_bal', 'fonte', 'PC', 'PNC', 'qt_on', 'qt_pn']], on='cnpj', how='left')
+emp = emp.merge(B[['cnpj', 'dt_bal', 'fonte', 'PC', 'PNC', 'PL', 'qt_on', 'qt_pn']], on='cnpj', how='left')
 tk.to_csv(f"{OUT}/tickers.csv", index=False); emp.to_csv(f"{OUT}/empresas.csv", index=False)
 print(len(tk), 'tickers;', len(emp), 'empresas;', emp.dt_bal.value_counts().head(6).to_dict(), '; sem balanço', emp.dt_bal.isna().sum())
 print(emp.fonte.value_counts().to_dict())

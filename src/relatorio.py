@@ -43,14 +43,27 @@ par = pd.DataFrame({'Parâmetro': ['Data de execução', 'Último pregão', 'CDI
                     'Valor': [pd.Timestamp.today().date().isoformat(), an.data_preco.max(), float(CDI), DCDI, np.log(1 + float(CDI) / 100), 1,
                               'PC + 0,5 × PNC', 'drift de ln V + σ_V²/2, truncado em [r, r+15%]', '260 pregões até D-1', len(an), (R.status == 'excluída').sum(), 100 * an.mu_no_piso.mean(), 100 * an.mu_no_teto.mean()]})
 
-sj = an[an.salto_preco.fillna(False).astype(bool)].sort_values('PD_RN', ascending=False)
-SALTOS = sj[['empresa', 'ticker', 'data_ultimo_salto', 'maior_log_retorno', 'sigma_E_classica', 'sigma_E_robusta', 'PD_RN_sem_tratamento', 'PD_RN', 'metodo']]     .rename(columns={'empresa': 'Empresa', 'ticker': 'Ticker (σ_E)', 'data_ultimo_salto': 'Data do último salto', 'maior_log_retorno': 'Maior log-retorno',
-                     'sigma_E_classica': 'σ_E clássica', 'sigma_E_robusta': 'σ_E robusta', 'PD_RN_sem_tratamento': 'PD_RN antes', 'PD_RN': 'PD_RN depois', 'metodo': 'Método'})
+# PD_RN "antes": resultado de referência (commit 0467f3b) em saida/historico/ref_*.csv, se existir
+import glob
+refs = sorted(glob.glob(os.path.join(OUT, 'historico', 'ref_*.csv')))
+antes = pd.read_csv(refs[-1], dtype={'cnpj': str}).set_index('cnpj').PD_RN if refs else pd.Series(dtype=float)
+TR0 = pd.read_csv(os.path.join(W, 'tratamento.csv'), dtype={'cnpj': str}) if os.path.exists(os.path.join(W, 'tratamento.csv')) else pd.DataFrame()
+if len(TR0):
+    TR0['PD_antes'] = TR0.cnpj.map(antes); TR0['PD_depois'] = TR0.cnpj.map(an.set_index('cnpj').PD_RN)
+    for c in ('n_pass1', 'n_pass2', 'n_close_baixo'):
+        if c not in TR0: TR0[c] = np.nan
+    TRAT = TR0.sort_values('PD_depois', ascending=False)[['empresa', 'ticker', 'tipo', 'datas', 'n_pass1', 'n_pass2', 'n_close_baixo', 'delta_qtd', 'truncou_janela',
+                                                           'janela_iter', 'sigma_E_bruta', 'sigma_E', 'PD_antes', 'PD_depois']]         .rename(columns={'empresa': 'Empresa', 'ticker': 'Ticker (σ_E)', 'tipo': 'Tipo', 'datas': 'Datas', 'n_pass1': 'Removidos passada 1 (mediana 11)',
+                         'n_pass2': 'Removidos passada 2 (baixo volume, mediana 21)', 'n_close_baixo': 'Removidos close ≤ 0,01', 'delta_qtd': 'Δqtd',
+                         'truncou_janela': 'Truncou janela', 'janela_iter': 'Pregões na janela da iteração', 'sigma_E_bruta': 'σ_E bruta', 'sigma_E': 'σ_E usada',
+                         'PD_antes': 'PD_RN antes', 'PD_depois': 'PD_RN depois'})
+else:
+    TRAT = pd.DataFrame(columns=['Empresa'])
 
 path = os.path.join(OUT, f"KMV_B3_{an.data_preco.max()}.xlsx")
 with pd.ExcelWriter(path, engine='openpyxl') as xw:
     for nome, df in [('Resultado', A), ('Excluídas', X), ('Top 30 PD', top), ('Setores', setor), ('Exclusões e flags', mot),
-                     ('Sanidade RJ-estresse', san), ('Saltos de preço', SALTOS), ('Parâmetros', par)]:
+                     ('Sanidade RJ-estresse', san), ('Tratamento de preços', TRAT), ('Parâmetros', par)]:
         df.to_excel(xw, sheet_name=nome, index=False)
         if nome == 'Exclusões e flags': fl.to_excel(xw, sheet_name=nome, index=False, startcol=3)
         if nome == 'Sanidade RJ-estresse': grp.to_excel(xw, sheet_name=nome, index=False, startrow=len(df) + 3)
@@ -64,4 +77,4 @@ print('\nAnalisadas', len(an), '| Excluídas', (R.status == 'excluída').sum());
 print('% mu no piso', round(100 * an.mu_no_piso.mean(), 3), '| % mu no teto', round(100 * an.mu_no_teto.mean(), 3))
 print('\nSetores'); print(setor.round(3).to_string(index=False))
 print('\nTop 30'); print(top[['Empresa', 'Ticker (σ_E)', 'DD', 'PD_RN', 'PD_RW', 'Flags']].round(3).to_string(index=False))
-print('\nSaltos de preço'); print(SALTOS.round(3).to_string(index=False)); print('\nSanidade'); print(san.round(3).to_string(index=False)); print(grp.round(3).to_string(index=False))
+print('\nTratamento de preço'); print(TRAT.round(3).to_string(index=False)); print('\nSanidade'); print(san.round(3).to_string(index=False)); print(grp.round(3).to_string(index=False))
