@@ -29,3 +29,5 @@ Saída: `saida/KMV_B3_<último pregão>.xlsx`, com as abas Resultado, Excluídas
 **Histórico:** a cada rodada, `saida/historico/resultado_<último pregão>.csv` (resultado completo, inclusive excluídas) e `saida/historico/precos_<último pregão>.parquet` (só os tickers usados em σ_E e no preço); arquivos da mesma data são sobrescritos.
 
 `src/build_cvm.py` → `src/kmv.py` → `src/relatorio.py`
+
+**σ_E robusta e eventos societários:** preços com close ≤ 0,01 são descartados. Para cada empresa calculam-se `sigma_E_classica` (desvio-padrão × √252) e `sigma_E_robusta` (1,4826 × MAD × √252) dos log-retornos do ticker de σ_E. Se classica/robusta > 3 ou há |log-retorno| > 1,0, a empresa recebe a flag `salto de preço / evento societário`, σ_E do modelo = robusta e a série E_t do KMV usa só os pregões a partir do último salto (último |log-retorno| > 1,0, ou o dia do maior |log-retorno| se só a razão disparou), se forem ≥ 60; senão, sistema de 2 equações (flag `fallback 2 eq.`). Aba "Saltos de preço" compara PD_RN antes (σ clássica, série inteira) e depois.

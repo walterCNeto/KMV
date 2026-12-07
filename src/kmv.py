@@ -71,7 +71,7 @@ for _, e in emp.iterrows():
     elif pd.isna(e.dt_bal): motivo = 'sem balanço'
     elif fin: motivo = 'financeira'
     t = tk[tk.cnpj == e.cnpj]
-    px = P[P.ticker.isin(t.ticker)]
+    px = P[P.ticker.isin(t.ticker) & (P.close > 0.01)]  # descarta preços <= 0,01
     liq = px.groupby('ticker').agg(vf=('vfin', 'sum'), dias=('volume', lambda s: (s > 0).sum()))
     if motivo is None and (liq.empty or liq.vf.max() <= 0): motivo = 'sem cotação'
     for raiz in sorted({x[:4] for x in str(e.tickers).split(',')} & set(ovr_flag)): flags += ovr_flag[raiz]
@@ -82,7 +82,18 @@ for _, e in emp.iterrows():
         cov = liq.dias[tmain] / N_PREG; out['pct_pregoes'] = cov
         if cov < 0.8: flags.append('ilíquido')
         s = px[(px.ticker == tmain) & (px.volume > 0)].set_index('date').adjclose.dropna()
-        sE = np.std(np.diff(np.log(s.values)), ddof=1) * np.sqrt(252)
+        lr = np.diff(np.log(s.values)); ld = s.index[1:]
+        sE_cl = np.std(lr, ddof=1) * np.sqrt(252)
+        sE_rb = 1.4826 * np.median(np.abs(lr - np.median(lr))) * np.sqrt(252)
+        salto = len(lr) > 2 and (np.abs(lr).max() > 1.0 or (sE_rb > 0 and sE_cl / sE_rb > 3))
+        sE = sE_cl; data_salto = None
+        out.update(sigma_E_classica=sE_cl, sigma_E_robusta=sE_rb, salto_preco=bool(salto))
+        if salto:
+            # dia do último salto: último |lr| > 1; se só a razão σ clássica/robusta disparou, o dia do maior |lr|
+            js = np.where(np.abs(lr) > 1.0)[0]; j = js[-1] if len(js) else int(np.abs(lr).argmax())
+            data_salto = pd.Timestamp(ld[j]); sE = sE_rb
+            out.update(data_ultimo_salto=data_salto.date().isoformat(), maior_log_retorno=lr[np.abs(lr).argmax()])
+            flags.append('salto de preço / evento societário')
         # preço por classe: classe mais líquida dentro de ON e de PN (units não entram em E)
         cls = t.set_index('ticker').classe
         wide = px.pivot(index='date', columns='ticker', values='close').reindex(cal).ffill()
@@ -123,15 +134,27 @@ for _, e in emp.iterrows():
         if D <= 0: motivo = 'DP nulo'
         elif not np.isfinite(sE) or sE <= 0: motivo = 'σ_E inválida'
     if motivo is None:
+        def resolve(Ser, sig, pos_salto):
+            """KMV iterativo (fallback 2 eq.). Com salto: só pregões após o último salto, se >= 60; senão 2 eq."""
+            fb = False
+            if pos_salto is not None: Ser = Ser[Ser.index >= pos_salto]
+            if pos_salto is None or len(Ser) >= 60:
+                try:
+                    Vs, sV, it = kmv_iter(Ser.values, D, sig)
+                    return Vs[-1], sV, np.mean(np.diff(np.log(Vs))) * 252 + 0.5 * sV ** 2, f'KMV iterativo ({it} it.)', False
+                except Exception: pass
+            V, sV = kmv_2eq(Es.iloc[-1], D, sig)
+            return V, sV, np.nan, 'sistema 2 equações', True
         try:
-            Vs, sV, it = kmv_iter(Es.values, D, sE); V = Vs[-1]; out['metodo'] = f'KMV iterativo ({it} it.)'
-            mu = np.mean(np.diff(np.log(Vs))) * 252 + 0.5 * sV ** 2
-        except Exception as ex:
+            V, sV, mu, out['metodo'], fb = resolve(Es, sE, data_salto)
+            if fb: flags.append('fallback 2 eq.')
+        except Exception:
+            motivo = 'não convergiu'
+        if salto and motivo is None:  # PD sem tratamento (σ_E clássica, série inteira), só para comparação
             try:
-                V, sV = kmv_2eq(E, D, sE); out['metodo'] = 'sistema 2 equações'; mu = np.nan
-                flags.append('fallback 2 eq.')
-            except Exception:
-                motivo = 'não convergiu'
+                V0, sV0, _, _, _ = resolve(Es, sE_cl, None)
+                out['PD_RN_sem_tratamento'] = norm.cdf(-(np.log(V0 / D) + (r - 0.5 * sV0 ** 2) * T) / (sV0 * np.sqrt(T)))
+            except Exception: pass
     if motivo is None:
         DD = (np.log(V / D) + (r - 0.5 * sV ** 2) * T) / (sV * np.sqrt(T))
         out['mu_no_piso'] = bool(np.isfinite(mu) and mu < r); out['mu_no_teto'] = bool(np.isfinite(mu) and mu > r + MU_SPREAD)
