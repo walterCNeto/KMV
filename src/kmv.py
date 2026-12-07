@@ -2,13 +2,23 @@
 precos.csv (longo): ticker,date,close,adjclose,volume  (ticker sem .SA)"""
 import sys, os, numpy as np, pandas as pd
 from scipy.stats import norm
-from scipy.optimize import brentq, fsolve
 W, PRE, CDI = sys.argv[1], sys.argv[2], float(sys.argv[3])
-T, N_PREG, MU_SPREAD, SV_MIN = 1.0, 260, 0.15, 0.050
+IBOV = sys.argv[4] if len(sys.argv) > 4 else os.path.join(W, 'ibov.csv')
+PREMIO = float(sys.argv[5]) if len(sys.argv) > 5 else 0.05  # prêmio de risco de mercado (CAPM) sobre o CDI
+BETA_MIN, BETA_MAX = 0.0, 3.0
+T, N_PREG, SV_MIN = 1.0, 260, 0.050
 QUEBRA_V = 0.7
 DEBUG = {}
 SERIES = {}  # cnpj -> série (E_t, V_t) do KMV iterativo
 r = np.log(1 + CDI / 100)
+r_d = (1 + CDI / 100) ** (1 / 252) - 1  # CDI diário simples
+IB = pd.read_csv(IBOV, parse_dates=['date']).set_index('date').close
+
+def beta(ret_a, ret_m):
+    """β por MQO dos excessos de retorno (já líquidos de r_d) contra o Ibovespa; truncado em [0; 3]. NaN com < 30 observações."""
+    ok = np.isfinite(ret_a) & np.isfinite(ret_m)
+    if ok.sum() < 30 or np.var(ret_m[ok]) <= 0: return np.nan
+    return float(np.clip(np.cov(ret_a[ok], ret_m[ok])[0, 1] / np.var(ret_m[ok], ddof=1), BETA_MIN, BETA_MAX))
 
 FIN_SET = {'Bancos', 'Seguradoras e Corretoras', 'Intermediação Financeira', 'Bolsas de Valores/Mercadorias e Futuros',
            'Arrendamento Mercantil', 'Securitização de Recebíveis', 'Crédito Imobiliário', 'Factoring',
@@ -16,39 +26,12 @@ FIN_SET = {'Bancos', 'Seguradoras e Corretoras', 'Intermediação Financeira', '
            'Emp. Adm. Part. - Crédito Imobiliário', 'Emp. Adm. Part. - Arrendamento Mercantil', 'Emp. Adm. Part. - Securitização de Recebíveis'}
 FIN_TICKERS = {'ITSA'}  # Itaúsa: holding financeira fora dos setores financeiros da CVM
 
-def bs_call(V, D, s):
-    d1 = (np.log(V / D) + (r + 0.5 * s * s) * T) / (s * np.sqrt(T)); d2 = d1 - s * np.sqrt(T)
-    return V * norm.cdf(d1) - D * np.exp(-r * T) * norm.cdf(d2), d1
-
-def inv_V(E, D, s):
-    f = lambda V: bs_call(V, D, s)[0] - E
-    return brentq(f, max(E, 1e-6), E + D * 2 + 1, xtol=1e-6)
-
-def inv_V_vec(E, D, s, n=80):
-    """Bisseção vetorizada: call(V) é monótona em V; V ∈ [E, E + D]."""
-    lo, hi = E.copy(), E + D + 1.0
-    for _ in range(n):
-        mid = 0.5 * (lo + hi); c = bs_call(mid, D, s)[0]
-        lo = np.where(c < E, mid, lo); hi = np.where(c < E, hi, mid)
-    return 0.5 * (lo + hi)
-
-def kmv_iter(Es, D, sE, maxit=200, tol=1e-6):
-    sV = sE * Es[-1] / (Es[-1] + D)
-    for it in range(maxit):
-        V = inv_V_vec(Es, D, sV)
-        sn = np.std(np.diff(np.log(V)), ddof=1) * np.sqrt(252)
-        if not np.isfinite(sn) or sn <= 0: raise ValueError('sigmaV inválido')
-        if abs(sn - sV) < tol: return V, sn, it + 1
-        sV = sn
-    raise ValueError('não convergiu')
-
-def kmv_2eq(E, D, sE):
-    def F(x):
-        V, s = np.exp(x[0]), np.exp(x[1]); c, d1 = bs_call(V, D, s)
-        return [c / E - 1, norm.cdf(d1) * s * V / (sE * E) - 1]
-    x, info, ok, msg = fsolve(F, [np.log(E + D), np.log(sE * E / (E + D))], full_output=True)
-    if ok != 1: raise ValueError(msg)
-    return np.exp(x[0]), np.exp(x[1])
+import merton
+_ann = 252  # anualização dos retornos diários (padrão B3)
+bs_call = lambda V, D, s: merton.bs_call(V, D, s, r, T)
+inv_V = lambda E, D, s: merton.inv_V(E, D, s, r, T)
+kmv_iter = lambda Es, D, sE, maxit=200, tol=1e-6: merton.kmv_iter(Es, D, sE, r, T, _ann, maxit, tol)
+kmv_2eq = lambda E, D, sE: merton.kmv_2eq(E, D, sE, r, T)
 
 emp = pd.read_csv(f"{W}/empresas.csv", dtype={'cnpj': str}); tk = pd.read_csv(f"{W}/tickers.csv", dtype=str)
 for c in ('qtd_on_unit', 'qtd_pn_unit'): tk[c] = pd.to_numeric(tk[c], errors='coerce')
@@ -294,10 +277,17 @@ for _, e in emp.iterrows():
             motivo = 'não convergiu'
     if motivo is None:
         DD = (np.log(V / D) + (r - 0.5 * sV ** 2) * T) / (sV * np.sqrt(T))
-        out['mu_no_piso'] = bool(np.isfinite(mu) and mu < r); out['mu_no_teto'] = bool(np.isfinite(mu) and mu > r + MU_SPREAD)
-        mu_t = r if not np.isfinite(mu) else min(max(mu, r), r + MU_SPREAD)
-        DDrw = (np.log(V / D) + (mu_t - 0.5 * sV ** 2) * T) / (sV * np.sqrt(T))
-        out.update(V=V, sigma_V=sV, alavancagem_DP_V=D / V, mu_V=mu, mu_truncado=mu_t, DD=DD, PD_RN=norm.cdf(-DD), DD_RW=DDrw, PD_RW=norm.cdf(-DDrw))
+        # μ real-world via CAPM: β_V (V_t contra Ibovespa; sem série completa: β do equity × E/V); μ = CDI + β·prêmio; m = ln(1 + μ)
+        if Vs_ is not None:
+            ibr = IB.reindex(idx_).pct_change().values; bV = beta(pd.Series(Vs_).pct_change().values - r_d, ibr - r_d); fb_b = 'V_t'
+        else:
+            ibr = IB.reindex(M.index).pct_change().values; bE = beta(np.expm1(np.log(M).diff().values) - r_d, ibr - r_d)
+            bV = float(np.clip(bE * E / V, BETA_MIN, BETA_MAX)) if np.isfinite(bE) else np.nan; fb_b = 'E×E/V'
+        if not np.isfinite(bV): bV, fb_b = 0.0, 'indisponível'
+        mu_c = CDI / 100 + bV * PREMIO; m_c = np.log(1 + mu_c)
+        DDrw, PDrw = merton.dd_pd(V, D, sV, m_c, T)
+        out.update(beta_V=bV, beta_fonte=fb_b, mu_CAPM=mu_c, m_CAPM=m_c)
+        out.update(V=V, sigma_V=sV, alavancagem_DP_V=D / V, DD=DD, PD_RN=norm.cdf(-DD), DD_RW=DDrw, PD_RW=PDrw)
         if str(e.SIT_EMISSOR).startswith('EM RECUPERA') or 'FALIDA' in str(e.SIT_EMISSOR): flags.append('RJ/falência (CVM)')
         # tabela de tratamento (uma linha por tipo): erro de dado e cada evento societário
         base = dict(cnpj=e.cnpj, empresa=out['empresa'], ticker=tmain, sigma_E_bruta=sE_bruta, sigma_E=sE, janela_iter=out['janela_iter'])
@@ -310,7 +300,6 @@ for _, e in emp.iterrows():
     out['flags'] = '; '.join(flags); rows.append(out)
 
 R = pd.DataFrame(rows)
-for c in ('mu_no_piso', 'mu_no_teto'): R[c] = R[c].fillna(False).astype(bool)
 R.to_csv(f"{W}/resultado.csv", index=False)
 if os.environ.get('KMV_DEBUG'): pd.to_pickle(DEBUG, f"{W}/debug.pkl")
 pd.DataFrame(TR).to_csv(f"{W}/tratamento.csv", index=False)

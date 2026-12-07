@@ -11,6 +11,7 @@ RAW, WORK, OUT = (os.path.join(BASE, d) for d in ('raw', 'work', 'saida'))
 for d in (RAW, WORK, OUT): os.makedirs(d, exist_ok=True)
 CVM = 'https://dados.cvm.gov.br/dados/CIA_ABERTA'
 hoje = dt.date.today(); ano = hoje.year
+PREMIO = 0.05  # prêmio de risco de mercado (CAPM) sobre o CDI; μ = CDI + β_V × PREMIO
 
 def get(url):
     with urllib.request.urlopen(url, timeout=120) as r: return r.read()
@@ -103,9 +104,16 @@ precos = os.path.join(WORK, 'precos.csv'); PP = pd.concat(L); PP.to_csv(precos, 
 # 3c) Ações em circulação (yfinance) para validar a escala da composição de capital da CVM
 subprocess.run([sys.executable, os.path.join(BASE, 'src', 'shares_yahoo.py'), WORK], check=True)
 
+# 3d) Ibovespa (^BVSP) na mesma janela, para o β_V do CAPM
+_ib = yf.download('^BVSP', start=hoje - dt.timedelta(days=430), end=hoje, auto_adjust=False, progress=False)
+_ib.columns = _ib.columns.get_level_values(0) if isinstance(_ib.columns, pd.MultiIndex) else _ib.columns
+_ib = _ib.dropna(subset=['Close']).reset_index()
+pd.DataFrame(dict(date=_ib['Date'].dt.date, close=_ib['Close'])).to_csv(os.path.join(WORK, 'ibov.csv'), index=False)
+print('ibov:', len(_ib), 'pregões')
+
 # 4) Modelo + planilha
-subprocess.run([sys.executable, os.path.join(BASE, 'src', 'kmv.py'), WORK, precos, cdi['valor']], check=True)
-subprocess.run([sys.executable, os.path.join(BASE, 'src', 'relatorio.py'), WORK, OUT, cdi['valor'], cdi['data']], check=True)
+subprocess.run([sys.executable, os.path.join(BASE, 'src', 'kmv.py'), WORK, precos, cdi['valor'], os.path.join(WORK, 'ibov.csv'), str(PREMIO)], check=True)
+subprocess.run([sys.executable, os.path.join(BASE, 'src', 'relatorio.py'), WORK, OUT, cdi['valor'], cdi['data'], str(PREMIO)], check=True)
 
 # 5) Histórico: resultado completo + preços dos tickers usados (sobrescreve se a data já existir)
 HIST = os.path.join(OUT, 'historico'); os.makedirs(HIST, exist_ok=True)

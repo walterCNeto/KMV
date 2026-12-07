@@ -13,7 +13,7 @@ Saída: `saida/KMV_B3_<último pregão>.xlsx`, com as abas Resultado, Excluídas
 - **Preço via unit:** `build_cvm.py` interpreta `Composicao_BDR_Unit` do FCA (`qtd_on_unit`, `qtd_pn_unit`; NaN se não interpretável). Quando falta a cotação de ON ou PN e há unit cotada, o preço é derivado dia a dia: com uma classe cotada, P_falta = (P_unit − a·P_outra)/b; sem nenhuma, P_ON = P_PN = P_unit/(a+b). Flag `preço derivado da unit`; vale antes do fallback "ON sem cotação: preço PN".
 - DP = PC + 0,5 × PNC.
 - V e σ_V pelo KMV iterativo sobre a série diária de E (fallback: sistema de 2 equações).
-- DD; PD_RN = N(−DD); PD_RW com μ_V truncado em [r, r+15%].
+- DD; PD_RN = N(−DD); PD_RW com μ via CAPM.
 
 **Exclusões:** financeiras (setores CVM financeiros + Itaúsa), registro cancelado, sem balanço, sem cotação, DP nulo.
 **Flags:** ilíquido (< 80% dos pregões), RJ/falência (CVM), classe sem cotação, várias classes PN, preço defasado, preço derivado da unit, ticker remapeado, mais as flags manuais de `src/overrides.csv`.
@@ -22,7 +22,7 @@ Saída: `saida/KMV_B3_<último pregão>.xlsx`, com as abas Resultado, Excluídas
 
 **Tickers desatualizados:** em `run_all.py`, ticker do FCA sem preço no yfinance é testado com a mesma raiz e sufixos 3, 4, 5, 6 e 11 (aceito se ≥ 20 pregões nos últimos 60 dias corridos); depois aplica-se o mapa manual `src/ticker_map.csv` (`antigo,novo,observacao`, só com mapeamentos verificados no yfinance). O resultado fica em `work/ticker_map_auto.csv`; a classe vem do sufixo (3 = ON, 4/5/6 = PN, 11 = UNIT) e a empresa recebe a flag `ticker remapeado`.
 
-**μ no piso/teto:** o resultado traz `mu_no_piso` (μ < r) e `mu_no_teto` (μ > r + 15%); a aba Parâmetros mostra o % das empresas analisadas em cada caso (fallback de 2 equações não conta em nenhum).
+**μ real-world (CAPM):** `run_all.py` baixa o ^BVSP; β_V = MQO dos excessos de retorno diários de V_t (r_d = (1+CDI)^(1/252) − 1) contra o Ibovespa, truncado em [0; 3] (sem série de V_t: β do equity × E/V). μ = CDI + β_V × PREMIO (PREMIO = 0,05, em `run_all.py` e `kmv.py`), m = ln(1+μ), DD_RW = (ln(V/DP) + m − σ_V²/2)/σ_V. Colunas `beta_V`, `mu_CAPM`, `m_CAPM`. Funções em `src/merton.py` (testes em `tests/`). **(obsoleto) μ no piso/teto:** o resultado traz `mu_no_piso` (μ < r) e `mu_no_teto` (μ > r + 15%); a aba Parâmetros mostra o % das empresas analisadas em cada caso (fallback de 2 equações não conta em nenhum).
 
 **Nomes:** `DENOM_COMERC`/`DENOM_SOCIAL` com acentuação quebrada ("Ã" + caractere fora de A–Z) são corrigidos por `encode('latin1').decode('utf8')`; se falhar, usa-se o nome do FCA.
 
