@@ -1,4 +1,5 @@
 raw/
 work/
-saida/
+saida/*
 __pycache__/
+!saida/historico/
