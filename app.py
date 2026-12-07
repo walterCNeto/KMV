@@ -1,5 +1,5 @@
 """App Streamlit de acompanhamento do Merton/KMV (B3). Lê somente saida/historico/. Uso: streamlit run app.py"""
-import glob, io, json, os, re, subprocess, sys
+import glob, io, json, os, re, subprocess, sys, types, datetime
 import numpy as np, pandas as pd, plotly.graph_objects as go, plotly.express as px, streamlit as st
 from scipy.stats import norm, rankdata
 
@@ -7,9 +7,12 @@ BASE = os.path.dirname(os.path.abspath(__file__))
 HIST = os.path.join(BASE, 'saida', 'historico')
 st.set_page_config(page_title='KMV B3', layout='wide')
 
-# casos conhecidos de RJ/estresse (mesma lista de src/relatorio.py) + flags de RJ
-CONHECIDOS = ['AZUL', 'GOLL', 'AMER', 'OIBR', 'LIGT', 'AMBP', 'AGXY', 'SEQL', 'AERI', 'IFCM', 'RCSL', 'TEKA', 'OSXB',
-              'CVCB', 'CASH', 'RAIZ', 'BHIA', 'GFSA', 'TCSA', 'RPMG', 'SGPS', 'CTNM', 'HBTS', 'MRFG']
+sys.path.insert(0, os.path.join(BASE, 'src'))
+import conhecidos  # lista única de casos conhecidos (src/conhecidos.py)
+sys.path.insert(0, os.path.join(BASE, 'artigo'))
+import matplotlib.pyplot as plt
+import figs  # figuras do artigo (artigo/figs.py): fichas de Merton
+PDF_ARTIGO = os.path.join(BASE, 'saida', 'artigo', 'KMV_B3_artigo.pdf')
 C_ESC, C_AZ, C_VM, C_CZ, C_RD = '#44546a', '#2f5d8a', '#9a3b3b', '#7f8c8d', '#b8860b'
 f3 = lambda x: '—' if x is None or (isinstance(x, float) and not np.isfinite(x)) else f'{x:,.3f}'
 
@@ -27,8 +30,10 @@ def carrega(data):
     R['flags'] = R['flags'].fillna('')
     R['lista_flags'] = R['flags'].map(lambda s: sorted({base_flag(x) for x in s.split('; ') if x}))
     R['raiz'] = R.ticker.fillna(R.tickers_fca.fillna('').str.split(',').str[0]).str[:4]
-    R['caso_conhecido'] = R.raiz.isin(CONHECIDOS) | R['flags'].str.contains('RJ/falência|reestruturação externa')
+    R['caso_conhecido'] = conhecidos.caso_conhecido(R)
     R['ilíquido'] = R['flags'].str.contains('ilíquido')
+    R['qtd_yahoo'] = R['flags'].str.contains('qtd substituída pelo Yahoo')
+    if 'fator_qtd_yahoo' not in R: R['fator_qtd_yahoo'] = np.nan
     for c in ('E', 'DP', 'V', 'PC', 'PNC'): R[c + '_mi'] = R[c] / 1e6
     R['rotulo'] = R.empresa.fillna('') + ' (' + R.ticker.fillna(R.tickers_fca.fillna('').str.split(',').str[0]) + ')'
     return R
@@ -88,6 +93,7 @@ modo_flag = sb.radio('Modo das flags', ['contém alguma', 'não contém'], key='
 metodos = sb.multiselect('Método', ['iterativo', '2 eq.', 'ingênua'], key='metodo')
 exc_iliq = sb.checkbox('Excluir ilíquidos', key='exc_iliq')
 so_rj = sb.checkbox('Só RJ/reestruturação', key='so_rj')
+qtd_y = sb.radio('Qtd substituída pelo Yahoo', ['todas', 'só substituídas', 'sem substituição'], key='qtd_yahoo')
 metrica = sb.radio('Métrica principal', ['PD_RN', 'PD_RW'], key='metrica')
 DDc = 'DD' if metrica == 'PD_RN' else 'DD_RW'
 usa_log = sb.checkbox('Escala log no slider de PD', key='pd_log')
@@ -109,12 +115,14 @@ def filtra(D):
     if metodos: m &= D.metodo.isin(metodos)
     if exc_iliq: m &= ~D['ilíquido']
     if so_rj: m &= D.caso_conhecido
+    if qtd_y == 'só substituídas': m &= D.qtd_yahoo
+    elif qtd_y == 'sem substituição': m &= ~D.qtd_yahoo
     p = D[metrica]; m &= p.isna() | ((p >= pmin) & (p <= pmax))
     return D[m]
 
 F = filtra(R); A = R[R.status == 'analisada']; FA = F[F.status == 'analisada']
 params = carrega_opc('params', data + '.json') or {}
-tabs = st.tabs(['Visão geral', 'Tabela', 'Empresa', 'Ranking', 'Sanidade', 'Tratamento de preços e exclusões'])
+tabs = st.tabs(['Visão geral', 'Tabela', 'Empresa', 'Ranking', 'Sanidade', 'Tratamento de preços e exclusões', 'Artigo'])
 
 # ---------------------------------------------------------------- 1. visão geral
 with tabs[0]:
@@ -140,12 +148,13 @@ with tabs[1]:
     T = F.copy()
     if RC is not None:
         T['PD_comparação'] = T.cnpj.map(RC.set_index('cnpj')[metrica]); T[f'Δ{metrica}'] = T[metrica] - T['PD_comparação']
-    cols = ['empresa', 'ticker', 'setor', 'status', 'E_mi', 'sigma_E', 'DP_mi', 'V_mi', 'sigma_V', 'alavancagem_DP_V', 'beta_V', 'DD', 'PD_RN', 'DD_RW', 'PD_RW', 'metodo', 'flags'] \
+    cols = ['empresa', 'ticker', 'setor', 'status', 'E_mi', 'sigma_E', 'DP_mi', 'V_mi', 'sigma_V', 'alavancagem_DP_V', 'beta_V', 'DD', 'PD_RN', 'DD_RW', 'PD_RW', 'metodo', 'qtd_yahoo', 'fator_qtd_yahoo', 'flags'] \
         + (['PD_comparação', f'Δ{metrica}'] if RC is not None else [])
     T = T[[c for c in cols if c in T]].sort_values(metrica, ascending=False)
     num = {c: st.column_config.NumberColumn(format='%.3f') for c in T.columns if T[c].dtype.kind == 'f'}
     num.update({'E_mi': st.column_config.NumberColumn('E (R$ mi)', format='%.3f'), 'DP_mi': st.column_config.NumberColumn('DP (R$ mi)', format='%.3f'),
                 'V_mi': st.column_config.NumberColumn('V (R$ mi)', format='%.3f')})
+    num.update({'qtd_yahoo': st.column_config.CheckboxColumn('Qtd substituída (Yahoo)'), 'fator_qtd_yahoo': st.column_config.NumberColumn('Fator qtd Yahoo/CVM', format='%.3f')})
     st.dataframe(T, column_config=num, use_container_width=True, hide_index=True, height=520)
     d1, d2 = st.columns(2)
     d1.download_button('Baixar CSV', T.to_csv(index=False, float_format='%.3f').encode('utf-8'), f'kmv_{data}.csv', 'text/csv', key='dl_csv')
@@ -154,46 +163,6 @@ with tabs[1]:
     d2.download_button('Baixar XLSX', bio.getvalue(), f'kmv_{data}.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', key='dl_xlsx')
 
 # ---------------------------------------------------------------- 3. empresa
-def grafico_payoff(DP, V):
-    x = np.linspace(0, max(2.5 * DP, 1.05 * V), 300)
-    fig = go.Figure()
-    fig.add_scatter(x=x / 1e6, y=np.maximum(x - DP, 0) / 1e6, name='Acionista: max(V_T − DP, 0)', line=dict(color=C_AZ, width=2.5))
-    fig.add_scatter(x=x / 1e6, y=np.minimum(x, DP) / 1e6, name='Credor: min(V_T, DP)', line=dict(color=C_RD, width=2.5))
-    fig.add_vline(x=DP / 1e6, line_dash='dash', line_color=C_CZ, annotation_text='Default point — strike', annotation_position='top left')
-    fig.add_scatter(x=[V / 1e6], y=[max(V - DP, 0) / 1e6], mode='markers', name='V atual (acionista)', marker=dict(color=C_AZ, size=11, symbol='diamond'))
-    fig.add_scatter(x=[V / 1e6], y=[min(V, DP) / 1e6], mode='markers', name='V atual (credor)', marker=dict(color=C_RD, size=11, symbol='diamond'))
-    return fig.update_layout(title='Payoff no vencimento', xaxis_title='V_T (R$ mi)', yaxis_title='Payoff (R$ mi)', legend=dict(orientation='h', y=-0.25))
-
-def grafico_distancia(row, serie, usar_m):
-    V, DP, sV, d0 = row.V, row.DP, row.sigma_V, pd.Timestamp(row.data_preco)
-    mu = row.m_CAPM if usar_m else params.get('r_continuo', np.log(1.1365)); dd = row.DD_RW if usar_m else row.DD; pdv = norm.cdf(-dd)
-    t = np.linspace(0, 1, 60); dts = [d0 + pd.Timedelta(days=365 * float(x)) for x in t]
-    med = V * np.exp((mu - sV ** 2 / 2) * t); band = lambda k, s: V * np.exp((mu - sV ** 2 / 2) * t + s * k * sV * np.sqrt(t))
-    fig = go.Figure()
-    if serie is not None and len(serie) > 1: fig.add_scatter(x=serie.date, y=serie.V_t, name='V_t (histórico)', line=dict(color=C_ESC, width=2))
-    else: fig.add_scatter(x=[d0], y=[V], mode='markers', name='V atual', marker=dict(color=C_ESC, size=9))
-    for k, cor in ((2, 'rgba(47,93,138,0.12)'), (1, 'rgba(47,93,138,0.25)')):
-        fig.add_scatter(x=dts, y=band(k, 1), line=dict(width=0), showlegend=False, hoverinfo='skip')
-        fig.add_scatter(x=dts, y=band(k, -1), fill='tonexty', fillcolor=cor, line=dict(width=0), name=f'±{k} desvio(s)', hoverinfo='skip')
-    fig.add_scatter(x=dts, y=med, name='Mediana projetada', line=dict(color=C_AZ, width=2, dash='dot'))
-    # densidade lognormal de V_T deitada à direita do horizonte
-    ymax = max(V, DP) * 2.2; yy = np.linspace(max(ymax * 1e-3, 1), ymax, 400)
-    mL, sL = np.log(V) + mu - sV ** 2 / 2, sV
-    pdf = norm.pdf((np.log(yy) - mL) / sL) / (yy * sL); xs = list(dts[-1] + pd.to_timedelta(120 * pdf / pdf.max(), unit='D'))
-    fig.add_scatter(x=[dts[-1]] * len(yy), y=yy, line=dict(width=0), showlegend=False, hoverinfo='skip')
-    fig.add_scatter(x=xs, y=yy, fill='tonextx', fillcolor='rgba(127,140,141,0.25)', line=dict(color=C_CZ, width=1.5), name='Densidade de V_T', hoverinfo='skip')
-    ab = yy <= DP
-    if ab.any():
-        fig.add_scatter(x=[dts[-1]] * ab.sum(), y=yy[ab], line=dict(width=0), showlegend=False, hoverinfo='skip')
-        fig.add_scatter(x=[x for x, a in zip(xs, ab) if a], y=yy[ab], fill='tonextx', fillcolor='rgba(154,59,59,0.45)', line=dict(width=0), name='Área abaixo do DP', hoverinfo='skip')
-    fig.add_hline(y=DP, line_color=C_VM, line_dash='dash', annotation_text='DP', annotation_position='bottom left')
-    fig.add_annotation(x=xs[int(np.argmin(np.abs(yy - DP * 0.8)))], y=min(DP * 0.8, ymax), text=f'PD = {pdv:.3f}', showarrow=False, xanchor='left', font=dict(color=C_VM))
-    EV = V * np.exp(mu)  # valor esperado de V_T
-    fig.add_annotation(x=dts[-1], y=DP, ax=dts[-1], ay=EV, axref='x', ayref='y', xref='x', yref='y', showarrow=True, arrowhead=2, arrowwidth=2, arrowcolor=C_ESC, text='')
-    fig.add_annotation(x=dts[-1], y=(DP + min(EV, ymax)) / 2, text=f'DD = {dd:.3f}', showarrow=False, xanchor='right', font=dict(color=C_ESC))
-    return fig.update_layout(title=f'Distância ao default ({"μ = m_CAPM (real-world)" if usar_m else "μ = r (risco-neutro)"})', yaxis=dict(range=[0, ymax], title='V (R$)'),
-                             xaxis_title='Data', legend=dict(orientation='h', y=-0.25))
-
 with tabs[2]:
     if A.empty: st.info('Sem empresas analisadas nesta rodada.')
     else:
@@ -207,9 +176,12 @@ with tabs[2]:
         c[0].metric('DD', f3(row.DD)); c[1].metric('PD_RN', f3(row.PD_RN)); c[2].metric('PD_RW', f3(row.PD_RW)); c[3].metric('Data do balanço', str(row.data_balanco))
         c[4].metric('Fonte', str(row.fonte_balanco)); c[5].metric('Método', str(row.metodo))
         st.caption('Flags: ' + (row['flags'] if row['flags'] else '—'))
+        if row.qtd_yahoo:
+            st.warning(f"Quantidade de ações substituída pela do Yahoo (grupamento/escala pós-ITR): fator {f3(row.fator_qtd_yahoo)}; E antes da correção ≈ R$ {f3(row.E_mi / row.fator_qtd_yahoo)} mi, depois R$ {f3(row.E_mi)} mi. Ler com cautela.")
         st.table(pd.DataFrame({'Item': ['PC', 'PNC', 'DP = PC + 0,5·PNC'], 'R$ mi': [f3(row.PC_mi), f3(row.PNC_mi), f3(row.DP_mi)]}))
         # preço do ticker de σ_E com pregões descartados
         pr = carrega_opc('precos', data + '.parquet')
+        if pr is not None: pr = pr.assign(date=pd.to_datetime(pr.date))
         if pr is not None:
             p = pr[pr.ticker == row.ticker].sort_values('date'); p['date'] = pd.to_datetime(p.date)
             rem = {pd.Timestamp(x.split(':')[1]) for x in str(row.get('datas_removidas', '')).split('; ') if x.startswith(f'{row.ticker}:')} if isinstance(row.get('datas_removidas'), str) else set()
@@ -223,14 +195,14 @@ with tabs[2]:
         fe.add_scatter(x=H.rodada, y=H.PD_RN, mode='lines+markers', name='PD_RN', yaxis='y2', line=dict(color=C_VM))
         st.plotly_chart(fe.update_layout(title='Evolução entre as rodadas', yaxis2=dict(overlaying='y', side='right', range=[0, 1], title='PD'), yaxis_title='DD',
                                          xaxis=dict(type='category'), legend=dict(orientation='h', y=-0.25)), use_container_width=True)
-        g1, g2 = st.columns(2)
-        g1.plotly_chart(grafico_payoff(row.DP, row.V), use_container_width=True)
-        modo = g2.radio('Drift da projeção', ['μ = r (risco-neutro)', 'μ = m_CAPM (real-world)'], key='drift')
+        modo = st.radio('Drift da projeção', ['μ = r (risco-neutro)', 'μ = m_CAPM (real-world)'], index=1, key='drift', horizontal=True)
         S = carrega_opc('series', data + '.parquet')
-        serie = S[S.cnpj == row.cnpj].sort_values('date') if S is not None else None
-        if serie is None or len(serie) < 2: g2.caption('Sem série completa de V_t (método ≠ iterativo): só o ponto atual e a projeção.')
-        st.plotly_chart(grafico_distancia(row, serie, modo.startswith('μ = m')), use_container_width=True)
-        st.caption('Seta: do valor esperado de V_T (V·e^μ) ao DP; DD é medido em desvios-padrão de ln V_T. Área sombreada: probabilidade de V_T < DP.')
+        if S is not None and pr is not None:
+            fig, rec = figs.ficha_fig(types.SimpleNamespace(**row.to_dict()), S, pr, data, params.get('r_continuo', np.log(1.1365)), 'RW' if modo.startswith('μ = m') else 'RN')
+            st.pyplot(fig); plt.close(fig)
+            st.caption('Ficha no padrão do artigo (cinza): trajetória de V_t, difusão ±1/±2σ, densidade de V_T deitada no horizonte, área abaixo do DP (PD), seta do DD e payoff com a mesma densidade.'
+                       + (' Trajetória de V_t reconstruída a partir do preço (sem série completa do método iterativo).' if rec else ''))
+        else: st.info('Sem séries/preços nesta rodada para desenhar a ficha.')
 
 # ---------------------------------------------------------------- 4. ranking
 with tabs[3]:
@@ -273,3 +245,17 @@ with tabs[5]:
     X = R[R.status == 'excluída']
     st.dataframe(X.motivo_exclusao.value_counts().rename_axis('Motivo').reset_index(name='Empresas'), hide_index=True)
     st.dataframe(X[['empresa', 'cnpj', 'setor', 'tickers_fca', 'motivo_exclusao', 'flags', 'situacao_cvm', 'situacao_emissor']], hide_index=True, use_container_width=True)
+
+# ---------------------------------------------------------------- 7. artigo
+with tabs[6]:
+    st.subheader('Artigo (PDF)')
+    if os.path.exists(PDF_ARTIGO):
+        gerado = datetime.datetime.fromtimestamp(os.path.getmtime(PDF_ARTIGO)).strftime('%d/%m/%Y %H:%M')
+        st.write(f'PDF gerado em **{gerado}** · rodada mais recente do histórico: **{datas[-1]}**')
+        with open(PDF_ARTIGO, 'rb') as fh:
+            st.download_button('Baixar PDF do artigo', fh.read(), 'KMV_B3_artigo.pdf', 'application/pdf', key='dl_artigo')
+        Rl = carrega(datas[-1]); Al = Rl[Rl.status == 'analisada']; yl = Al.caso_conhecido.astype(int).values
+        c = st.columns(3); c[0].metric('Amostra (analisadas)', f'{len(Al)}'); c[1].metric('AUC PD_RN', f3(auc(Al.PD_RN.values, yl))); c[2].metric('PD_RN mediana', f3(Al.PD_RN.median()))
+    else:
+        st.info('O PDF do artigo ainda não foi gerado. Rode `python run_all.py --artigo` (ou `python artigo/gerar_artigo.py`); é preciso ter o MiKTeX instalado (https://miktex.org). '
+                'O agendamento (`run_kmv.bat`) gera o PDF às sextas-feiras.')
