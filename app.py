@@ -165,7 +165,7 @@ def filtra(D):
 
 F = filtra(R); A = R[R.status == 'analisada']; FA = F[F.status == 'analisada']
 params = carrega_opc('params', data + '.json') or {}
-tabs = st.tabs(['Visão geral', 'Tabela', 'Empresa', 'Ranking', 'Sanidade', 'Tratamento de preços e exclusões', 'Artigo'])
+tabs = st.tabs(['Visão geral', 'Tabela', 'Empresa', 'Ranking', 'Consistência', 'Tratamento de preços e exclusões', 'Artigo'])
 
 # ---------------------------------------------------------------- 1. visão geral
 with tabs[0]:
@@ -273,7 +273,7 @@ with tabs[3]:
         b.subheader('Maiores melhoras')
         with b: mostra(V2.sort_values('variação').head(n)[['empresa', 'ticker', 'antes', metrica, 'variação']])
 
-# ---------------------------------------------------------------- 5. sanidade
+# ---------------------------------------------------------------- 5. consistência
 with tabs[4]:
     y = A.caso_conhecido.astype(int).values
     g = A.assign(grupo=np.where(A.caso_conhecido, 'RJ/estresse conhecido', 'demais'))

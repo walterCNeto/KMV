@@ -4,7 +4,7 @@
 pip install -r requirements.txt
 python run_all.py
 ```
-Saída: `saida/KMV_B3_<último pregão>.xlsx`, com as abas Resultado, Excluídas, Top 30 PD, Setores, Exclusões e flags, Sanidade RJ-estresse e Parâmetros.
+Saída: `saida/KMV_B3_<último pregão>.xlsx`, com as abas Resultado, Excluídas, Top 30 PD, Setores, Exclusões e flags, Consistência RJ-estresse e Parâmetros.
 
 **Dados:** CVM (FCA valor_mobiliario, ITR do ano corrente → DFP do ano anterior, BPP consolidado → individual, composição de capital sem tesouraria, cad_cia_aberta), yfinance `.SA` (260 pregões até D-1) e BCB SGS 4389 (CDI, convertido para taxa contínua).
 
@@ -18,7 +18,7 @@ Saída: `saida/KMV_B3_<último pregão>.xlsx`, com as abas Resultado, Excluídas
 **Exclusões:** financeiras (setores CVM financeiros + Itaúsa), registro cancelado, sem balanço, sem cotação, DP nulo.
 **Flags:** ilíquido (< 80% dos pregões), RJ/falência (CVM), classe sem cotação, várias classes PN, preço defasado, preço derivado da unit, ticker remapeado, mais as flags manuais de `src/overrides.csv`.
 
-**Overrides manuais** (`src/overrides.csv`: `raiz,flag,observacao`): a flag é acrescentada às empresas cuja raiz de ticker (4 letras) está no arquivo, e a aba de sanidade as trata como caso conhecido.
+**Overrides manuais** (`src/overrides.csv`: `raiz,flag,observacao`): a flag é acrescentada às empresas cuja raiz de ticker (4 letras) está no arquivo, e a aba de consistência as trata como caso conhecido.
 
 **Tickers desatualizados:** em `run_all.py`, ticker do FCA sem preço no yfinance é testado com a mesma raiz e sufixos 3, 4, 5, 6 e 11 (aceito se ≥ 20 pregões nos últimos 60 dias corridos); depois aplica-se o mapa manual `src/ticker_map.csv` (`antigo,novo,observacao`, só com mapeamentos verificados no yfinance). O resultado fica em `work/ticker_map_auto.csv`; a classe vem do sufixo (3 = ON, 4/5/6 = PN, 11 = UNIT) e a empresa recebe a flag `ticker remapeado`.
 
@@ -44,7 +44,7 @@ Saída: `saida/KMV_B3_<último pregão>.xlsx`, com as abas Resultado, Excluídas
 pip install -r requirements.txt
 streamlit run app.py
 ```
-Painel Streamlit + Plotly que lê **somente** `saida/historico/` (`resultado_`, `precos_`, `series_`, `tratamento_`, `params_<último pregão>`; arquivos `ref_*` só servem de PD "antes"). Barra lateral com data da rodada e de comparação, busca, setor, status, flags (contém alguma / não contém), método, ilíquidos, RJ/reestruturação, slider de PD (log opcional), métrica PD_RN/PD_RW e botão "Rodar pipeline agora" (executa `run_all.py` e mostra o log). Abas: Visão geral, Tabela (CSV/XLSX), Empresa (payoff de Merton e distância ao default), Ranking, Sanidade e Tratamento de preços/Exclusões. Sem histórico, o app orienta a rodar o pipeline. Testes: `pytest` (`tests/test_app.py` usa `streamlit.testing.v1.AppTest`).
+Painel Streamlit + Plotly que lê **somente** `saida/historico/` (`resultado_`, `precos_`, `series_`, `tratamento_`, `params_<último pregão>`; arquivos `ref_*` só servem de PD "antes"). Barra lateral com data da rodada e de comparação, busca, setor, status, flags (contém alguma / não contém), método, ilíquidos, RJ/reestruturação, slider de PD (log opcional), métrica PD_RN/PD_RW e botão "Rodar pipeline agora" (executa `run_all.py` e mostra o log). Abas: Visão geral, Tabela (CSV/XLSX), Empresa (payoff de Merton e distância ao default), Ranking, Consistência e Tratamento de preços/Exclusões. Sem histórico, o app orienta a rodar o pipeline. Testes: `pytest` (`tests/test_app.py` usa `streamlit.testing.v1.AppTest`).
 
 **Correção de quantidade pelo Yahoo:** depois da normalização de escala, se |ln(E/E_yahoo)| > ln 3 (E_yahoo = ações do Yahoo × último preço do ticker de σ_E) e o ticker não é unit (sufixo 11), a quantidade total passa a ser a do Yahoo, mantida a proporção ON/PN do ITR; flag `qtd substituída pelo Yahoo (grupamento/escala pós-ITR)` (colunas `fator_qtd_yahoo`, `qtd_cvm_antes`).
 

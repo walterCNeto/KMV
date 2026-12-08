@@ -1,4 +1,4 @@
-"""Casos conhecidos de RJ/estresse (grupo de referência da verificação de sanidade). Fonte única, usada por relatorio.py, app.py e artigo/."""
+"""Casos conhecidos de RJ/estresse (grupo de referência da verificação de consistência). Fonte única, usada por relatorio.py, app.py e artigo/."""
 import os, pandas as pd
 
 CONHECIDOS = ['AZUL', 'GOLL', 'AMER', 'OIBR', 'LIGT', 'AMBP', 'AGXY', 'SEQL', 'AERI', 'IFCM', 'RCSL', 'TEKA', 'OSXB',

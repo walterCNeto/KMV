@@ -134,7 +134,7 @@ O método iterativo é aplicado à série diária de $E_t$ com $\DP$ e $r$ fixos
 
 O drift físico segue o CAPM, como em \citet{loffler2011}: o beta dos ativos, $\beta_V$, é estimado pela regressão dos excessos de retorno diários de $V_t$ sobre os do Ibovespa, truncado em $[0,3]$, e $\mu = \text{CDI} + \beta_V\times 0{,}05$, com $m=\ln(1+\mu)$ usado em~\eqref{eq:pdrw}. Para as companhias sem série completa de $V_t$, usa-se o beta do patrimônio multiplicado por $E/V$.
 
-\subsection{Verificação de sanidade}
+\subsection{Verificação de consistência}
 
 Como não há, na data-base, uma amostra de defaults subsequentes, a capacidade de ordenação do modelo é avaliada contra um grupo de referência: as companhias em recuperação judicial ou falência segundo o cadastro da CVM, acrescidas de casos de estresse amplamente conhecidos (como a reestruturação da Azul nos Estados Unidos). A medida é a área sob a curva ROC (AUC), que equivale à probabilidade de uma companhia do grupo de referência receber PD maior que uma companhia do outro grupo \citep{hanley1982}.
 
@@ -174,12 +174,12 @@ A Tabela~\ref{tab:top30} lista as 30 companhias com maior $\PD_{RN}$. \stFraseTo
 \input{tex/tab_top30.tex}
 \end{table}
 
-\subsection{Sanidade: casos conhecidos}
+\subsection{Consistência: casos conhecidos}
 
 A Tabela~\ref{tab:sanidade} compara o grupo de referência com as demais companhias. A $\PD_{RN}$ mediana é \stMedRnConh{} no grupo de referência (\stNConhecidos{} companhias) e \stMedRnDemais{} nas demais, e a AUC é \stAucRn{} para a $\PD_{RN}$ e \stAucRw{} para a $\PD_{RW}$. Excluídas as companhias com quantidade de ações inconsistente depois da correção, a AUC da $\PD_{RN}$ é \stAucRnCons. A Tabela~\ref{tab:conhecidos} detalha os casos. As companhias em recuperação judicial com probabilidade baixa merecem leitura cuidadosa: durante a recuperação, o passivo sujeito ao plano é reclassificado e parte dele migra para o não circulante, que pesa apenas 0,5 no ponto de default, e muitas dessas ações são pouco negociadas. Para elas, a situação jurídica informa mais do que a probabilidade estimada.
 
 \begin{table}[H]\centering\small
-\caption{Verificação de sanidade: grupo de referência e demais companhias.}\label{tab:sanidade}
+\caption{Verificação de consistência: grupo de referência e demais companhias.}\label{tab:sanidade}
 \input{tex/tab_sanidade.tex}
 \end{table}
 

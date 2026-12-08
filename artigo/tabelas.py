@@ -222,7 +222,7 @@ for i, e in enumerate(t30.itertuples(), 1):
 L += ['\\bottomrule', '\\end{tabular}']
 open(f'{OUT}/tex/tab_top30.tex', 'w', encoding='utf-8').write('\n'.join(L))
 
-# sanidade
+# consistência
 L = ['\\begin{tabular}{lrrrr}', '\\toprule', 'Grupo & $n$ & DD med. & PD$_{RN}$ med. (\\%) & PD$_{RW}$ med. (\\%) \\\\', '\\midrule',
      f'RJ, falência ou estresse conhecido & {int(y.sum())} & {n3(A.DD[y].median())} & {pl(A.PD_RN[y].median())} & {pl(A.PD_RW[y].median())} \\\\',
      f'Demais & {int((~y).sum())} & {n3(A.DD[~y].median())} & {pl(A.PD_RN[~y].median())} & {pl(A.PD_RW[~y].median())} \\\\', '\\midrule',

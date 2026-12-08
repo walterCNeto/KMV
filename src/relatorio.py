@@ -64,10 +64,10 @@ else:
 path = os.path.join(OUT, f"KMV_B3_{an.data_preco.max()}.xlsx")
 with pd.ExcelWriter(path, engine='openpyxl') as xw:
     for nome, df in [('Resultado', A), ('Excluídas', X), ('Top 30 PD', top), ('Setores', setor), ('Exclusões e flags', mot),
-                     ('Sanidade RJ-estresse', san), ('Tratamento de preços', TRAT), ('Parâmetros', par)]:
+                     ('Consistência RJ-estresse', san), ('Tratamento de preços', TRAT), ('Parâmetros', par)]:
         df.to_excel(xw, sheet_name=nome, index=False)
         if nome == 'Exclusões e flags': fl.to_excel(xw, sheet_name=nome, index=False, startcol=3)
-        if nome == 'Sanidade RJ-estresse': grp.to_excel(xw, sheet_name=nome, index=False, startrow=len(df) + 3)
+        if nome == 'Consistência RJ-estresse': grp.to_excel(xw, sheet_name=nome, index=False, startrow=len(df) + 3)
         ws = xw.sheets[nome]; ws.freeze_panes = 'A2'
         for col in ws.columns:
             w = max(len(str(c.value)) if c.value is not None else 0 for c in col[:60]); ws.column_dimensions[col[0].column_letter].width = min(max(w + 2, 10), 45)
@@ -77,4 +77,4 @@ print('planilha:', path)
 print('\nAnalisadas', len(an), '| Excluídas', (R.status == 'excluída').sum()); print(mot.to_string(index=False)); print(fl.to_string(index=False))
 print('\nSetores'); print(setor.round(3).to_string(index=False))
 print('\nTop 30'); print(top[['Empresa', 'Ticker (σ_E)', 'DD', 'PD_RN', 'PD_RW', 'Flags']].round(3).to_string(index=False))
-print('\nTratamento de preço'); print(TRAT.round(3).to_string(index=False)); print('\nSanidade'); print(san.round(3).to_string(index=False)); print(grp.round(3).to_string(index=False))
+print('\nTratamento de preço'); print(TRAT.round(3).to_string(index=False)); print('\nConsistência'); print(san.round(3).to_string(index=False)); print(grp.round(3).to_string(index=False))
