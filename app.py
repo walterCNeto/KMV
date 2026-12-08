@@ -35,6 +35,8 @@ def cartoes(itens, por_linha=4):
 
 def _largura(n): return 'small' if n <= 9 else 'medium' if n <= 24 else 'large'
 
+OPCIONAIS = {'fator_qtd_yahoo', 'razao_yahoo_cvm', 'pvpa_cvm', 'pvpa_yahoo'}
+
 def mostra(df, rotulos=None, **kw):
     """st.dataframe com Styler.format pt-BR (exibição formatada, ordenação numérica) e cabeçalhos com unidade; larguras que não cortam números."""
     rot = {**fmt.ROTULOS, **(rotulos or {})}; fm, cfg = {}, {}
@@ -44,12 +46,17 @@ def mostra(df, rotulos=None, **kw):
             fm[nome] = f; n = max([len(nome) + 3] + [len(f(v)) for v in df[c].dropna().unique()[:5000]] + [0]); cfg[nome] = st.column_config.Column(nome, width=_largura(n))
         elif df[c].dtype == bool: cfg[nome] = st.column_config.CheckboxColumn(nome)
     d2 = df.rename(columns={c: rot[c] for c in df.columns if c in rot})
-    kw.setdefault('hide_index', True); kw.setdefault('use_container_width', True)
+    for c in df.columns:  # colunas numéricas opcionais: texto com '–' no NaN (a ordenação passa a ser textual)
+        if c in OPCIONAIS:
+            nome = rot.get(c, c); d2[nome] = d2[nome].map(fmt.num); fm.pop(nome, None)
+    for c in ('empresa', 'setor'):  # largura fixa; texto completo no tooltip do cabeçalho e ao selecionar a célula
+        if c in df.columns: nome = rot.get(c, c); cfg[nome] = st.column_config.TextColumn(nome, width=220, help=f'{nome}: largura fixa; selecione a célula para ver o texto completo')
+    kw.setdefault('hide_index', True); kw.setdefault('width', 'stretch')
     st.dataframe(d2.style.format(fm, na_rep='–'), column_config=cfg, **kw)
 
 def graf(fig, **kw):
     """Plotly pt-BR: separadores ',.' (decimal vírgula, milhar ponto)."""
-    st.plotly_chart(fig.update_layout(separators=',.'), use_container_width=True, **kw)
+    st.plotly_chart(fig.update_layout(separators=',.'), width='stretch', **kw)
 
 PCT2 = dict(tickformat='.2%', hoverformat='.2%')
 
@@ -189,7 +196,7 @@ with tabs[1]:
     T = F.copy()
     if RC is not None:
         T['PD_comparação'] = T.cnpj.map(RC.set_index('cnpj')[metrica]); T[f'Δ{metrica}'] = T[metrica] - T['PD_comparação']
-    cols = ['empresa', 'ticker', 'E', 'DP', 'V', 'sigma_E', 'sigma_V', 'alavancagem_DP_V', 'beta_V', 'DD', 'PD_RN', 'DD_RW', 'PD_RW', 'setor', 'status', 'metodo', 'qtd_yahoo', 'fator_qtd_yahoo', 'flags']         + (['PD_comparação', f'Δ{metrica}'] if RC is not None else [])
+    cols = ['empresa', 'ticker', 'E', 'DP', 'V', 'sigma_E', 'sigma_V', 'alavancagem_DP_V', 'beta_V', 'DD', 'PD_RN', 'DD_RW', 'PD_RW', 'setor', 'status', 'metodo', 'qtd_yahoo', 'fator_qtd_yahoo'] + (['PD_comparação', f'Δ{metrica}'] if RC is not None else []) + ['flags']
     T = T[[c for c in cols if c in T]].sort_values(metrica, ascending=False)
     mostra(T, height=520)
     st.caption('Valores monetários na tela em R&#36; mi/bi conforme a escala; no CSV/XLSX, E, DP e V vão em R&#36; e as probabilidades como fração (0–1), sem arredondar.')
@@ -299,7 +306,7 @@ with tabs[5]:
     st.subheader('Exclusões')
     X = R[R.status == 'excluída']
     st.dataframe(X.motivo_exclusao.value_counts().rename_axis('Motivo').reset_index(name='Empresas'), hide_index=True)
-    st.dataframe(X[['empresa', 'cnpj', 'setor', 'tickers_fca', 'motivo_exclusao', 'flags', 'situacao_cvm', 'situacao_emissor']], hide_index=True, use_container_width=True)
+    st.dataframe(X[['empresa', 'cnpj', 'setor', 'tickers_fca', 'motivo_exclusao', 'flags', 'situacao_cvm', 'situacao_emissor']], hide_index=True, width='stretch')
 
 # ---------------------------------------------------------------- 7. artigo
 with tabs[6]:

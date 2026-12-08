@@ -126,7 +126,7 @@ def ficha_fig(e, S, P, data, r, medida='RW', estilo='artigo'):
     mu, dd, pdv, nome = (e.m_CAPM, e.DD_RW, e.PD_RW, 'RW') if medida == 'RW' else (r, e.DD, e.PD_RN, 'RN')
     with plt.rc_context(comum.rc()):
         fig, (a1, a2) = plt.subplots(1, 2, figsize=(7.0, 2.95), gridspec_kw={'width_ratios': [2.15, 1]})
-        pd_lbl = f'PD = {formato.pct(pdv)}' if estilo == 'app' else f'PD$_{{{nome}}}$ = {formato.pct(pdv)}'
+        pd_lbl = formato.pd_igual('PD' if estilo == 'app' else f'PD$_{{{nome}}}$', pdv)
         painel_dd(a1, t, Vs, e.V, e.DP, e.sigma_V, mu, pd_lbl, dd, t0, esc, legenda='fig', estilo=estilo)
         painel_payoff(a2, e.V, e.DP, e.sigma_V, mu, esc, estilo=estilo)
         if rec and len(Vs) > 1: a1.text(0.99, 0.02, 'trajetória reconstruída', transform=a1.transAxes, ha='right', fontsize=6.5, style='italic')
@@ -148,7 +148,7 @@ def teoricas(out):
         tt = np.datetime64('2025-12-01') + np.arange(n).astype('timedelta64[D]') * 7 // 5
         t0 = tt[-1]; Dg = 72.0; DDg = (np.log(100 / Dg) + (mu - .5 * s * s)) / s
         fig, ax = plt.subplots(figsize=(5.6, 3.0))
-        painel_dd(ax, tt, Vt, 100.0, Dg, s, mu, f'PD = $N(-DD)$ = {formato.pct(norm.cdf(-DDg))}', DDg, t0, (1.0, 'unidades'))
+        painel_dd(ax, tt, Vt, 100.0, Dg, s, mu, formato.pd_igual('PD = $N(-DD)$', norm.cdf(-DDg)), DDg, t0, (1.0, 'unidades'))
         ax.set_ylabel('Valor dos ativos'); fig.tight_layout(pad=.3); fig.savefig(f'{out}/fig/teo_dd.pdf'); plt.close(fig)
 
 def main():

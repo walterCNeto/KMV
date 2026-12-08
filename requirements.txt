@@ -4,7 +4,7 @@ scipy
 yfinance>=0.2.50
 openpyxl
 pyarrow
-streamlit
+streamlit>=1.50
 plotly
 pytest
 matplotlib

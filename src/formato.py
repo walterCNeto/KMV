@@ -47,6 +47,12 @@ def pct(p):
     return _fmt(100 * p, 2) + '%'
 
 
+def pd_igual(rotulo, p):
+    """'PD = 42,40%'; nos extremos ('< 0,01%', '> 99,99%') sem o '=': 'PD < 0,01%'."""
+    s = pct(p)
+    return f'{rotulo} {s}' if s[:1] in '<>' else f'{rotulo} = {s}'
+
+
 def razao(x, c=2):
     """Razão com 'x': 1,03x."""
     return VAZIO if _nulo(x) else num(x, c) + 'x'

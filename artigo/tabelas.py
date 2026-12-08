@@ -34,6 +34,11 @@ def esc(s):
 def n3(x):
     return '--' if pd.isna(x) else f'{x:,.3f}'.replace(',', 'X').replace('.', ',').replace('X', '.')
 
+def pd_eq(rot, x):
+    """'rot = 42,40\\%'; nos extremos (< 0,01\\% / > 99,99\\%) sem o '='."""
+    s = pl(x)
+    return f'{rot} {s}' if s.startswith('\\ensuremath{<}') or s.startswith('\\ensuremath{>}') else f'{rot} = {s}'
+
 def pl(x):
     """PD (fração) em % pt-BR para LaTeX; vírgula protegida (serve em texto e em matemática)."""
     if pd.isna(x): return '--'
@@ -265,7 +270,7 @@ for e in B.itertuples():
     cap = (f'\\textbf{{{esc(e.nome)} ({e.ticker})}}, {esc(e.setor_c)}. '
            f'$E$ = R\\$ {n3(e.E / 1e6)} mi; $DP$ = R\\$ {n3(e.DP / 1e6)} mi; $V$ = R\\$ {n3(e.V / 1e6)} mi; $DP/V$ = {n3(e.alavancagem_DP_V)}; '
            f'$\\sigma_E$ = {n3(e.sigma_E)}; $\\sigma_V$ = {n3(e.sigma_V)}; $\\beta_V$ = {n3(e.beta_V)}. '
-           f'DD$_{{RN}}$ = {n3(e.DD)}, PD$_{{RN}}$ = {pl(e.PD_RN)}; DD$_{{RW}}$ = {n3(e.DD_RW)}, PD$_{{RW}}$ = {pl(e.PD_RW)}. '
+           f'DD$_{{RN}}$ = {n3(e.DD)}, {pd_eq("PD$_{RN}$", e.PD_RN)}; DD$_{{RW}}$ = {n3(e.DD_RW)}, {pd_eq("PD$_{RW}$", e.PD_RW)}. '
            f'Método: {e.metodo}; balanço de {fdata(e.data_balanco)}.' + (f' Marcadores: {flags}.' if flags else '')
            + (' \\textit{Quantidade de ações substituída pela do Yahoo Finance: ler com cautela.}' if e.corrigida else '')
            + (' \\textit{Quantidade de ações inconsistente com o mercado: ler com cautela.}' if e.inconsistente else ''))
