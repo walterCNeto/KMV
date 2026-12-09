@@ -1,6 +1,6 @@
 """Figuras do artigo Merton/KMV B3 (cinza, serifada). Uso: python figs.py [--data AAAA-MM-DD]
 Também importado por app.py (ficha_fig): as funções não dependem de variáveis globais."""
-import os, numpy as np, pandas as pd
+import os, json, numpy as np, pandas as pd
 import matplotlib; matplotlib.use('Agg')
 import matplotlib.pyplot as plt, matplotlib.dates as mdates
 from scipy.stats import norm, lognorm
@@ -151,6 +151,39 @@ def teoricas(out):
         painel_dd(ax, tt, Vt, 100.0, Dg, s, mu, formato.pd_igual('PD = $N(-DD)$', norm.cdf(-DDg)), DDg, t0, (1.0, 'unidades'))
         ax.set_ylabel('Valor dos ativos'); fig.tight_layout(pad=.3); fig.savefig(f'{out}/fig/teo_dd.pdf'); plt.close(fig)
 
+def teo_cronologia(out, data, bal):
+    """Linha do tempo de 12 meses até a data-base: 4 faixas, monocromática. data e bal em AAAA-MM-DD (macros BaseIso e BalancoIso)."""
+    D = pd.Timestamp(data); B = pd.Timestamp(bal); I = D - pd.DateOffset(years=1)
+    fech = [B - pd.DateOffset(months=m) + pd.offsets.MonthEnd(0) for m in (6, 3, 0)]
+    pub = [c + pd.Timedelta(days=45) for c in fech]
+    fim = pub[1:] + [D]
+    num = lambda d: mdates.date2num(d)
+    with plt.rc_context(comum.rc()):
+        fig, ax = plt.subplots(figsize=(6.4, 3.0))
+        faixas = ['Cotações (260 pregões)', 'CDI (diário)', 'Balanço / ponto de default', 'Quantidade de ações']
+        ys = {n: 3 - i for i, n in enumerate(faixas)}
+        for n, hatch in zip(faixas[:2], ('', '////')):
+            y = ys[n]; ax.barh(y, num(D) - num(I), left=num(I), height=.34, color=G1 if not hatch else 'white', edgecolor=K, hatch=hatch, lw=.6)
+        for n in faixas[2:]:
+            y = ys[n]
+            for c, p, e in zip(fech, pub, fim):
+                ax.plot([num(c)], [y], marker='o', color=K, ms=4.5)
+                ax.annotate('', xy=(num(p), y), xytext=(num(c), y), arrowprops=dict(arrowstyle='->', lw=.7, color=K))
+                ax.plot([num(p), num(e)], [y - .22, y - .22], color=K, lw=2.2, solid_capstyle='butt')
+            if n == faixas[2]:
+                ax.text(num(fech[0]) + (num(pub[0]) - num(fech[0])) / 2, y + .45, 'publicação', fontsize=6.5, ha='center')
+                ax.text(num(pub[0]) + (num(fim[0]) - num(pub[0])) / 2, y - .5, 'vigente', fontsize=6.5, ha='center')
+        for c in fech: ax.text(num(c), ys[faixas[2]] + .2, c.strftime('%d/%m'), fontsize=6.5, ha='center', va='bottom')
+        ax.axvline(num(D), color=K, lw=.8, ls=(0, (4, 2)))
+        ax.text(num(D) - 3, 3.75, 'data-base ' + D.strftime('%d/%m/%Y'), fontsize=7, ha='right', va='center')
+        ax.set_yticks([ys[n] for n in faixas]); ax.set_yticklabels(faixas, fontsize=7.5)
+        ax.set_ylim(-.7, 4.1); ax.set_xlim(num(I) - 3, num(D) + 55)
+        ax.xaxis_date(); ax.xaxis.set_major_locator(mdates.MonthLocator()); ax.xaxis.set_major_formatter(mdates.DateFormatter('%m/%y'))
+        ax.tick_params(axis='x', labelsize=7); ax.spines['left'].set_visible(False); ax.tick_params(axis='y', length=0)
+        ax.text(num(D) + 28, 3.5, '$T$ = 1 ano', fontsize=7, va='bottom', ha='center')
+        ax.annotate('', xy=(num(D) + 52, 3.45), xytext=(num(D) + 3, 3.45), arrowprops=dict(arrowstyle='->', lw=.7, color=K))
+        fig.tight_layout(pad=.3); fig.savefig(f'{out}/fig/teo_cronologia.pdf'); plt.close(fig)
+
 def main():
     a = comum.args([('--tickers', dict(help='só estes tickers (separados por vírgula), para teste'))])
     os.makedirs(f'{a.out}/fig/emp', exist_ok=True)
@@ -159,6 +192,7 @@ def main():
     S = pd.read_parquet(f'{a.hist}/series_{a.data}.parquet'); P = pd.read_parquet(f'{a.hist}/precos_{a.data}.parquet'); P['date'] = pd.to_datetime(P.date)
     A = R[R.status == 'analisada'].sort_values('PD_RN', ascending=False)
     teoricas(a.out)
+    st = json.load(open(f'{a.out}/tex/stats.json', encoding='utf-8')); teo_cronologia(a.out, st['BaseIso'], st['BalancoIso'])
     if a.tickers: A = A[A.ticker.isin(a.tickers.split(','))]
     for e in A.itertuples():
         fig, _ = ficha_fig(e, S, P, a.data, r); fig.savefig(f'{a.out}/fig/emp/{e.ticker}.pdf'); plt.close(fig)

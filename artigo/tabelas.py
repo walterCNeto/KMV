@@ -116,7 +116,7 @@ for k, v in dict(
         NExcSemCotacao=int(mot.get('sem cotação', 0)), NExcFinanceira=int(mot.get('financeira', 0)), NExcCancelado=int(mot.get('registro CVM cancelado', 0)),
         NExcSemBalanco=int(mot.get('sem balanço', 0)), NExcDPNulo=int(mot.get('DP nulo', 0)),
         Cdi=par['cdi_pct'], DataCdi=par.get('data_cdi', ''), TaxaR=par['r_continuo'], Premio=par['premio'],
-        DataBalanco=data_longa(bal), NBalanco=int((A.data_balanco == bal).sum()),
+        DataBalanco=data_longa(bal), BaseIso=DATA, BalancoIso=str(bal)[:10], BalancoCurta=f'{str(bal)[8:10]}/{str(bal)[5:7]}/{str(bal)[:4]}', NBalanco=int((A.data_balanco == bal).sum()),
         AucRn=auc(A.PD_RN.reset_index(drop=True), pd.Series(y)), AucRw=auc(A.PD_RW.reset_index(drop=True), pd.Series(y)),
         AucRnCons=auc(A.PD_RN[m_ok].reset_index(drop=True), pd.Series(y[m_ok])),
         NConhecidos=int(y.sum()), NDemais=int((~y).sum()),

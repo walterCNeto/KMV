@@ -17,7 +17,7 @@
 \input{tex/stats.tex}  % macros \st... geradas por tabelas.py
 
 \title{\textbf{Distância ao default das companhias abertas não financeiras da B3:\\ uma aplicação do modelo de Merton/KMV}}
-\author{Walter C. Neto\\[2pt]\small Mestrado Profissional em Engenharia Financeira -- FGV EESP}
+\author{Walter C. Neto\\[2pt]{\small Mestre em Engenharia Financeira (FGV) | Engenheiro Físico (UFSCar)}}
 \date{\small Data-base: \stDataLonga}
 
 \begin{document}
@@ -237,6 +237,41 @@ Três extensões são naturais. A primeira é a calibragem da distância ao defa
 \section{Resultados por companhia}\label{ap:tabela}
 {\scriptsize\setlength{\tabcolsep}{2.6pt}
 \input{tex/tab_completa.tex}}
+
+\clearpage
+\section{Cronologia das informações usadas no cálculo}\label{ap:cronologia}
+
+A Figura~\ref{fig:cronologia} mostra, para os doze meses até a data-base de \stDataLonga, quando cada insumo do cálculo foi observado. As cotações e o CDI são séries diárias e chegam até a data-base. O balanço, de que sai o ponto de default, e a quantidade de ações entram como marcas nos fechamentos trimestrais, com a seta indicando o prazo de cerca de 45 dias até a publicação e o segmento espesso indicando o período em que a informação é a vigente. O balanço mais recente da amostra é o de \stBalancoCurta.
+
+\begin{figure}[ht]
+\centering\includegraphics[width=0.95\linewidth]{fig/teo_cronologia.pdf}
+\caption{Cronologia das informações usadas no cálculo, até a data-base. Cotações e CDI são contínuos; balanço e quantidade de ações valem a partir da publicação do ITR ou da DFP e até a publicação seguinte.}\label{fig:cronologia}
+\end{figure}
+
+\begin{table}[ht]
+\centering\small
+\begin{tabular}{p{3.6cm}p{4.2cm}p{6.2cm}}
+\toprule
+Insumo & Data da informação & Quando muda \\
+\midrule
+Preço da ação & Fechamento de D-1 & A cada pregão \\
+Volatilidade e valor de mercado & Janela de \stNPreg{} pregões até D-1 & A cada pregão, com a janela deslizante \\
+Taxa livre de risco (CDI) & \stDataCdi, última publicação & A cada publicação diária do CDI \\
+Beta e prêmio de risco & Mesma janela de \stNPreg{} pregões & A cada pregão, com a janela \\
+Ponto de default (PC + 0,5$\cdot$PNC) & \stBalancoCurta, último ITR ou DFP & Na publicação de um novo ITR ou DFP \\
+Quantidade de ações & Mesmo ITR ou DFP, conferida com o Yahoo Finance & Na publicação de um novo ITR ou DFP \\
+\bottomrule
+\end{tabular}
+\caption{Insumos do cálculo, data da informação e momento em que mudam.}\label{tab:cronologia}
+\end{table}
+
+Entre duas publicações de balanço, a probabilidade de default reage somente ao preço e à volatilidade, porque o ponto de default permanece constante.
+
+Na publicação de um novo ITR ou DFP, a probabilidade de default pode saltar com a mudança do passivo, mesmo que o preço da ação não tenha se movido.
+
+O passivo usado no cálculo pode ter até cerca de seis meses, pois o balanço de 30 de setembro segue vigente até a publicação da DFP, no fim de março. Esse descompasso é inerente ao modelo KMV e pesa nas reestruturações de dívida ocorridas entre balanços, que o ponto de default ainda não reflete.
+
+Em backtest e em calibragem, o balanço só pode ser usado a partir da data de publicação (DT\_RECEB), e não da data de referência, sob pena de usar informação que o mercado ainda não conhecia.
 
 \clearpage
 \section{Simulações por companhia}\label{ap:fichas}
