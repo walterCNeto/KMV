@@ -1,0 +1,18 @@
+plano;demonstracao;componente;cd_conta;descricao_regex;observacao
+padrao;BPA;AT;1;^ativo total;Ativo total
+padrao;BPA;AC;1.01;^ativo circulante;Ativo circulante
+padrao;BPA;EST;1.01.04;^estoques;Estoques (dentro do AC)
+padrao;BPA;RLP;1.02.01;^ativo realizavel a longo prazo|^realizavel a longo prazo;Realizável a longo prazo (dentro do ANC)
+padrao;BPP;PC;2.01;^passivo circulante;Passivo circulante
+padrao;BPP;PNC;2.02;^passivo nao circulante;Passivo não circulante. Passivo total (exigível) = PC + PNC,  a conta 2 da CVM inclui o PL
+padrao;BPP;PL;2.03;^patrimonio liquido;PL (consolidado: inclui não controladores)
+padrao;BPP;RES_LUCROS;2.03.04;^reservas? de lucros?;Reservas de lucros
+padrao;BPP;LUC_ACUM;2.03.05;^(?:lucros?|prejuizos?)\b.*acumulados?|^prejuizos? acumulados?;Lucros/prejuízos acumulados. Lucros retidos = RES_LUCROS + LUC_ACUM (soma com ausente = 0 se houver ao menos uma das duas)
+padrao;DRE;RECEITA;3.01;^receita;Receita de venda de bens e/ou serviços
+padrao;DRE;EBIT;3.05;^resultado antes do resultado financeiro e dos tributos;EBIT = resultado antes do resultado financeiro e dos tributos
+padrao;DRE;EBT;3.07;^resultado antes dos tributos;EBT = resultado antes dos tributos sobre o lucro
+padrao;DRE;LL;3.11;^(?:lucro|prejuizo|resultado);Lucro/prejuízo consolidado do período (inclui não controladores,  o PL 2.03 também)
+financeiro;BPA;AT;1;^ativo total;Ativo total. Plano financeiro = o que não é o plano padrão (instituições financeiras e o plano antigo dos bancos, até ~2020): 1.01 = Caixa, 1.02 = Ativos financeiros...: AC, EST e RLP não existem (vazios)
+financeiro;BPP;PL;nivel1;^patrimonio liquido;PL = conta de 1º nível do passivo (2.NN) cuja descrição começa em "Patrimônio Líquido" (2.07 nos bancos),  PC e PNC não existem
+financeiro;DRE;LL;nivel1;^lucro(?:/| ou )prejuizo (?:liquido )?(?:consolidado )?do periodo;Lucro/prejuízo (líquido, consolidado) do período: conta de 1º nível (3.NN) pela descrição, porque o código muda entre os planos de bancos e seguradoras (3.09, 3.11 ou 3.13)
+financeiro;DRE;EBT;3.05;^resultado antes dos tributos;Só no plano dos bancos (no plano padrão é 3.07),  não usado nos escores

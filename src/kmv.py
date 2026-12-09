@@ -20,11 +20,7 @@ def beta(ret_a, ret_m):
     if ok.sum() < 30 or np.var(ret_m[ok]) <= 0: return np.nan
     return float(np.clip(np.cov(ret_a[ok], ret_m[ok])[0, 1] / np.var(ret_m[ok], ddof=1), BETA_MIN, BETA_MAX))
 
-FIN_SET = {'Bancos', 'Seguradoras e Corretoras', 'Intermediação Financeira', 'Bolsas de Valores/Mercadorias e Futuros',
-           'Arrendamento Mercantil', 'Securitização de Recebíveis', 'Crédito Imobiliário', 'Factoring',
-           'Emp. Adm. Part. - Bancos', 'Emp. Adm. Part. - Intermediação Financeira', 'Emp. Adm. Part. - Seguradoras e Corretoras',
-           'Emp. Adm. Part. - Crédito Imobiliário', 'Emp. Adm. Part. - Arrendamento Mercantil', 'Emp. Adm. Part. - Securitização de Recebíveis'}
-FIN_TICKERS = {'ITSA'}  # Itaúsa: holding financeira fora dos setores financeiros da CVM
+from escores import FIN_SET, FIN_TICKERS  # setores financeiros e holdings financeiras: lista única em src/escores.py
 
 import merton
 _ann = 252  # anualização dos retornos diários (padrão B3)

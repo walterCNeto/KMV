@@ -103,3 +103,80 @@ emp = emp.merge(B[['cnpj', 'dt_bal', 'fonte', 'PC', 'PNC', 'PL', 'qt_on', 'qt_pn
 tk.to_csv(f"{OUT}/tickers.csv", index=False); emp.to_csv(f"{OUT}/empresas.csv", index=False)
 print(len(tk), 'tickers;', len(emp), 'empresas;', emp.dt_bal.value_counts().head(6).to_dict(), '; sem balanço', emp.dt_bal.isna().sum())
 print(emp.fonte.value_counts().to_dict())
+
+# --- demonstrações para os escores contábeis (src/escores.py): BPA, BPP e DRE (consolidado; individual como reserva) do ITR (2011+) e da DFP (2010+),
+#     com DT_REFER e DT_RECEB. Cada ano vem do zip da CVM (lido em memória) e fica em cache em raw/escores/; os dois últimos anos são rebaixados a cada dia.
+import io, os, time, urllib.error, urllib.request, zipfile
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import balancos
+CVM_URL = 'https://dados.cvm.gov.br/dados/CIA_ABERTA/DOC'; ANO_INI = {'itr': 2011, 'dfp': 2010}
+CACHE = os.path.join(RAW, 'escores'); os.makedirs(CACHE, exist_ok=True)
+ESCALA = {'MIL': 1e3, 'UNIDADE': 1.0}
+
+def _zip(doc, ano):
+    req = urllib.request.Request(f'{CVM_URL}/{doc.upper()}/DADOS/{doc}_cia_aberta_{ano}.zip', headers={'User-Agent': 'kmv-pipeline'})
+    for tent in range(3):
+        try:
+            with urllib.request.urlopen(req, timeout=180) as r: return zipfile.ZipFile(io.BytesIO(r.read()))
+        except urllib.error.HTTPError as e:
+            if e.code == 404: return None
+            if tent == 2: raise
+        except Exception:
+            if tent == 2: raise
+        time.sleep(5 * (tent + 1))
+
+def _csv(z, doc, ano, nome, **kw):
+    """Lê um CSV do zip em pedaços (latin-1, tudo texto)."""
+    with z.open(f'{doc}_cia_aberta_{nome}_{ano}.csv'.replace('_cia_aberta__', '_cia_aberta_')) as f:
+        yield from pd.read_csv(f, sep=';', encoding='latin1', dtype=str, chunksize=400_000, **kw)
+
+def le_ano(doc, ano):
+    """(linhas longas das demonstrações, cabeçalho com DT_RECEB e composição de capital) de um ITR/DFP anual; None se o zip não existe."""
+    z = _zip(doc, ano)
+    if z is None: return None
+    H = pd.concat(_csv(z, doc, ano, '')).rename(columns={'CNPJ_CIA': 'cnpj', 'DT_REFER': 'dt_refer', 'VERSAO': 'versao', 'DT_RECEB': 'dt_receb'})[['cnpj', 'dt_refer', 'versao', 'dt_receb']]
+    H['doc'] = doc.upper()
+    try: cc_ = pd.concat(_csv(z, doc, ano, 'composicao_capital'))  # ausente nos zips anteriores a 2020
+    except KeyError: cc_ = pd.DataFrame(columns=['CNPJ_CIA', 'DT_REFER', 'VERSAO', 'QT_ACAO_ORDIN_CAP_INTEGR', 'QT_ACAO_PREF_CAP_INTEGR', 'QT_ACAO_ORDIN_TESOURO', 'QT_ACAO_PREF_TESOURO'])
+    cc_ = cc_.rename(columns={'CNPJ_CIA': 'cnpj', 'DT_REFER': 'dt_refer', 'VERSAO': 'versao'})
+    for c in ['QT_ACAO_ORDIN_CAP_INTEGR', 'QT_ACAO_PREF_CAP_INTEGR', 'QT_ACAO_ORDIN_TESOURO', 'QT_ACAO_PREF_TESOURO']: cc_[c] = pd.to_numeric(cc_[c], errors='coerce').fillna(0)
+    cc_['qt_on'] = cc_.QT_ACAO_ORDIN_CAP_INTEGR - cc_.QT_ACAO_ORDIN_TESOURO; cc_['qt_pn'] = cc_.QT_ACAO_PREF_CAP_INTEGR - cc_.QT_ACAO_PREF_TESOURO
+    H = H.merge(cc_[['cnpj', 'dt_refer', 'versao', 'qt_on', 'qt_pn']].drop_duplicates(['cnpj', 'dt_refer', 'versao'], keep='last'), on=['cnpj', 'dt_refer', 'versao'], how='left')
+    L = []
+    for dem in ('BPA', 'BPP', 'DRE'):
+        for tipo in ('con', 'ind'):
+            for ch in _csv(z, doc, ano, f'{dem}_{tipo}'):
+                ch = ch[ch.ORDEM_EXERC.isin(['ÚLTIMO']) | ((ch.ORDEM_EXERC == 'PENÚLTIMO') & (dem == 'DRE'))]
+                ch = ch[[balancos.mantem_conta(dem, c) for c in ch.CD_CONTA]]
+                if ch.empty: continue
+                esc = ch.ESCALA_MOEDA.map(ESCALA)
+                if esc.isna().any(): raise ValueError(f'ESCALA_MOEDA desconhecida em {doc} {ano} {dem}_{tipo}: {ch.ESCALA_MOEDA[esc.isna()].unique()}')
+                L.append(pd.DataFrame(dict(doc=doc.upper(), cnpj=ch.CNPJ_CIA, dt_refer=ch.DT_REFER, versao=ch.VERSAO.astype(int), tipo=tipo, dem=dem,
+                                           ordem=np.where(ch.ORDEM_EXERC == 'ÚLTIMO', 'ULT', 'PEN'), dt_ini=ch.get('DT_INI_EXERC', ch.DT_FIM_EXERC if dem != 'DRE' else None),
+                                           dt_fim=ch.DT_FIM_EXERC, cd=ch.CD_CONTA, ds=ch.DS_CONTA, valor=ch.VL_CONTA.astype(float) * esc, moeda=ch.MOEDA)))
+    return pd.concat(L, ignore_index=True), H
+
+def carrega_demonstracoes():
+    Ls, Hs = [], []
+    for doc in ('itr', 'dfp'):
+        for ano in range(ANO_INI[doc], (ANO if doc == 'itr' else ANO - 1) + 1):
+            f_l, f_h = f'{CACHE}/{doc}_{ano}_linhas.parquet', f'{CACHE}/{doc}_{ano}_cab.parquet'
+            recente = ano >= ANO - 1
+            ok = os.path.exists(f_l) and os.path.exists(f_h)
+            if ok and (not recente or time.time() - os.path.getmtime(f_l) < 20 * 3600):  # anos antigos: cache; recentes: rebaixados a cada dia
+                pass
+            else:
+                try: r = le_ano(doc, ano)
+                except Exception as e:
+                    print(f'AVISO: {doc.upper()} {ano} não baixado ({e!r:.100}); ' + ('usando o cache' if ok else 'ano ausente')); r = None
+                if r is not None:
+                    r[0].to_parquet(f_l, index=False); r[1].to_parquet(f_h, index=False); ok = True
+                elif not ok: continue
+            Ls.append(pd.read_parquet(f_l)); Hs.append(pd.read_parquet(f_h))
+    return pd.concat(Ls, ignore_index=True), pd.concat(Hs, ignore_index=True)
+
+_L, _H = carrega_demonstracoes()
+_moeda = _L.moeda.value_counts().to_dict(); _L = _L.drop(columns='moeda')
+BAL = balancos.monta_larga(_L, _H)
+BAL.to_parquet(f"{OUT}/balancos.parquet", index=False)
+print(f'balanços para escores: {len(BAL)} (companhias {BAL.cnpj.nunique()}; {BAL.dt_refer.min().date()} a {BAL.dt_refer.max().date()}); moedas {_moeda}; planos {BAL.plano.value_counts().to_dict()}')

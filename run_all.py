@@ -176,6 +176,9 @@ json.dump(dict(data=ult, cdi_pct=float(cdi['valor']), data_cdi=cdi['data'], r_co
                lista_falha_download=sorted(sem_preco), lista_recuperados_historico=sorted(recuperados)),
           open(os.path.join(HIST, f'params_{ult}.json'), 'w'))
 print('histórico:', ult)
+# 5a) Escores contábeis (src/escores.py): corte atual saida/historico/escores_<data-base>.csv e painel saida/historico/escores_painel.parquet; só depois das verificações de qualidade
+r = subprocess.run([sys.executable, os.path.join(BASE, 'src', 'escores.py'), BASE, ult])
+if r.returncode != 0: print('AVISO: cálculo dos escores contábeis falhou (código', r.returncode, '); o restante da rodada está salvo.')
 _f = os.path.join(HIST, 'ultima_falha.txt')
 if os.path.exists(_f): os.remove(_f)  # rodada boa: apaga o aviso de falha anterior
 

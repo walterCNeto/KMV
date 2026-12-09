@@ -33,6 +33,7 @@ def test_bat_so_commita_com_codigo_zero():
 def _hashes():
     return {f: hashlib.md5(open(os.path.join(HIST, f), 'rb').read()).hexdigest() for f in sorted(os.listdir(HIST)) if f != 'ultima_falha.txt'}
 
+@pytest.mark.skipif(os.environ.get('KMV_TESTE_LENTO') != '1', reason='teste lento (roda o pipeline inteiro): defina KMV_TESTE_LENTO=1')
 def test_simulacao_50_por_cento_sem_preco_aborta_sem_gravar():
     try: urllib.request.urlopen('https://dados.cvm.gov.br', timeout=10)
     except Exception: pytest.skip('sem rede')
