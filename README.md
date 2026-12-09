@@ -104,3 +104,14 @@ python run_painel.py --atualiza    # incrementa os preços já em cache
 - **Default em 12 meses** (`default_12m`): default da companhia em (t, t + 12 meses] pela base limpa (`eventos_credito.csv`: `situacao = default`, sem terceiro); NaN quando a janela passa da data-base. Companhia com episódio de default em curso em t (default ou continuação nos 365 dias anteriores) sai da amostra daquela data.
 - **Saídas** em `saida/historico/`: `kmv_painel.parquet` (cnpj, ticker, data, dt_refer, dt_receb, E, DP, σ_E, V, σ_V, DD, PD_RN, DD_RW, PD_RW, método, flags, status/motivo, `default_12m`...), `kmv_painel_validacao.txt` (cobertura, AUC, taxa por faixa, trajetória, consistência) e os CSV `kmv_painel_{cobertura,auc,faixas,trajetoria}.csv`.
 - **Limites:** o Yahoo não tem preço de parte dos tickers já deslistados (viés de sobrevivência: sem preço, a companhia fica "sem cotação"); o balanço mais antigo é o da DFP 2010, recebido em 2011, então as datas de 2010 não têm KMV.
+
+### Correções do painel (calibragem DD→EDF)
+
+- A normalização de escala da quantidade de ações do painel compara cada trimestre com o vizinho posterior (`encadeia=True` em `kmv_nucleo.normaliza_qtd`); a rodada diária segue com a referência fixa. Isso recuperou a Americanas (fusão LAME/B2W e grupamento de 2024) e reduziu as exclusões por P/VPA > 50 de 354 para 240 observações. Restam Gafisa, Verde Asset, Ambipar, Eneva e outras com desdobramentos e grupamentos sucessivos.
+- Gol e Azul: o Yahoo não tem histórico de GOLL4, GOLL54, AZUL4, AZUL53 nem AZUL54 (AZUL3 só desde 2026); ficam sem KMV no painel.
+- `python run_painel.py --valida` inclui a comparação controlada com a rodada diária (mesmo balanço e mesma quantidade, preços e CDI do painel).
+
+## Calibragem DD→EDF (`src/edf.py`)
+
+`run_painel.py` estima a EDF ao fim do painel (ou `python src/edf.py`). Modelo A: logit(EDF) = a + b·DD (DD winsorizado em [−2, 10]); modelo B soma o Z″-EM. Erro-padrão agrupado por companhia, piso `EDF_PISO` = 0,05%, validação fora do tempo (treino com rótulo fechado até dez/2019, teste depois). Saídas: `src/edf_calibragem.json` (lido pela rodada), `saida/historico/edf_calibragem.*` e `edf_calibragem_*.csv`.
+A rodada diária (`kmv.py` e `run_all.py`) traz as colunas `EDF` (modelo A), `EDF_DD_Z` (modelo B, quando há Z″-EM) e `edf_flag` (DD fora da faixa observada na calibragem); `PD_RN` e `PD_RW` não mudam. O app mostra a EDF em Visão geral, Tabela, Ranking e Empresa, a seção "Calibragem DD→EDF" na aba Consistência e o filtro "Divergências" na aba Escores e matrizes; a planilha tem as colunas e a aba "Calibragem EDF"; o artigo tem a seção "Calibragem DD→EDF".

@@ -36,7 +36,7 @@ Os modelos estruturais de risco de crédito tratam o patrimônio líquido de uma
 
 O objetivo deste trabalho é aplicar o modelo, de forma reprodutível e com dados públicos, ao universo das companhias abertas não financeiras brasileiras, e documentar as escolhas de tratamento de dados. Três aspectos merecem atenção no caso brasileiro, como a taxa livre de risco elevada (CDI de \stCdi\% ao ano na data-base), a baixa liquidez de parte das ações listadas e a qualidade heterogênea dos dados cadastrais, em especial das quantidades de ações informadas à CVM.
 
-O artigo está organizado da seguinte forma. A Seção~\ref{sec:teoria} apresenta o referencial teórico. A Seção~\ref{sec:metodo} descreve dados, amostra e procedimentos de estimação. A Seção~\ref{sec:resultados} apresenta os resultados, a Seção~\ref{sec:escores} cruza a probabilidade estrutural com escores contábeis de insolvência, a Seção~\ref{sec:limites} discute as limitações e a Seção~\ref{sec:conclusao} conclui. O Apêndice~\ref{ap:tabela} traz os resultados por companhia, e o Apêndice~\ref{ap:fichas} reúne as simulações.
+O artigo está organizado da seguinte forma. A Seção~\ref{sec:teoria} apresenta o referencial teórico. A Seção~\ref{sec:metodo} descreve dados, amostra e procedimentos de estimação. A Seção~\ref{sec:resultados} apresenta os resultados, a Seção~\ref{sec:escores} cruza a probabilidade estrutural com escores contábeis de insolvência, a Seção~\ref{sec:calibragem} calibra a distância ao default em uma probabilidade de default observada, a Seção~\ref{sec:limites} discute as limitações e a Seção~\ref{sec:conclusao} conclui. O Apêndice~\ref{ap:tabela} traz os resultados por companhia, e o Apêndice~\ref{ap:fichas} reúne as simulações.
 
 \section{Referencial teórico}\label{sec:teoria}
 
@@ -290,10 +290,84 @@ Os escores contábeis herdam a qualidade da informação contábil. Quando o bal
 
 A calibragem do Kanitz também merece cautela. O modelo foi estimado na década de 1970 com uma amostra pequena de empresas brasileiras, em um ambiente de inflação elevada, estrutura de capital e padrões contábeis muito diferentes dos atuais, anteriores à adoção das normas internacionais de contabilidade. Os cortes em $-3$ e $0$ vêm dessa amostra. O resultado é uma zona de insolvência estreita, com \stNKanitzIns{} companhias entre as \stNKanitzCorte{} do corte atual, e uma taxa de default observada de \stTaxaKanitzIns{} nessa zona contra \stTaxaKanitzSol{} na zona solvente. O Kanitz serve melhor como ordenação do que como classificação nos cortes originais.
 
+\section{Calibragem \texorpdfstring{DD$\rightarrow$EDF}{DD-EDF}}\label{sec:calibragem}
+
+A $\PD_{RN}=N(-\DD)$ ordena bem o risco, mas seu nível decorre das hipóteses do modelo. Esta seção estima, em um painel trimestral, o mapeamento empírico da distância ao default para a frequência de default observada em 12 meses, a EDF (\textit{expected default frequency}), e mede a consistência da calibragem fora do período de estimação.
+
+\subsection{Painel trimestral}
+
+O mesmo procedimento da rodada diária foi aplicado ao fim de cada trimestre, de março de 2010 a setembro de 2026, a cada companhia não financeira com ação listada na data, o que resulta em \stPainelNObs{} observações companhia-trimestre de \stPainelNCias{} companhias, em \stPainelNDatas{} datas. Em cada data, o balanço é o último ITR ou DFP recebido pela CVM até então (DT\_RECEB), com ponto de default $\mathrm{PC}+0{,}5\,\mathrm{PNC}$, e o CDI é o da data. As cotações vêm do Yahoo Finance, em uma janela de \stNPreg{} pregões, sem ajuste por proventos para o valor de mercado e ajustadas por desdobramentos e grupamentos para a volatilidade, com o mesmo filtro de Hampel e as mesmas regras de eventos societários da rodada diária.
+
+Antes de 2020, o ITR e a DFP não trazem a composição do capital, e a quantidade de ações vem do capital social do Formulário de Referência (FRE), que inclui as ações em tesouraria. O painel não tem a conferência com o Yahoo e o Fundamentus da rodada diária. Por isso, as observações com preço sobre valor patrimonial acima de 50, \stPainelNPvpa{} no painel final, são excluídas como erro de quantidade e não como risco. A regra de escala da quantidade compara cada trimestre com o vizinho posterior e não com o mais recente, o que corrigiu o caso da Americanas em 2021, em que a fusão com a B2W e o grupamento de 2024 mudaram a quantidade em mais de trinta vezes e a escala de milhares era escolhida por engano. Os casos que restam, como Gafisa, Verde Asset, Ambipar e Eneva, têm desdobramentos e grupamentos sucessivos que a data de disponibilidade do FRE não permite alinhar ao preço ajustado, e permanecem excluídos.
+
+O rótulo é o default da companhia nos 12 meses seguintes, segundo a base limpa de eventos de crédito (só default, sem terceiros, pedidos de falência por credores, medidas pré-recuperação nem continuações), e a companhia em episódio de default em curso na data sai da amostra. O rótulo existe para as datas até \stPainelDataRotulo. Das observações, \stPainelNKmv{} (\stPainelPctKmv) têm KMV estimado, com cobertura crescente de \stPainelCoberIni{} em 2011 a \stPainelCoberFim{} em 2026, e \stPainelNDefObs{} delas, de \stPainelNCiasDef{} companhias, têm default em 12 meses. O ano de 2010 fica sem KMV porque o primeiro balanço disponível, a DFP de 2010, foi recebido em 2011.
+
+O painel tem viés de sobrevivência. Dos \stPainelNTickers{} tickers das companhias do painel, \stPainelNTickersSemPreco{} não têm histórico no Yahoo Finance, em geral por terem sido deslistados, e as companhias que só tinham esses tickers ficam sem KMV (\stPainelNSemCotacao{} observações sem cotação). Gol e Azul estão entre elas, pois as buscas de outros símbolos e classes antigas (GOLL4, GOLL54, AZUL4, AZUL53 e AZUL54) não retornam histórico. Como parte dos defaults ocorre justamente entre companhias que depois saem da bolsa, o número de defaults da amostra é um piso, e a taxa observada pode estar subestimada.
+
+\subsection{Por que mapear empiricamente}
+
+A normal tem cauda fina. Um DD de $4$ corresponde a uma $\PD_{RN}$ de $0{,}003\%$, e o modelo supõe que o valor dos ativos não salta, que a volatilidade é constante e que $V$ e $\sigma_V$ são observados sem erro. Defaults reais vêm de saltos, de reestruturações e de fraudes, além do erro de medida das duas variáveis, e a frequência observada cai bem mais devagar do que a normal com a distância. Na amostra, as observações com DD entre $4$ e $6$ (DD médio de \stCalDDMedioQuatro) têm taxa de default de \stCalTaxaDDQuatro{} (\stCalNDefDDQuatro{} defaults), contra uma $\PD_{RN}$ de \stCalPdrnDDQuatro. Essa distância entre o que a normal prevê e o que se observa é o motivo pelo qual \citet{crosbie2003} e a EDF do Moody's KMV não usam $N(-\DD)$ e mapeiam o DD, por meio de uma base histórica de defaults, na frequência de default correspondente.
+
+\subsection{Consistência da ordenação e da $\PD_{RN}$ no painel}
+
+A Tabela~\ref{tab:painel_auc} compara a AUC do DD, da $\PD_{RN}$ e da $\PD_{RW}$ com a dos escores contábeis na interseção companhia-data (\stCalNInter{} observações, \stCalDefInter{} defaults). A AUC do DD é \stCalAucDD{} e a da $\PD_{RW}$, \stCalAucPdrw, acima da do $Z''_{EM}$ (\stCalAucZem) e dos demais escores. A $\PD_{RN}$ e a $\PD_{RW}$ têm a mesma ordenação do DD, e a diferença entre as duas AUC vem de o beta alterar a ordem entre companhias. O Altman $Z$ original não entra, pois exige o valor de mercado na data do balanço.
+
+\begin{table}[H]\centering\small
+\caption{Poder discriminante (AUC) contra o default em 12 meses no painel trimestral, na interseção companhia-data e na amostra própria de cada medida.}\label{tab:painel_auc}
+\input{tex/tab_painel_auc.tex}
+\end{table}
+
+A Tabela~\ref{tab:qp} mostra a taxa observada de default $P$ por faixa de $\PD_{RN}$, com o intervalo de Wilson, ao lado da $\PD_{RN}$ média da faixa $Q$ e da razão $Q/P$. A $\PD_{RN}$ subestima a taxa nas faixas baixas, com $P$ de \stCalTaxaBaixo{} na faixa inferior, em que a $\PD_{RN}$ média é \stCalQBaixo, e superestima muito a taxa na faixa acima de $20\%$, em que $Q$ é \stCalQAlto{} e $P$ é \stCalTaxaAlto{} ($Q/P=\stCalRazaoAlto$). O nível da $\PD_{RN}$ não pode, portanto, ser lido como probabilidade.
+
+\begin{table}[H]\centering\small
+\caption{Taxa de default observada em 12 meses ($P$) e $\PD_{RN}$ média ($Q$) por faixa de $\PD_{RN}$, no painel trimestral.}\label{tab:qp}
+\input{tex/tab_qp.tex}
+\end{table}
+
+\subsection{Modelo e coeficientes}
+
+O modelo A é uma logística da frequência de default em 12 meses no DD,
+\begin{equation}\label{eq:edfA}
+\mathrm{logit}(\mathrm{EDF}) = a + b\,\DD ,
+\end{equation}
+com o DD limitado ao intervalo $[-2,\,10]$ antes do ajuste. O modelo B soma o $Z''_{EM}$ do balanço vigente, $\mathrm{logit}(\mathrm{EDF}) = a + b\,\DD + c\,Z''_{EM}$, nas observações em que o escore existe, e mede o ganho de combinar preço e balanço. A EDF tem piso de \stCalPiso. O erro-padrão é agrupado por companhia, porque as observações trimestrais da mesma companhia não são independentes, e o número efetivo de eventos é o de companhias com default, \stCalNCiasDef{} de \stCalNCias, bem menor que as \stCalDefaults{} observações com default. A Tabela~\ref{tab:edf_coef} traz os coeficientes e a Figura~\ref{fig:edf} mostra a curva. A regressão isotônica, usada só como conferência visual, acompanha a curva do modelo A, e a taxa observada fica acima da curva ajustada entre os DD de 0 e 1.
+
+\begin{table}[H]\centering\small
+\caption{Coeficientes da calibragem, com erro-padrão agrupado por companhia.}\label{tab:edf_coef}
+\input{tex/tab_edf_coef.tex}
+\end{table}
+
+\begin{figure}[H]
+\centering\includegraphics[width=0.78\linewidth]{fig/edf_calibragem.pdf}
+\caption{Calibragem DD$\rightarrow$EDF. Taxa de default em 12 meses por faixa de DD com intervalo de Wilson, curva do modelo A, regressão isotônica e $\PD_{RN}=N(-\DD)$, em escala logarítmica. A faixa de DD acima de 6 não tem defaults (\stCalNDDAlto{} observações, limite superior de Wilson de \stCalWilsonDDAlto) e por isso não aparece.}\label{fig:edf}
+\end{figure}
+
+O coeficiente do DD é \stCalCoefDD{} (erro-padrão \stCalEpDD), e a constante, \stCalCoefConst{} (\stCalEpConst). No modelo B, o coeficiente do $Z''_{EM}$ é \stCalBZem{} (erro-padrão \stCalBEpZem), estatisticamente indistinto de zero, e a AUC passa de \stCalAucAmesma{} no modelo A para \stCalAucB{} no B, na mesma amostra, com Brier de \stCalBrierAmesma{} e \stCalBrierB. Com o preço na regressão, o balanço não acrescenta informação linear adicional.
+
+\subsection{Validação fora do tempo}
+
+Para medir a calibragem sem usar a informação que ela deveria prever, os modelos foram estimados só com as observações cujo rótulo já estava fechado em \stOotCorte{} (\stOotNTreino{} observações e \stOotDefTreino{} defaults, até \stOotUltimaTreino) e avaliados nas observações posteriores (\stOotNTeste{} observações e \stOotDefTeste{} defaults). A Tabela~\ref{tab:edf_oot} mostra que a AUC do modelo A no teste é \stOotAucA, com Brier de \stOotBrierA, contra \stOotBrierBase{} da previsão única pela taxa do treino. A EDF média, \stOotEdfMedia, supera a taxa média observada, \stOotTaxaMedia, isto é, a tendência central é conservadora. O modelo B, na amostra com $Z''_{EM}$, tem AUC de \stOotAucB{} contra \stOotAucAmesma{} do modelo A, de modo que o ganho de combinar preço e balanço é desprezível fora do tempo. O $Z''_{EM}$ sozinho tem AUC de \stOotAucZem{} nessa amostra.
+
+\begin{table}[H]\centering\small
+\caption{Validação fora do tempo. Estimação com o rótulo fechado até \stOotCorte{} e teste nas datas seguintes.}\label{tab:edf_oot}
+\input{tex/tab_edf_oot.tex}
+\end{table}
+
+A Tabela~\ref{tab:edf_decis} compara, por decil da EDF no teste, a EDF média com a taxa observada. Os decis extremos acompanham a taxa, com o último decil em torno de 11\% de EDF contra uma taxa observada menor, e nos decis intermediários o número de defaults é pequeno e os intervalos de Wilson são largos, o que limita a precisão da calibragem nessa região. A EDF de produção é a do modelo A reestimado na amostra completa.
+
+\begin{table}[H]\centering\small
+\caption{EDF média e taxa observada por decil da EDF do modelo A no período de teste, com intervalo de Wilson a 95\%.}\label{tab:edf_decis}
+\input{tex/tab_edf_decis.tex}
+\end{table}
+
+\subsection{O preço antecipa o balanço}
+
+A trajetória trimestral do DD nos casos conhecidos ilustra a vantagem informacional do preço sobre o balanço. A Americanas tinha DD de \stAmerDDMarDois{} em março de 2022, com $\PD_{RN}$ de \stAmerPdMarDois, e DD de \stAmerDDDezDois{} em dezembro de 2022, com $\PD_{RN}$ de \stAmerPdDezDois, um mês antes do pedido de recuperação judicial, ao passo que os escores contábeis do último balanço não a colocavam em distress (Seção~\ref{sec:escores}). A Light passou de DD de \stLightDDMarUm{} em março de 2021 ($\PD_{RN}$ de \stLightPdMarUm) a \stLightDDMarTres{} em março de 2023 ($\PD_{RN}$ de \stLightPdMarTres). Em ambos os casos o deslocamento do DD precede o evento, e a EDF do modelo A transforma esse deslocamento em uma probabilidade com o nível calibrado no painel.
+
 \section{Limitações}\label{sec:limites}
 
 \begin{enumerate}[leftmargin=*,itemsep=2pt]
-\item \textbf{Nível não calibrado.} As probabilidades decorrem das hipóteses do modelo (normalidade dos log-retornos, default apenas no vencimento, ausência de saltos, ponto de default convencional). Em amostras internacionais, essas hipóteses produzem probabilidades baixas demais para firmas sólidas e altas demais para firmas em estresse. A ordenação é informativa; o nível requer calibragem contra defaults observados, como na EDF da KMV.
+\item \textbf{Nível não calibrado.} As probabilidades decorrem das hipóteses do modelo (normalidade dos log-retornos, default apenas no vencimento, ausência de saltos, ponto de default convencional). Em amostras internacionais, essas hipóteses produzem probabilidades baixas demais para firmas sólidas e altas demais para firmas em estresse. A ordenação é informativa; o nível requer calibragem contra defaults observados, o que a Seção~\ref{sec:calibragem} faz com a EDF, cuja amostra de defaults é pequena (\stCalNCiasDef{} companhias) e sujeita ao viés de sobrevivência.
 \item \textbf{Ponto de default.} A convenção $PC+0{,}5\,PNC$ não distingue a natureza do passivo. Adiantamentos de clientes, fornecedores e dívida de longo prazo estruturada recebem o mesmo tratamento.
 \item \textbf{Quantidade de ações.} \stTextoLimiteQtd
 \item \textbf{Liquidez e recuperação judicial.} Em \stNIliquidas{} companhias as ações negociaram em menos de 80\% dos pregões, o que compromete a estimativa de $\sigma_E$. Em companhias em recuperação judicial, o preço da ação e a estrutura do passivo refletem o plano de recuperação, fora do alcance do modelo.
@@ -309,7 +383,7 @@ A calibragem do Kanitz também merece cautela. O modelo foi estimado na década 
 
 A aplicação do modelo de Merton/KMV ao conjunto das companhias abertas não financeiras da B3 produz uma ordenação de risco consistente com a situação conhecida das companhias, com AUC de \stAucRn{} contra o grupo de referência. A reprodução exata do exemplo de \citet{loffler2011} dá segurança quanto à implementação. A maior parte do esforço da aplicação está no tratamento dos dados públicos, em especial na escala das quantidades de ações e nos eventos societários, e esses tratamentos têm efeito material sobre os resultados.
 
-Três extensões são naturais. A primeira é a calibragem da distância ao default contra eventos de crédito observados no Brasil (pedidos de recuperação judicial, inadimplência de debêntures), para transformar o DD em uma probabilidade de default com nível interpretável. A segunda é a análise de sensibilidade ao ponto de default, comparando a convenção da KMV com o passivo total e com definições por natureza do passivo. A terceira é o acompanhamento em série temporal, já viabilizado pela rodada diária do procedimento, que permite medir a antecedência com que o DD sinaliza deterioração de crédito.
+Três extensões são naturais. A primeira é ampliar a calibragem da distância ao default, hoje baseada em \stCalNCiasDef{} companhias com default, com mais eventos de crédito (inadimplência de debêntures) e com preços de companhias deslistadas. A segunda é a análise de sensibilidade ao ponto de default, comparando a convenção da KMV com o passivo total e com definições por natureza do passivo. A terceira é o acompanhamento em série temporal, já viabilizado pela rodada diária do procedimento, que permite medir a antecedência com que o DD sinaliza deterioração de crédito.
 
 \begin{thebibliography}{99}\small
 \bibitem[Altman(1968)]{altman1968} Altman, E. I. (1968). Financial ratios, discriminant analysis and the prediction of corporate bankruptcy. \textit{Journal of Finance}, 23(4), 589--609.

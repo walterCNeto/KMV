@@ -194,6 +194,9 @@ if r.returncode != 0: print('AVISO: cálculo dos escores contábeis falhou (cód
 else:  # matrizes de PD por escore (src/matrizes.py): saida/historico/matrizes_<data-base>.csv
     r = subprocess.run([sys.executable, os.path.join(BASE, 'src', 'matrizes.py'), BASE, ult])
     if r.returncode != 0: print('AVISO: matrizes de PD por escore falharam (código', r.returncode, '); o restante da rodada está salvo.')
+# 5a') EDF (calibragem DD→EDF, src/edf.py): colunas EDF (modelo A) e EDF_DD_Z (modelo B, com o Z″-EM do corte) em resultado.csv e no histórico; antes da planilha
+r = subprocess.run([sys.executable, os.path.join(BASE, 'src', 'edf.py'), 'aplica', BASE, ult])
+if r.returncode != 0: print('AVISO: cálculo da EDF falhou (código', r.returncode, '); o restante da rodada está salvo.')
 # 5b) Planilha (inclui as abas de escores e matrizes, por isso vem depois delas)
 subprocess.run([sys.executable, os.path.join(BASE, 'src', 'relatorio.py'), WORK, OUT, cdi['valor'], cdi['data'], str(PREMIO)], check=True)
 _f = os.path.join(HIST, 'ultima_falha.txt')

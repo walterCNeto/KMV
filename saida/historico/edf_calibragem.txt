@@ -1,0 +1,56 @@
+Calibragem DD→EDF (estimada em 2026-12-09): painel 2011-03-31 a 2025-09-30, 9328 observações, 173 com default em 12 meses (41 companhias com default de 252). EDF mínima 0.05%; DD winsorizado em [-2; 10].
+O número efetivo de observações independentes de default é o de companhias com default (as linhas da mesma companhia se repetem), por isso o erro-padrão é agrupado por companhia.
+
+Modelo A (logit(EDF) = a + b·DD): n = 9328, defaults = 173 (41 companhias), AUC = 0.831, Brier = 0.0177
+   const    -2.5669  (EP agrupado 0.1745; z = -14.71; p = 0.0000)
+   DD       -0.5452  (EP agrupado 0.0649; z = -8.40; p = 0.0000)
+Modelo B (logit(EDF) = a + b·DD + c·Z″-EM): n = 9257, defaults = 169 (40 companhias), AUC = 0.826, Brier = 0.0174
+   const    -2.5611  (EP agrupado 0.2080; z = -12.32; p = 0.0000)
+   DD       -0.5600  (EP agrupado 0.1119; z = -5.00; p = 0.0000)
+   Z_EM      0.0074  (EP agrupado 0.0275; z = 0.27; p = 0.7879)
+   na mesma amostra, o modelo A tem AUC 0.827 e Brier 0.0175; Z″-EM winsorizado em [-28.25; 17.49]
+
+Validação fora do tempo: estima com t + 12 meses ≤ 2019-12-31 (3839 observações, 77 defaults, até 2018-12-31) e testa em t > 2019-12-31 (4866 observações, 91 defaults, a partir de 2020-03-31).
+                                    n defaults     AUC    Brier  EDF média  taxa média
+  A (amostra do teste)           4866       91   0.800   0.0186      2.38%       1.87%
+  A (amostra do B)               4828       87   0.792   0.0181      2.38%       1.80%
+  B (amostra do B)               4828       87   0.795   0.0182      2.41%       1.80%
+  Brier de referência (taxa média do treino como previsão única): 0.0184; AUC do Z″-EM sozinho na amostra do B: 0.799.
+
+Tabela por decil da EDF do modelo A no teste (EDF média × taxa observada, Wilson 95%):
+  decil     n defaults  EDF média  observada          Wilson 95%
+      1   487        0      0.07%      0.00%       0.00% a 0.78%
+      2   487        0      0.21%      0.00%       0.00% a 0.78%
+      3   486        5      0.40%      1.03%       0.44% a 2.39%
+      4   487        6      0.65%      1.23%       0.57% a 2.66%
+      5   486        2      0.97%      0.41%       0.11% a 1.49%
+      6   487        6      1.40%      1.23%       0.57% a 2.66%
+      7   486        2      1.97%      0.41%       0.11% a 1.49%
+      8   487        4      2.77%      0.82%       0.32% a 2.09%
+      9   486       24      4.05%      4.94%       3.34% a 7.24%
+     10   487       42     11.30%      8.62%      6.44% a 11.45%
+
+Tabela por decil da EDF do modelo B no teste (EDF média × taxa observada, Wilson 95%):
+  decil     n defaults  EDF média  observada          Wilson 95%
+      1   483        0      0.07%      0.00%       0.00% a 0.79%
+      2   483        0      0.22%      0.00%       0.00% a 0.79%
+      3   483        5      0.42%      1.04%       0.44% a 2.40%
+      4   482        6      0.66%      1.24%       0.57% a 2.69%
+      5   483        2      0.97%      0.41%       0.11% a 1.50%
+      6   483        6      1.40%      1.24%       0.57% a 2.68%
+      7   482        1      1.95%      0.21%       0.04% a 1.17%
+      8   483        6      2.72%      1.24%       0.57% a 2.68%
+      9   483       24      3.98%      4.97%       3.36% a 7.29%
+     10   483       37     11.75%      7.66%      5.61% a 10.38%
+
+Curva de calibragem (amostra completa): taxa observada por faixa de DD, EDF do modelo A e isotônica:
+  faixa de DD        n defaults  observada          Wilson 95%    EDF A  isotônica
+  [-inf, 0.0)      469       42      8.96%      6.69% a 11.88%   11.79%     10.73%
+  [0.0, 0.5)       176       23     13.07%      8.87% a 18.85%    6.23%     10.73%
+  [0.5, 1.0)       265       30     11.32%      8.05% a 15.70%    4.83%     10.73%
+  [1.0, 1.5)       441       22      4.99%       3.32% a 7.44%    3.68%      4.64%
+  [1.5, 2.0)       635       13      2.05%       1.20% a 3.47%    2.87%      1.89%
+  [2.0, 3.0)      1440       12      0.83%       0.48% a 1.45%    1.94%      1.07%
+  [3.0, 4.0)      1404       12      0.85%       0.49% a 1.49%    1.15%      0.86%
+  [4.0, 6.0)      2272       19      0.84%       0.54% a 1.30%    0.55%      0.68%
+  [6.0, inf)      2226        0      0.00%       0.00% a 0.17%    0.13%      0.00%

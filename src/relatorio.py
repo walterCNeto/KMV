@@ -2,6 +2,9 @@
 import sys, os, numpy as np, pandas as pd
 W, OUT, CDI, DCDI = sys.argv[1:5]
 R = pd.read_csv(os.path.join(W, 'resultado.csv'), dtype={'cnpj': str})
+for _c in ('EDF', 'EDF_DD_Z'):
+    if _c not in R: R[_c] = np.nan   # sem calibragem DD→EDF (src/edf.py)
+if 'edf_flag' not in R: R['edf_flag'] = ''
 MI = 1e6
 for c in ['E', 'DP', 'V', 'PC', 'PNC']: R[c + '_mi'] = R[c] / MI
 
@@ -17,7 +20,7 @@ COLS = {'empresa': 'Empresa', 'razao_social': 'Razão social', 'cnpj': 'CNPJ', '
         'data_preco': 'Data do preço', 'data_balanco': 'Data do balanço', 'fonte_balanco': 'Fonte do balanço',
         'E_mi': 'E (R$ mi)', 'sigma_E': 'σ_E', 'PC_mi': 'PC (R$ mi)', 'PNC_mi': 'PNC (R$ mi)', 'DP_mi': 'DP (R$ mi)',
         'V_mi': 'V (R$ mi)', 'sigma_V': 'σ_V', 'alavancagem_DP_V': 'DP/V', 'DD': 'DD', 'PD_RN': 'PD_RN',
-        'beta_V': 'β_V', 'mu_CAPM': 'μ CAPM', 'm_CAPM': 'm CAPM', 'DD_RW': 'DD_RW', 'PD_RW': 'PD_RW', 'pct_pregoes': '% pregões negociados',
+        'beta_V': 'β_V', 'mu_CAPM': 'μ CAPM', 'm_CAPM': 'm CAPM', 'DD_RW': 'DD_RW', 'PD_RW': 'PD_RW', 'EDF': 'EDF', 'EDF_DD_Z': 'EDF_DD_Z', 'edf_flag': 'Flag EDF', 'pct_pregoes': '% pregões negociados',
         'metodo': 'Método', 'flags': 'Flags', 'situacao_emissor': 'Situação do emissor (CVM)'}
 A = R[R.status == 'analisada'].sort_values('PD_RN', ascending=False)[list(COLS)].rename(columns=COLS)
 X = R[R.status == 'excluída'][['empresa', 'cnpj', 'setor', 'tickers_fca', 'motivo_exclusao', 'flags', 'situacao_cvm', 'situacao_emissor']] \
@@ -28,7 +31,7 @@ mot = R[R.status == 'excluída'].motivo_exclusao.value_counts().rename_axis('Mot
 fl = an['flags'].fillna('').str.split('; ').explode().loc[lambda s: s != ''].value_counts().rename_axis('Flag').reset_index(name='Empresas')
 setor = an.groupby('setor').agg(Empresas=('cnpj', 'size'), PD_RN_mediana=('PD_RN', 'median'), PD_RN_media=('PD_RN', 'mean'),
                                 PD_RW_mediana=('PD_RW', 'median')).sort_values('Empresas', ascending=False).reset_index().rename(columns={'setor': 'Setor (CVM)'})
-top = A.head(30)[['Empresa', 'Ticker (σ_E)', 'Setor (CVM)', 'DP/V', 'σ_V', 'DD', 'PD_RN', 'PD_RW', 'Flags', 'Situação do emissor (CVM)']]
+top = A.head(30)[['Empresa', 'Ticker (σ_E)', 'Setor (CVM)', 'DP/V', 'σ_V', 'DD', 'PD_RN', 'PD_RW', 'EDF', 'Flags', 'Situação do emissor (CVM)']]
 san = R[R.caso_conhecido].assign(rank_PD=lambda d: d.PD_RN.rank(ascending=False)).sort_values('PD_RN', ascending=False)
 san['percentil_PD_RN'] = san.PD_RN.map(lambda p: (an.PD_RN <= p).mean() if pd.notna(p) else np.nan)
 san = san[['empresa', 'raiz', 'status', 'motivo_exclusao', 'situacao_emissor', 'override', 'DD', 'PD_RN', 'PD_RW', 'percentil_PD_RN', 'flags']] \
@@ -82,19 +85,49 @@ if os.path.exists(_fe):
 else: ESC = pd.DataFrame(columns=['cnpj'])
 MZ = pd.read_csv(_fm) if os.path.exists(_fm) else pd.DataFrame(columns=['escore'])
 
+# aba "Calibragem EDF": calibragem DD→EDF (src/edf.py; painel trimestral) e Q/P por faixa de PD_RN; sem a calibragem, a aba sai vazia
+_cj = os.path.join(_H, 'edf_calibragem.json'); CAL = []   # blocos (título, DataFrame)
+if os.path.exists(_cj):
+    import json
+    _c = json.load(open(_cj, encoding='utf-8')); _o = _c['fora_do_tempo']
+    CAL.append(('Parâmetros da calibragem', pd.DataFrame({'Item': ['Data da estimação', 'Período do painel', 'Observações (companhia × trimestre com KMV e rótulo)', 'Defaults em 12 meses', 'Companhias com default (nº efetivo)', 'Companhias na amostra',
+                                                                      'EDF mínima (EDF_PISO)', 'DD winsorizado em', 'DD observado (mín.; máx.)', 'Erro-padrão'],
+                                                          'Valor': [_c['data_estimacao'], f"{_c['periodo'][0]} a {_c['periodo'][1]}", _c['n'], _c['defaults'], _c['companhias_default'], _c['companhias'], _c['edf_piso'],
+                                                                    f"[{_c['dd_winsor'][0]:g}; {_c['dd_winsor'][1]:g}]", f"[{_c['dd_observado'][0]:.2f}; {_c['dd_observado'][1]:.2f}]", 'agrupado por companhia']})))
+    CAL.append(('Coeficientes (modelo A: logit(EDF) = a + b·DD; modelo B: + c·Z″-EM)', pd.DataFrame([dict(Modelo=k, Termo=t, Coeficiente=c, **{'Erro-padrão (agrupado)': e, 'z': z_, 'p-valor': pv, 'n': _c['modelos'][k]['n'], 'Defaults': _c['modelos'][k]['defaults'],
+                                                                                                                                                         'AUC': _c['modelos'][k]['auc'], 'Brier': _c['modelos'][k]['brier']})
+                                                                                                      for k in 'AB' for t, c, e, z_, pv in zip(_c['modelos'][k]['termos'], _c['modelos'][k]['coef'], _c['modelos'][k]['erro_padrao'], _c['modelos'][k]['z'], _c['modelos'][k]['p_valor'])])))
+    CAL.append((f"Validação fora do tempo (treino com rótulo fechado até {_o['corte']}: {_o['n_treino']} obs., {_o['defaults_treino']} defaults; teste depois: {_o['n_teste']} obs., {_o['defaults_teste']} defaults)",
+                pd.DataFrame([dict(Modelo=n, n=nn, Defaults=dd_, AUC=m['auc'], Brier=m['brier'], **{'EDF média': m['edf_media'], 'Taxa média observada': m['taxa_media']})
+                              for n, nn, dd_, m in (('A (amostra do teste)', _o['n_teste'], _o['defaults_teste'], _o['A']), ('A (amostra do B)', _o['B_amostra']['n'], _o['B_amostra']['defaults'], _o['A_na_amostra_B']),
+                                                    ('B (DD e Z″-EM)', _o['B_amostra']['n'], _o['B_amostra']['defaults'], _o['B']))])))
+    _t = lambda f: pd.read_csv(os.path.join(_H, f))
+    for tit, f in (('Curva de calibragem: taxa observada por faixa de DD (Wilson 95%), EDF do modelo A e isotônica', 'edf_calibragem_curva.csv'), ('Decis da EDF (modelo A) no teste fora do tempo', 'edf_calibragem_decis_A.csv'),
+                   ('Decis da EDF (modelo B) no teste fora do tempo', 'edf_calibragem_decis_B.csv'), ('Q/P por faixa de PD_RN no painel (P = taxa observada; Q = PD_RN média)', 'kmv_painel_faixas.csv')):
+        if os.path.exists(os.path.join(_H, f)): CAL.append((tit, _t(f)))
+CAL_DF = pd.DataFrame({'Calibragem DD→EDF': ['Sem calibragem: rode python run_painel.py']}) if not CAL else None
+
 path = os.path.join(OUT, f"KMV_B3_{an.data_preco.max()}.xlsx")
 with pd.ExcelWriter(path, engine='openpyxl') as xw:
     for nome, df in [('Resultado', A), ('Excluídas', X), ('Top 30 PD', top), ('Setores', setor), ('Exclusões e flags', mot),
-                     ('Consistência RJ-estresse', san), ('Eventos de crédito', EV), ('Escores contábeis', ESC), ('Matrizes de PD por escore', MZ), ('Tratamento de preços', TRAT), ('Parâmetros', par)]:
+                     ('Consistência RJ-estresse', san), ('Eventos de crédito', EV), ('Escores contábeis', ESC), ('Matrizes de PD por escore', MZ), ('Calibragem EDF', CAL_DF if CAL_DF is not None else pd.DataFrame()), ('Tratamento de preços', TRAT), ('Parâmetros', par)]:
         df.to_excel(xw, sheet_name=nome, index=False)
         if nome == 'Exclusões e flags': fl.to_excel(xw, sheet_name=nome, index=False, startcol=3)
         if nome == 'Consistência RJ-estresse': grp.to_excel(xw, sheet_name=nome, index=False, startrow=len(df) + 3)
+        if nome == 'Calibragem EDF' and CAL_DF is None:
+            lin = 0
+            for tit, d_ in CAL:
+                pd.DataFrame({tit: []}).to_excel(xw, sheet_name=nome, index=False, startrow=lin); d_.to_excel(xw, sheet_name=nome, index=False, startrow=lin + 1); lin += len(d_) + 4
         ws = xw.sheets[nome]; ws.freeze_panes = 'A2'
         if nome in ('Eventos de crédito', 'Escores contábeis', 'Matrizes de PD por escore'): ws.auto_filter.ref = ws.dimensions
         for col in ws.columns:
             w = max(len(str(c.value)) if c.value is not None else 0 for c in col[:60]); ws.column_dimensions[col[0].column_letter].width = min(max(w + 2, 10), 45)
             for c in col[1:]:
                 if isinstance(c.value, float): c.number_format = '#,##0.000'
+        if nome in ('Resultado', 'Top 30 PD'):
+            for col in ws.columns:
+                if col[0].value in ('EDF', 'EDF_DD_Z'):
+                    for c in col[1:]: c.number_format = '0.00%'
 print('planilha:', path)
 print('\nAnalisadas', len(an), '| Excluídas', (R.status == 'excluída').sum()); print(mot.to_string(index=False)); print(fl.to_string(index=False))
 print('\nSetores'); print(setor.round(3).to_string(index=False))

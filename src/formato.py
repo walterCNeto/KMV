@@ -64,7 +64,7 @@ MONETARIAS = {'E', 'DP', 'V', 'PC', 'PNC', 'E_yahoo'}
 ESCORES = {'altman_z', 'altman_zl', 'altman_zll', 'altman_zem', 'springate', 'zmijewski', 'kanitz', 'z_estab', 'z_estab_roa_trim', 'auc', 'rho'}
 _PCT_MZ = {'taxa', 'wilson_inf', 'wilson_sup', 'pct_linha', 'taxa_observada_P', 'PD_RN_media_Q', 'PD_RN_media', 'PD_RN_mediana', 'PD_RN_p25', 'PD_RN_p75',
            'PD_RW_media', 'PD_RW_mediana', 'PD_RW_p25', 'PD_RW_p75', 'IC 95% (Wilson)'}
-_PCT = re.compile(r'^(PD_RN.*|PD_RW.*|PD_comparação|ΔPD_.*|sigma_E.*|sigma_V.*|mu_.*|m_CAPM|CDI|r|pct_pregoes|prêmio|premio|percentil|antes|variação)$')
+_PCT = re.compile(r'^(PD_RN.*|PD_RW.*|EDF|EDF_DD_Z|PD_comparação|ΔPD_.*|sigma_E.*|sigma_V.*|mu_.*|m_CAPM|CDI|r|pct_pregoes|prêmio|premio|percentil|antes|variação)$')
 _NUM = re.compile(r'^(DD|DD_RW|DD.*mediana|beta_V|razao_yahoo_cvm|pvpa_.*|fator_qtd_yahoo|P/VPA.*)$')
 
 
@@ -93,7 +93,7 @@ def formatadores(colunas):
 
 
 # rótulos de cabeçalho com a unidade (a coluna formatada já traz R$ mi/bi ou %)
-ROTULOS = {'sigma_E': 'σ_E (%)', 'sigma_V': 'σ_V (%)', 'PD_RN': 'PD_RN (%)', 'PD_RW': 'PD_RW (%)', 'alavancagem_DP_V': 'DP/V', 'beta_V': 'β_V',
+ROTULOS = {'EDF': 'EDF (%)', 'EDF_DD_Z': 'EDF com Z″-EM (%)', 'sigma_E': 'σ_E (%)', 'sigma_V': 'σ_V (%)', 'PD_RN': 'PD_RN (%)', 'PD_RW': 'PD_RW (%)', 'alavancagem_DP_V': 'DP/V', 'beta_V': 'β_V',
            'PD_comparação': 'PD comparação (%)', 'ΔPD_RN': 'ΔPD_RN (%)', 'ΔPD_RW': 'ΔPD_RW (%)', 'fator_qtd_yahoo': 'Fator qtd Yahoo/CVM',
            'razao_yahoo_cvm': 'Razão Yahoo/CVM', 'pvpa_cvm': 'P/VPA (CVM)', 'pvpa_yahoo': 'P/VPA (Yahoo)', 'percentil': 'Percentil (%)',
            'antes': 'Antes (%)', 'variação': 'Variação (%)', 'qtd_yahoo': 'Qtd substituída (Yahoo)', 'PD_RN_mediana': 'PD_RN mediana (%)',

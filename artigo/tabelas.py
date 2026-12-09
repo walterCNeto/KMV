@@ -262,6 +262,80 @@ else:
     for k in ('AmerDefault', 'AmerBalanco', 'AmerRecebido', 'AmerZll', 'AmerZonaZll', 'AmerZem', 'AmerZonaZem', 'AmerRating', 'AmerSpringate', 'AmerZonaSpringate', 'AmerZmij', 'AmerKanitz', 'AmerZonaKanitz'): put(k, '--')
 
 
+# ------------------------------------------------------------------ calibragem DD→EDF (src/edf.py) e painel trimestral do KMV (run_painel.py)
+_cj = f'{H}/edf_calibragem.json'
+if os.path.exists(_cj) and os.path.exists(f'{H}/kmv_painel.parquet'):
+    CJ = json.load(open(_cj, encoding='utf-8')); mA_, mB_, oo = CJ['modelos']['A'], CJ['modelos']['B'], CJ['fora_do_tempo']
+    PN = pd.read_parquet(f'{H}/kmv_painel.parquet'); AU = pd.read_csv(f'{H}/kmv_painel_auc.csv'); FQ = pd.read_csv(f'{H}/kmv_painel_faixas.csv')
+    CV = pd.read_csv(f'{H}/edf_calibragem_curva.csv'); DA = pd.read_csv(f'{H}/edf_calibragem_decis_A.csv'); TJ = pd.read_csv(f'{H}/kmv_painel_trajetoria.csv', parse_dates=['data'])
+    _vz = len(_glob.glob(os.path.join(comum.BASE, 'raw', 'precos_hist', '*.vazio'))); _pq = len(_glob.glob(os.path.join(comum.BASE, 'raw', 'precos_hist', '*.parquet'))) - 1   # -1: o arquivo do Ibovespa
+    from scipy.stats import norm as _nn; norm_cdf = _nn.cdf
+    mp = PN.motivo.value_counts(); ano = PN.assign(ano=PN.data.dt.year).groupby('ano').apply(lambda d: (d.status == 'analisada').mean())
+    sig = lambda x: '\\ensuremath{-}' + m3(abs(x)) if x < 0 else m3(x)
+    def au_(medida, col): return float(AU.loc[AU.medida == medida, col].iloc[0])
+    def tj_(caso, d, col):
+        x = TJ[(TJ.caso == caso) & (TJ.data == pd.Timestamp(d))]; return float(x[col].iloc[0]) if len(x) and pd.notna(x[col].iloc[0]) else float('nan')
+    for k, v in dict(
+            PainelNObs=len(PN), PainelNKmv=int((PN.status == 'analisada').sum()), PainelPctKmv=pl((PN.status == 'analisada').mean()), PainelNCias=int(PN.cnpj.nunique()), PainelNDatas=int(PN.data.nunique()),
+            PainelNDefObs=int((PN.default_12m == 1).sum()), PainelNCiasDef=int(PN.loc[PN.default_12m == 1, 'cnpj'].nunique()),
+            PainelCoberIni=pl(ano.get(2011)), PainelCoberFim=pl(ano.get(2026)), PainelDataRotulo=data_longa(str((PN.data[PN.default_12m.notna()].max()).date())),
+            PainelNPvpa=int(mp.get('qtd inconsistente (P/VPA > 50)', 0)), PainelNSemCotacao=int(mp.get('sem cotação', 0)), PainelNSemBalanco=int(mp.get('sem balanço', 0)),
+            PainelNTickers=_vz + _pq, PainelNTickersSemPreco=_vz, PainelNTickersComPreco=_pq,
+            CalN=CJ['n'], CalDefaults=CJ['defaults'], CalNCias=CJ['companhias'], CalNCiasDef=CJ['companhias_default'], CalPiso=pl(CJ['edf_piso']),
+            CalNInter=int(au_('DD', 'n_inter')), CalDefInter=int(au_('DD', 'defaults_inter')), CalAucDD=au_('DD', 'auc_inter'), CalAucPdrw=au_('PD_RW', 'auc_inter'), CalAucDDProp=au_('DD', 'auc_propria'),
+            CalAucZem=au_("Altman Z''-EM", 'auc_inter'), CalAucSpringate=au_('Springate', 'auc_inter'), CalAucZmij=au_('Zmijewski', 'auc_inter'), CalAucKanitz=au_('Kanitz', 'auc_inter'),
+            CalCoefConst=sig(mA_['coef'][0]), CalCoefDD=sig(mA_['coef'][1]), CalEpConst=m3(mA_['erro_padrao'][0]), CalEpDD=m3(mA_['erro_padrao'][1]),
+            CalBConst=sig(mB_['coef'][0]), CalBDD=sig(mB_['coef'][1]), CalBZem=sig(mB_['coef'][2]), CalBEpZem=m3(mB_['erro_padrao'][2]), CalBEpDD=m3(mB_['erro_padrao'][1]), CalBN=mB_['n'], CalBDef=mB_['defaults'],
+            CalAucA=mA_['auc'], CalAucB=mB_['auc'], CalAucAmesma=mB_['auc_A_mesma_amostra'], CalBrierB=formato.num(mB_['brier'], 4).replace(',', '{,}'), CalBrierAmesma=formato.num(mB_['brier_A_mesma_amostra'], 4).replace(',', '{,}'), CalBrierA=formato.num(mA_['brier'], 4).replace(',', '{,}'),
+            OotCorte=data_longa(oo['corte']), OotNTreino=oo['n_treino'], OotDefTreino=oo['defaults_treino'], OotNTeste=oo['n_teste'], OotDefTeste=oo['defaults_teste'], OotUltimaTreino=data_longa(oo['ultima_data_treino']),
+            OotAucA=oo['A']['auc'], OotBrierA=formato.num(oo['A']['brier'], 4).replace(',', '{,}'), OotBrierBase=formato.num(oo['A']['brier_base'], 4).replace(',', '{,}'), OotEdfMedia=pl(oo['A']['edf_media']), OotTaxaMedia=pl(oo['A']['taxa_media']),
+            OotNB=oo['B_amostra']['n'], OotDefB=oo['B_amostra']['defaults'], OotAucAmesma=oo['A_na_amostra_B']['auc'], OotAucB=oo['B']['auc'], OotBrierAmesma=formato.num(oo['A_na_amostra_B']['brier'], 4).replace(',', '{,}'), OotBrierB=formato.num(oo['B']['brier'], 4).replace(',', '{,}'),
+            OotEdfMediaB=pl(oo['B']['edf_media']), OotTaxaMediaB=pl(oo['B']['taxa_media']), OotAucZem=oo['zem_so']['auc'],
+            CalTaxaAlto=pl(FQ.taxa_P.iloc[-1]), CalQAlto=pl(FQ.PD_RN_media_Q.iloc[-1]), CalRazaoAlto=m3(FQ.razao_Q_sobre_P.iloc[-1]), CalTaxaBaixo=pl(FQ.taxa_P.iloc[0]), CalQBaixo=pl(FQ.PD_RN_media_Q.iloc[0]),
+            CalTaxaDDAlto=pl(CV.taxa_observada.iloc[-1]), CalNDDAlto=int(CV.n.iloc[-1]), CalWilsonDDAlto=pl(CV.wilson_sup.iloc[-1]), CalTaxaDDQuatro=pl(CV.taxa_observada.iloc[-2]), CalPdrnDDQuatro=pl(float(norm_cdf(-CV.DD_medio.iloc[-2]))), CalDDMedioQuatro=float(CV.DD_medio.iloc[-2]), CalNDefDDQuatro=int(CV.defaults.iloc[-2]), CalDDAltoFaixa=CV.faixa_DD.iloc[-1].replace('inf', '\\infty'), CalPdrnDDAlto=pl(float(norm_cdf(-CV.DD_medio.iloc[-1]))),
+            AmerDDMarDois=tj_('Americanas', '2022-03-31', 'DD'), AmerPdMarDois=pl(tj_('Americanas', '2022-03-31', 'PD_RN')), AmerDDDezDois=tj_('Americanas', '2022-12-31', 'DD'), AmerPdDezDois=pl(tj_('Americanas', '2022-12-31', 'PD_RN')),
+            LightDDMarUm=tj_('Light', '2021-03-31', 'DD'), LightPdMarUm=pl(tj_('Light', '2021-03-31', 'PD_RN')), LightDDMarTres=tj_('Light', '2023-03-31', 'DD'), LightPdMarTres=pl(tj_('Light', '2023-03-31', 'PD_RN')),
+            ).items(): put(k, v)
+    # tabelas
+    L = ['\\begin{tabular}{lrrr}', '\\toprule', 'Medida & Obs. (interseção) & AUC (interseção) & AUC (amostra própria) \\\\', '\\midrule']
+    nome_m = {'DD': 'DD (Merton/KMV)', 'PD_RN': 'PD$_{RN}$', 'PD_RW': 'PD$_{RW}$', "Altman Z'": "Altman $Z'$", "Altman Z''": "Altman $Z''$", "Altman Z''-EM": "Altman $Z''$-EM", 'Springate': 'Springate', 'Zmijewski': 'Zmijewski', 'Kanitz': 'Kanitz'}
+    for r_ in AU[AU.medida.isin(nome_m)].itertuples(): L.append(f'{nome_m[r_.medida]} & {int(r_.n_inter)} & {n3(r_.auc_inter)} & {n3(r_.auc_propria)} \\\\')
+    L += ['\\bottomrule', '\\end{tabular}']; open(f'{OUT}/tex/tab_painel_auc.tex', 'w', encoding='utf-8').write('\n'.join(L))
+    L = ['\\begin{tabular}{lrrrlrr}', '\\toprule', 'Faixa de PD$_{RN}$ & $n$ & Defaults & $P$ (\\%) & IC 95\\% (Wilson) & $Q$ (\\%) & $Q/P$ \\\\', '\\midrule']
+    for r_ in FQ.itertuples(): L.append(f'{tex_faixa(r_.faixa)} & {r_.n} & {r_.defaults} & {pl(r_.taxa_P)} & {pl(r_.wilson_inf)} a {pl(r_.wilson_sup)} & {pl(r_.PD_RN_media_Q)} & {n3(r_.razao_Q_sobre_P).replace(",", "{,}")} \\\\')
+    L += ['\\bottomrule', '\\end{tabular}']; open(f'{OUT}/tex/tab_qp.tex', 'w', encoding='utf-8').write('\n'.join(L))
+    L = ['\\begin{tabular}{llrrrr}', '\\toprule', 'Modelo & Termo & Coeficiente & Erro-padrão & $z$ & $n$ / defaults \\\\', '\\midrule']
+    for k_, m_ in (('A', mA_), ('B', mB_)):
+        for i_, (t_, c_, e_, z_) in enumerate(zip(m_['termos'], m_['coef'], m_['erro_padrao'], m_['z'])):
+            tn = {'const': 'constante', 'DD': 'DD', 'Z_EM': "$Z''$-EM"}[t_]
+            L.append(f"{k_ if i_ == 0 else ''} & {tn} & {m3(c_).replace('{,}', ',')} & {n3(e_)} & {n3(z_)} & {str(m_['n']) + ' / ' + str(m_['defaults']) if i_ == 0 else ''} \\\\".replace(',', '{,}').replace('{{,}}', '{,}'))
+        if k_ == 'A': L.append('\\midrule')
+    L += ['\\bottomrule', '\\end{tabular}']; open(f'{OUT}/tex/tab_edf_coef.tex', 'w', encoding='utf-8').write('\n'.join(L))
+    L = ['\\begin{tabular}{lrrrrrr}', '\\toprule', 'Modelo (amostra) & $n$ & Defaults & AUC & Brier & EDF média (\\%) & Taxa média (\\%) \\\\', '\\midrule']
+    for nm, nn, dd_, m_ in (('A (teste completo)', oo['n_teste'], oo['defaults_teste'], oo['A']), ('A (com $Z\'\'$-EM)', oo['B_amostra']['n'], oo['B_amostra']['defaults'], oo['A_na_amostra_B']),
+                            ('B (com $Z\'\'$-EM)', oo['B_amostra']['n'], oo['B_amostra']['defaults'], oo['B'])):
+        L.append(f"{nm} & {nn} & {dd_} & {n3(m_['auc'])} & {formato.num(m_['brier'], 4).replace(',', '{,}')} & {pl(m_['edf_media'])[:-2]} & {pl(m_['taxa_media'])[:-2]} \\\\")
+    L += ['\\bottomrule', '\\end{tabular}']; open(f'{OUT}/tex/tab_edf_oot.tex', 'w', encoding='utf-8').write('\n'.join(L))
+    L = ['\\begin{tabular}{rrrrrl}', '\\toprule', 'Decil & $n$ & Defaults & EDF média (\\%) & Observada (\\%) & IC 95\\% (Wilson) \\\\', '\\midrule']
+    for r_ in DA.itertuples(): L.append(f'{r_.decil} & {r_.n} & {r_.defaults} & {pl(r_.EDF_media)[:-2]} & {pl(r_.taxa_observada)[:-2]} & {pl(r_.wilson_inf)[:-2]} a {pl(r_.wilson_sup)}  \\\\')
+    L += ['\\bottomrule', '\\end{tabular}']; open(f'{OUT}/tex/tab_edf_decis.tex', 'w', encoding='utf-8').write('\n'.join(L))
+    # figura (monocromática): taxa observada por faixa de DD com Wilson, EDF do modelo A, isotônica e PD_RN = N(-DD)
+    import edf as _edf
+    K, G1 = '0.0', '0.45'
+    from scipy.stats import norm as _norm
+    ISO = pd.read_csv(f'{H}/edf_calibragem_isotonica.csv'); gr = np.linspace(_edf.DD_MIN, _edf.DD_MAX, 300)
+    with plt.rc_context(comum.rc()):
+        fig, ax = plt.subplots(figsize=(5.2, 3.3))
+        ax.errorbar(CV.DD_medio, CV.taxa_observada, yerr=[CV.taxa_observada - CV.wilson_inf, CV.wilson_sup - CV.taxa_observada], fmt='o', ms=3.6, color=K, ecolor=G1, elinewidth=.8, capsize=2, label='Taxa observada (Wilson 95\\%)', zorder=3)
+        ax.plot(gr, _edf.prob(mA_, pd.DataFrame(dict(DD=gr, zem=np.nan))), color=K, lw=1.4, label='EDF (modelo A)')
+        ax.step(ISO.DD, np.maximum(ISO.taxa_isotonica, _edf.EDF_PISO), where='post', color=G1, lw=.9, ls='--', label='Isotônica (conferência)')
+        ax.plot(gr, _norm.cdf(-gr), color=G1, lw=1.0, ls=':', label='PD$_{RN}$ = N($-$DD)')
+        ax.set_yscale('log'); ax.set_ylim(2e-4, 1.2); ax.set_xlabel('Distância ao default (DD)'); ax.set_ylabel('Probabilidade de default em 12 meses')
+        ax.yaxis.set_major_formatter(lambda v, _: formato.pct(v)); ax.legend(fontsize=7.2, loc='lower left')
+        fig.tight_layout(pad=.3); fig.savefig(f'{OUT}/fig/edf_calibragem.pdf'); plt.close(fig)
+else:
+    print('AVISO: sem calibragem DD→EDF (rode python run_painel.py); a seção do artigo fica sem números.')
+
 # nomes de macro: só letras e sem colisão
 with open(f'{OUT}/tex/stats.tex', 'w', encoding='utf-8') as f:
     for k, v in M.items(): f.write(f'\\newcommand{{\\st{k}}}{{{v}}}\n')

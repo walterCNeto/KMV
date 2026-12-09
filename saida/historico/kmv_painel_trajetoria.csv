@@ -1,6 +1,6 @@
 data,caso,DD,PD_RN,status,motivo
-2021-03-31,Americanas,,,excluída,qtd inconsistente (P/VPA > 50)
-2021-06-30,Americanas,,,excluída,qtd inconsistente (P/VPA > 50)
+2021-03-31,Americanas,2.411518736664909,0.007943117785813011,analisada,
+2021-06-30,Americanas,4.009640274881064,3.0405659403658207e-05,analisada,
 2021-09-30,Americanas,2.1309243529596564,0.016547687371246882,analisada,
 2021-12-31,Americanas,2.0530831812282084,0.02003225541978433,analisada,
 2022-03-31,Americanas,2.1819770422923597,0.01455561356166765,analisada,

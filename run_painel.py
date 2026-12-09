@@ -5,11 +5,11 @@
     python run_painel.py --nproc 4       calcula as companhias em 4 processos
     python run_painel.py --refaz         descarta os resultados por companhia (work/kmv_painel/) e recalcula
     python run_painel.py --valida        só a montagem da amostra e a validação, a partir dos resultados já calculados
-Saída: saida/historico/kmv_painel.parquet, kmv_painel_validacao.txt e kmv_painel_{cobertura,auc,faixas,trajetoria}.csv."""
+Saída: saida/historico/kmv_painel.parquet, kmv_painel_validacao.txt, kmv_painel_{cobertura,auc,faixas,trajetoria}.csv e a calibragem DD→EDF (src/edf_calibragem.json, saida/historico/edf_calibragem_*)."""
 import argparse, datetime as dt, glob, os, re, shutil, sys
 BASE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(BASE, 'src'))
 import pandas as pd
-import kmv_painel as kp, kmv_painel_valida as kv, matrizes
+import edf, kmv_painel as kp, kmv_painel_valida as kv, matrizes
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument('--so-precos', action='store_true'); ap.add_argument('--atualiza', action='store_true'); ap.add_argument('--refaz', action='store_true')
@@ -33,5 +33,6 @@ def main():
     P, n_ep = kp.monta_amostra(P0, D, EP, data_base)
     P.to_parquet(os.path.join(hist, 'kmv_painel.parquet'), index=False)
     print(kv.relatorio(BASE, P, data_base, n_ep))
+    J, T = edf.calibra(P, pd.read_parquet(os.path.join(hist, 'escores_painel.parquet'))); print('\n' + edf.grava(BASE, J, T))   # calibragem DD→EDF (src/edf.py): src/edf_calibragem.json e saida/historico/edf_calibragem_*
 
 if __name__ == '__main__': main()

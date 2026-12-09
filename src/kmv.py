@@ -253,6 +253,9 @@ for _, e in emp.iterrows():
 R = pd.DataFrame(rows)
 for c in ('fator_qtd_yahoo', 'qtd_cvm_antes', 'razao_yahoo_cvm', 'pvpa_cvm', 'pvpa_yahoo', 'decisao_qtd', 'converteu_base_split', 'qtd_manual_ref', *FUND_COLS.values()):
     if c not in R: R[c] = np.nan  # colunas da conferência de quantidade existem mesmo sem divergência
+import edf  # calibragem DD→EDF (src/edf.py): EDF do modelo A; o modelo B (com Z″-EM) é acrescentado por run_all.py depois dos escores
+_cal = edf.carrega_calibragem()
+if _cal is not None: R = edf.aplica(R, _cal)
 R.to_csv(f"{W}/resultado.csv", index=False)
 pd.concat(SERIES.values(), ignore_index=True).to_parquet(f"{W}/series.parquet", index=False)
 if os.environ.get('KMV_DEBUG'): pd.to_pickle(DEBUG, f"{W}/debug.pkl")

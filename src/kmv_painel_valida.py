@@ -65,6 +65,33 @@ def consistencia(P, hist, data=None):
     return dict(data_painel=data.date(), rodada_diaria=dd.date(), n=len(X), mediana_dif_DD=float(d.median()), mediana_abs_dif_DD=float(d.abs().median()), p25=float(d.quantile(.25)), p75=float(d.quantile(.75)),
                 spearman=float(X.DD.corr(X.DD_diario, method='spearman')), mediana_razao_E=float((X.E / X.E_diario).median()) if 'E_diario' in X else float('nan'))
 
+def consistencia_controlada(base, P, hist, data=None, ctx=None):
+    """Comparação controlada com a rodada diária mais próxima: refaz o KMV do painel na data com o balanço (DP) e a quantidade de ações da rodada diária (mesmos insumos), com os preços do Yahoo
+    até a data do painel e o CDI da data. Isola o que vem da fonte (balanço point-in-time, FRE, preços) do que vem de o mercado ter andado entre a data do painel e a da rodada.
+    Retorna dict: n; mediana (e |.|) da diferença de DD controlado − painel (efeito das fontes) e controlado − diária (efeito do tempo); idem sem companhias com evento de quantidade na janela."""
+    import kmv_painel as kp
+    data = pd.Timestamp(data or P.data.max())
+    fs = {pd.Timestamp(re.search(r'(\d{4}-\d{2}-\d{2})', f).group(1)): f for f in glob.glob(os.path.join(hist, 'resultado_????-??-??.csv'))}
+    if not fs: return None
+    dd = min(fs, key=lambda d: abs((d - data).days)); R = pd.read_csv(fs[dd], dtype={'cnpj': str}); R = R[(R.status == 'analisada') & R.DD.notna()].drop_duplicates('cnpj').set_index('cnpj')
+    X = P[(P.data == data) & (P.status == 'analisada')].set_index('cnpj'); com = sorted(set(X.index) & set(R.index))
+    ctx = ctx or kp.carrega(base, [data], log=lambda *a: None)
+    L = []
+    for c in com:
+        if c not in ctx.B: continue
+        r = R.loc[c]; o = kp.processa_empresa(ctx, c, fixa=dict(DP=float(r.DP), qon=float(r.qt_on) if pd.notna(r.qt_on) else 0.0, qpn=float(r.qt_pn) if pd.notna(r.qt_pn) else 0.0))
+        o = o[o.data == data]
+        if len(o) and o.status.iloc[0] == 'analisada':
+            L.append(dict(cnpj=c, DD_ctrl=float(o.DD.iloc[0]), DD_painel=float(X.loc[c, 'DD']), DD_diaria=float(r.DD), n_eventos=float(r.n_eventos) if pd.notna(r.n_eventos) else 0.0))
+    D = pd.DataFrame(L)
+    if D.empty: return None
+    res = dict(data_painel=data.date(), rodada_diaria=dd.date(), n=len(D))
+    for nome, m in (('', D), ('_sem_eventos', D[D.n_eventos == 0])):
+        a, b = m.DD_ctrl - m.DD_painel, m.DD_ctrl - m.DD_diaria
+        res.update({f'n{nome}': len(m), f'mediana_ctrl_menos_painel{nome}': float(a.median()), f'mediana_abs_ctrl_menos_painel{nome}': float(a.abs().median()),
+                    f'mediana_ctrl_menos_diaria{nome}': float(b.median()), f'mediana_abs_ctrl_menos_diaria{nome}': float(b.abs().median())})
+    return res
+
 def relatorio(base, P, data_base, n_ep=None):
     """Roda todas as validações, grava os CSV e o texto e devolve o texto."""
     hist = os.path.join(base, 'saida', 'historico')
@@ -76,6 +103,8 @@ def relatorio(base, P, data_base, n_ep=None):
     cn = pd.read_csv(os.path.join(base, 'work', 'tickers.csv'), dtype=str, usecols=['cnpj', 'ticker'])
     TJ = trajetoria(P, cn); TJ.to_csv(os.path.join(hist, 'kmv_painel_trajetoria.csv'), index=False)
     K = consistencia(P, hist)
+    try: KC = consistencia_controlada(base, P, hist)
+    except Exception as ex: KC = None; print('AVISO: comparação controlada não calculada:', repr(ex)[:100])
     f = lambda x, n=3: '–' if pd.isna(x) else f'{x:.{n}f}'
     pc = lambda x: '–' if pd.isna(x) else f'{100 * x:.2f}%'
     T = [f'Painel trimestral do KMV: {P.data.min().date()} a {P.data.max().date()}; rótulo de default em 12 meses para datas até {(pd.Timestamp(data_base) - pd.DateOffset(months=12)).date()} (data-base {data_base}).', '',
@@ -101,6 +130,12 @@ def relatorio(base, P, data_base, n_ep=None):
     if K:
         T += ['', f'Consistência: painel de {K["data_painel"]} contra a rodada diária de {K["rodada_diaria"]} ({K["n"]} companhias em comum): mediana da diferença de DD (painel − diária) {f(K["mediana_dif_DD"])}, '
                   f'mediana do módulo {f(K["mediana_abs_dif_DD"])}, intervalo interquartil [{f(K["p25"])}; {f(K["p75"])}], Spearman entre os DD {f(K["spearman"])}.']
+    if KC:
+        T += ['', f'Comparação controlada (mesmo balanço e mesma quantidade da rodada diária de {KC["rodada_diaria"]}, preços e CDI do painel em {KC["data_painel"]}; {KC["n"]} companhias): '
+                  f'mediana da diferença de DD controlado − painel {f(KC["mediana_ctrl_menos_painel"])} (módulo {f(KC["mediana_abs_ctrl_menos_painel"])}), efeito das fontes do painel (balanço point-in-time, FRE, preços); '
+                  f'controlado − diária {f(KC["mediana_ctrl_menos_diaria"])} (módulo {f(KC["mediana_abs_ctrl_menos_diaria"])}), efeito de o mercado ter andado até a rodada. '
+                  f'Sem as {KC["n"] - KC["n_sem_eventos"]} companhias com evento de quantidade na janela da rodada diária ({KC["n_sem_eventos"]} restantes): controlado − painel {f(KC["mediana_ctrl_menos_painel_sem_eventos"])} '
+                  f'(módulo {f(KC["mediana_abs_ctrl_menos_painel_sem_eventos"])}), controlado − diária {f(KC["mediana_ctrl_menos_diaria_sem_eventos"])} (módulo {f(KC["mediana_abs_ctrl_menos_diaria_sem_eventos"])}).']
     txt = '\n'.join(T)
     open(os.path.join(hist, 'kmv_painel_validacao.txt'), 'w', encoding='utf-8').write(txt + '\n')
     return txt

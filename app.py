@@ -11,6 +11,7 @@ sys.path.insert(0, os.path.join(BASE, 'src'))
 import qualidade  # rodada degradada (src/qualidade.py)
 import conhecidos  # lista única de casos conhecidos (src/conhecidos.py)
 import formato as fmt  # formatação pt-BR só para exibição (src/formato.py); CSV/XLSX seguem com valores crus
+import edf as edf_mod  # calibragem DD→EDF e divergências (src/edf.py)
 import matrizes as mz  # zonas e faixas das matrizes de PD por escore (src/matrizes.py)
 sys.path.insert(0, os.path.join(BASE, 'artigo'))
 import matplotlib.pyplot as plt
@@ -74,6 +75,10 @@ def base_flag(f): return re.sub(r'\s*\(.*\)\s*$', '', f).strip()
 def carrega(data):
     R = pd.read_csv(os.path.join(HIST, f'resultado_{data}.csv'), dtype={'cnpj': str})
     R['flags'] = R['flags'].fillna('')
+    for c_ in ('EDF', 'EDF_DD_Z'):
+        if c_ not in R: R[c_] = np.nan   # rodadas anteriores à calibragem DD→EDF
+    if 'edf_flag' not in R: R['edf_flag'] = ''
+    R['edf_flag'] = R['edf_flag'].fillna('')
     R['lista_flags'] = R['flags'].map(lambda s: sorted({base_flag(x) for x in s.split('; ') if x}))
     R['raiz'] = R.ticker.fillna(R.tickers_fca.fillna('').str.split(',').str[0]).str[:4]
     R['caso_conhecido'] = conhecidos.caso_conhecido(R, data)  # inclui default nos 24 meses até a data da rodada
@@ -186,8 +191,9 @@ with tabs[0]:
     if _falha and _falha[0].date() > datetime.date.fromisoformat(datas[-1]):
         st.caption(f'⚠ Última atualização falhou em {_falha[0]:%d/%m} (rodada degradada, nada foi gravado); dados de {datetime.date.fromisoformat(datas[-1]):%d/%m}.')
     med = FA[metrica].median(); il = FA['ilíquido'].mean() if len(FA) else np.nan
+    med_e = FA['EDF'].median()
     cartoes([('Analisadas', f'{len(FA)}', ''), ('Excluídas', f'{int((F.status == "excluída").sum())}', ''),
-             (f'{metrica} mediana', fmt.pct(med), fmt.exato(med, 'pct')), ('% ilíquidos', fmt.pct(il), fmt.exato(il, 'pct')),
+             (f'{metrica} mediana', fmt.pct(med), fmt.exato(med, 'pct')), ('EDF mediana', fmt.pct(med_e), fmt.exato(med_e, 'pct')), ('% ilíquidos', fmt.pct(il), fmt.exato(il, 'pct')),
              ('CDI a.a.', fmt.pct(params['cdi_pct'] / 100) if params else '–', fmt.exato(params['cdi_pct'] / 100, 'pct') if params else ''),
              ('r contínuo', fmt.pct(params.get('r_continuo')), fmt.exato(params.get('r_continuo'), 'pct')),
              ('Prêmio CAPM', fmt.pct(params.get('premio')), fmt.exato(params.get('premio'), 'pct'))])
@@ -212,7 +218,7 @@ with tabs[1]:
     T = F.copy()
     if RC is not None:
         T['PD_comparação'] = T.cnpj.map(RC.set_index('cnpj')[metrica]); T[f'Δ{metrica}'] = T[metrica] - T['PD_comparação']
-    cols = ['empresa', 'ticker', 'E', 'DP', 'V', 'sigma_E', 'sigma_V', 'alavancagem_DP_V', 'beta_V', 'DD', 'PD_RN', 'DD_RW', 'PD_RW', 'setor', 'status', 'metodo', 'qtd_yahoo', 'fator_qtd_yahoo'] + (['PD_comparação', f'Δ{metrica}'] if RC is not None else []) + ['flags']
+    cols = ['empresa', 'ticker', 'E', 'DP', 'V', 'sigma_E', 'sigma_V', 'alavancagem_DP_V', 'beta_V', 'DD', 'PD_RN', 'DD_RW', 'PD_RW', 'EDF', 'EDF_DD_Z', 'setor', 'status', 'metodo', 'qtd_yahoo', 'fator_qtd_yahoo'] + (['PD_comparação', f'Δ{metrica}'] if RC is not None else []) + ['flags']
     T = T[[c for c in cols if c in T]].sort_values(metrica, ascending=False)
     mostra(T, height=520)
     st.caption('Valores monetários na tela em R&#36; mi/bi conforme a escala; no CSV/XLSX, E, DP e V vão em R&#36; e as probabilidades como fração (0–1), sem arredondar.')
@@ -240,8 +246,10 @@ with tabs[2]:
         ex = lambda v, t: fmt.exato(v, t)
         cartoes([('E', fmt.brl(row.E), ex(row.E, 'brl')), ('DP', fmt.brl(row.DP), ex(row.DP, 'brl')), ('V', fmt.brl(row.V), ex(row.V, 'brl')), ('DD', fmt.num(row.DD), ex(row.DD, 'num')),
                  ('σ_E', fmt.pct(row.sigma_E), ex(row.sigma_E, 'pct')), ('σ_V', fmt.pct(row.sigma_V), ex(row.sigma_V, 'pct')), ('β_V', fmt.num(row.beta_V), ex(row.beta_V, 'num')),
-                 ('PD_RN', fmt.pct(row.PD_RN), ex(row.PD_RN, 'pct')), ('PD_RW', fmt.pct(row.PD_RW), ex(row.PD_RW, 'pct')), ('Data do balanço', str(row.data_balanco), ''),
+                 ('PD_RN', fmt.pct(row.PD_RN), ex(row.PD_RN, 'pct')), ('PD_RW', fmt.pct(row.PD_RW), ex(row.PD_RW, 'pct')), ('EDF', fmt.pct(row.EDF), ex(row.EDF, 'pct')),
+                 ('EDF com Z″-EM', fmt.pct(row.EDF_DD_Z), ex(row.EDF_DD_Z, 'pct')), ('Data do balanço', str(row.data_balanco), ''),
                  ('Fonte', str(row.fonte_balanco), ''), ('Método', str(row.metodo), '')])
+        if row.edf_flag: st.caption(f'⚠ EDF: {row.edf_flag} (o DD está fora da faixa observada no painel de calibragem; a EDF é uma extrapolação).')
         _sub = row.get('fund_subsetor')
         st.caption(f"Setor (CVM): {row.setor if pd.notna(row.setor) else '—'} · Subsetor (Fundamentus): {_sub if isinstance(_sub, str) and _sub else '—'}")
         st.caption('Flags: ' + (row['flags'] if row['flags'] else '—'))
@@ -293,7 +301,7 @@ with tabs[2]:
 with tabs[3]:
     n = st.slider('Top N', 5, 100, 20, key='topn')
     st.subheader(f'Maiores {metrica}')
-    mostra(FA.sort_values(metrica, ascending=False).head(n)[['empresa', 'ticker', 'setor', 'sigma_V', 'alavancagem_DP_V', DDc, metrica, 'metodo']])
+    mostra(FA.sort_values(metrica, ascending=False).head(n)[['empresa', 'ticker', 'setor', 'sigma_V', 'alavancagem_DP_V', DDc, 'PD_RN', 'PD_RW', 'EDF', 'metodo']])
     if RC is None: st.info('Escolha uma data de comparação na barra lateral para ver as maiores pioras e melhoras.')
     else:
         V2 = FA.assign(antes=FA.cnpj.map(RC.set_index('cnpj')[metrica])); V2['variação'] = V2[metrica] - V2.antes; V2 = V2.dropna(subset=['variação'])
@@ -316,6 +324,46 @@ with tabs[4]:
     K = R[R.caso_conhecido].copy(); K['percentil'] = K[metrica].map(lambda p: (A[metrica] <= p).mean() if pd.notna(p) else np.nan)
     st.subheader('Casos conhecidos')
     mostra(K.sort_values(metrica, ascending=False)[['empresa', 'ticker', 'status', 'motivo_exclusao', 'DD', 'PD_RN', 'PD_RW', 'percentil', 'flags']])
+
+    # ------------------------------------------------------------ calibragem DD→EDF (src/edf.py; painel trimestral em saida/historico/kmv_painel.parquet)
+    st.subheader('Calibragem DD→EDF')
+    CJ = os.path.join(HIST, 'edf_calibragem.json')
+    if not os.path.exists(CJ): st.info('Ainda não há calibragem DD→EDF. Rode `python run_painel.py` (ou `python src/edf.py`).')
+    else:
+        cal = json.load(open(CJ, encoding='utf-8')); mA, mB, oot = cal['modelos']['A'], cal['modelos']['B'], cal['fora_do_tempo']
+        st.caption('A PD_RN = N(−DD) supõe retornos gaussianos e subestima a cauda; a EDF mapeia o DD para a frequência de default observada em 12 meses no painel trimestral de companhias listadas '
+                   f"({cal['periodo'][0]} a {cal['periodo'][1]}). Modelo A: logit(EDF) = a + b·DD; modelo B soma o Z″-EM. Erro-padrão agrupado por companhia; EDF mínima de {fmt.pct(cal['edf_piso'])}.")
+        cartoes([('Observações', f"{cal['n']}", ''), ('Defaults em 12 meses', f"{cal['defaults']}", ''), ('Companhias com default', f"{cal['companhias_default']}", ''),
+                 ('AUC modelo A', fmt.num(mA['auc'], 3), fmt.exato(mA['auc'], 'num')), ('Estimada em', cal['data_estimacao'], '')])
+        FCV = pd.read_csv(os.path.join(HIST, 'edf_calibragem_curva.csv')); ISO = pd.read_csv(os.path.join(HIST, 'edf_calibragem_isotonica.csv'))
+        grade = np.linspace(edf_mod.DD_MIN, edf_mod.DD_MAX, 241)
+        pa = edf_mod.prob(mA, pd.DataFrame(dict(DD=grade, zem=np.nan)))
+        fc = go.Figure()
+        fc.add_scatter(x=FCV.DD_medio, y=FCV.taxa_observada, mode='markers', name='taxa observada (Wilson 95%)', marker=dict(color=C_ESC, size=9),
+                       error_y=dict(type='data', symmetric=False, array=(FCV.wilson_sup - FCV.taxa_observada), arrayminus=(FCV.taxa_observada - FCV.wilson_inf), color=C_CZ),
+                       customdata=np.column_stack([FCV.faixa_DD, FCV.n, FCV.defaults]), hovertemplate='%{customdata[0]}<br>n = %{customdata[1]}, defaults = %{customdata[2]}<br>DD médio %{x:.2f}<br>taxa %{y:.2%}<extra></extra>')
+        fc.add_scatter(x=grade, y=pa, mode='lines', name='EDF (modelo A)', line=dict(color=C_AZ, width=3), hovertemplate='DD %{x:.2f}<br>EDF %{y:.2%}<extra></extra>')
+        fc.add_scatter(x=ISO.DD, y=np.maximum(ISO.taxa_isotonica, edf_mod.EDF_PISO), mode='lines', name='isotônica (conferência)', line=dict(color=C_RD, width=2, shape='hv'), hovertemplate='DD %{x:.2f}<br>%{y:.2%}<extra></extra>')
+        fc.add_scatter(x=grade, y=norm.cdf(-grade), mode='lines', name='PD_RN = N(−DD)', line=dict(color=C_VM, width=2, dash='dash'), hovertemplate='DD %{x:.2f}<br>%{y:.2%}<extra></extra>')
+        graf(fc.update_layout(title='Calibragem: DD × taxa de default em 12 meses (escala log)', xaxis_title='DD', yaxis=dict(type='log', title='Probabilidade (%)', tickformat='.2%', range=[np.log10(edf_mod.EDF_PISO / 2), 0]),
+                              legend=dict(orientation='h', y=-0.25)))
+        co = pd.DataFrame([dict(Modelo=k, Termo=t, Coeficiente=c, **{'Erro-padrão (agrupado)': e, 'z': z_, 'p-valor': pv}) for k, m in (('A', mA), ('B', mB)) for t, c, e, z_, pv in zip(m['termos'], m['coef'], m['erro_padrao'], m['z'], m['p_valor'])])
+        st.markdown('**Coeficientes** (n do modelo A = %d; do B = %d, só com Z″-EM)' % (mA['n'], mB['n']))
+        st.dataframe(co.style.format({'Coeficiente': '{:.4f}', 'Erro-padrão (agrupado)': '{:.4f}', 'z': '{:.2f}', 'p-valor': '{:.4f}'}, decimal=',', na_rep='–'), hide_index=True, width='stretch')
+        FQ = pd.read_csv(os.path.join(HIST, 'kmv_painel_faixas.csv'))
+        st.markdown('**Q/P por faixa de PD_RN** (P = taxa observada; Q = PD_RN média da faixa; Q/P > 1 = a PD_RN superestima)')
+        st.dataframe(pd.DataFrame({'Faixa de PD_RN': FQ.faixa, 'n': FQ.n, 'Defaults': FQ.defaults, 'P (taxa observada)': FQ.taxa_P.map(fmt.pct), 'Wilson 95%': [f'{fmt.pct(a)} a {fmt.pct(b)}' for a, b in zip(FQ.wilson_inf, FQ.wilson_sup)],
+                                   'Q (PD_RN média)': FQ.PD_RN_media_Q.map(fmt.pct), 'Q/P': FQ.razao_Q_sobre_P.map(fmt.num)}), hide_index=True, width='stretch')
+        st.markdown(f"**Validação fora do tempo**: estima com o rótulo fechado até {oot['corte']} ({oot['n_treino']} observações, {oot['defaults_treino']} defaults) e testa depois ({oot['n_teste']} observações, {oot['defaults_teste']} defaults).")
+        ot = pd.DataFrame([dict(Modelo='A (amostra do teste)', n=oot['n_teste'], Defaults=oot['defaults_teste'], **{k: oot['A'][k] for k in ('auc', 'brier', 'edf_media', 'taxa_media')}),
+                           dict(Modelo='A (amostra do B)', n=oot['B_amostra']['n'], Defaults=oot['B_amostra']['defaults'], **{k: oot['A_na_amostra_B'][k] for k in ('auc', 'brier', 'edf_media', 'taxa_media')}),
+                           dict(Modelo='B (DD e Z″-EM)', n=oot['B_amostra']['n'], Defaults=oot['B_amostra']['defaults'], **{k: oot['B'][k] for k in ('auc', 'brier', 'edf_media', 'taxa_media')})])
+        ot = ot.rename(columns={'auc': 'AUC', 'brier': 'Brier', 'edf_media': 'EDF média', 'taxa_media': 'Taxa média observada'})
+        st.dataframe(ot.style.format({'AUC': '{:.3f}', 'Brier': '{:.4f}', 'EDF média': lambda v: fmt.pct(v), 'Taxa média observada': lambda v: fmt.pct(v)}, decimal=','), hide_index=True, width='stretch')
+        dec = pd.read_csv(os.path.join(HIST, 'edf_calibragem_decis_A.csv'))
+        st.markdown('**Decis da EDF (modelo A) no teste**')
+        st.dataframe(pd.DataFrame({'Decil': dec.decil, 'n': dec.n, 'Defaults': dec.defaults, 'EDF média': dec.EDF_media.map(fmt.pct), 'Taxa observada': dec.taxa_observada.map(fmt.pct),
+                                   'Wilson 95%': [f'{fmt.pct(a)} a {fmt.pct(b)}' for a, b in zip(dec.wilson_inf, dec.wilson_sup)]}), hide_index=True, width='stretch')
 
 # ---------------------------------------------------------------- 6. tratamento e exclusões
 with tabs[5]:
@@ -409,6 +457,15 @@ with tabs[7]:
         cartoes([('Companhias', f'{len(T)}', ''), ('Com PD do KMV', f'{int(T.PD_RN.notna().sum())}', '')])
         mostra(T[[c for c in ('ticker', 'setor', 'data_balanco', esc_k, 'zona', 'DD', 'PD_RN', 'PD_RW') if c in T]], rotulos={'zona': 'Zona', 'data_balanco': 'Data do balanço', esc_k: NOMES_ESCORES[esc_k]}, height=360)
         mzk = MZ[MZ.escore == esc_k]
+        dv = st.selectbox('Divergências', ['(nenhuma)', 'Todas', 'Mercado vê risco que o balanço não mostra', 'Balanço em distress que o mercado não vê'], key='esc_diverg',
+                      help='Z″-EM seguro ou cinzento com PD_RN > 20%; ou Z″-EM em distress com PD_RN < 1%.')
+        if dv != '(nenhuma)':
+            DVS = edf_mod.divergencias(EM[EM.financeira == False].merge(R[R.status == 'analisada'][['cnpj', 'empresa', 'EDF', 'EDF_DD_Z', 'flags', 'pct_pregoes', 'ilíquido']], on='cnpj', how='left'))
+            if dv != 'Todas': DVS = DVS[DVS.divergencia.str.lower() == dv.lower()]
+            DVS = DVS.assign(liquidez=np.where(DVS['ilíquido'].fillna(False).astype(bool), 'ilíquido', 'líquido')).sort_values('PD_RN', ascending=False)
+            st.caption(f'{len(DVS)} companhias na divergência (Z″-EM do balanço de {d_esc}).')
+            mostra(DVS[['empresa', 'ticker', 'setor', 'divergencia', 'altman_zem', 'zona_altman_zem', 'DD', 'PD_RN', 'EDF', 'EDF_DD_Z', 'liquidez', 'pct_pregoes', 'flags']],
+                   rotulos={'divergencia': 'Divergência', 'altman_zem': 'Z″-EM', 'zona_altman_zem': 'Zona do Z″-EM', 'liquidez': 'Liquidez', 'pct_pregoes': '% pregões', 'flags': 'Flags'}, height=340)
         if esc_k != 'z_estab':
             st.subheader('Concordância: zona do escore × faixa de PD_RN (corte atual)')
             conc = mzk[mzk.tipo_matriz == 'b_concordancia']; faixas = [f for _, _, f in mz.FAIXAS_PD]

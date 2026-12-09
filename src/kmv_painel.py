@@ -152,7 +152,7 @@ def serie_quantidades(Bc, fre_c, splits, sh, PL, preco):
     # base pós-split: preços e quantidades na base do Yahoo de hoje (o preço já vem ajustado); a quantidade informada antes de um split está na base antiga
     fat = np.array([np.prod([fc for d, fc in splits if d > a]) if splits else 1.0 for a in Q.avail])
     Q['qon'] *= fat; Q['qpn'] *= fat; Q['q'] = Q.qon + Q.qpn
-    qn, dn, k0, fonte, esc = nuc.normaliza_qtd(list(Q.q), list(Q.ds), sh, PL, preco)
+    qn, dn, k0, fonte, esc = nuc.normaliza_qtd(list(Q.q), list(Q.ds), sh, PL, preco, encadeia=True)
     mapa = dict(zip(dn, qn)); Q = Q[Q.ds.isin(mapa)].copy(); fk = Q.ds.map(mapa) / Q.q
     Q['qon'] *= fk; Q['qpn'] *= fk; Q['q'] = Q.ds.map(mapa)
     return Q.reset_index(drop=True), esc
@@ -229,8 +229,9 @@ def balanco_em(Bc, t):
     d = balancos.ate_data(Bc, t)
     return d.iloc[0] if len(d) else None
 
-def processa_empresa(ctx, cnpj):
-    """Linhas (uma por data t com ação listada) do KMV da companhia."""
+def processa_empresa(ctx, cnpj, fixa=None):
+    """Linhas (uma por data t com ação listada) do KMV da companhia. fixa (comparação controlada com a rodada diária, kmv_painel_valida.consistencia_controlada): dict com DP, qon, qpn que substitui,
+    em todas as datas, o balanço point-in-time e a quantidade da FRE/ITR (mesmo balanço e mesma quantidade da rodada diária; sem P/VPA, que depende do PL)."""
     Bc, Ic = ctx.B[cnpj], ctx.I[cnpj]; tks = sorted(Ic.ticker.unique())
     tkc = ctx.TK[ctx.TK.cnpj == cnpj]
     px_c = {t: ctx.PX[t] for t in tks if t in ctx.PX}
@@ -240,13 +241,14 @@ def processa_empresa(ctx, cnpj):
     preco = np.nan
     if px_c:
         tm = max(px_c, key=lambda t: (px_c[t].close * px_c[t].volume).sum()); p = px_c[tm]; preco = float(p.close.iloc[-1]) if len(p) else np.nan
-    Q, esc = serie_quantidades(Bc, ctx.FRE.get(cnpj, pd.DataFrame(columns=['avail', 'ds', 'qt_on', 'qt_pn'])), sp, sh, float(ult.PL) if pd.notna(ult.PL) else np.nan, preco)
+    if fixa is None: Q, esc = serie_quantidades(Bc, ctx.FRE.get(cnpj, pd.DataFrame(columns=['avail', 'ds', 'qt_on', 'qt_pn'])), sp, sh, float(ult.PL) if pd.notna(ult.PL) else np.nan, preco)
+    else: Q, esc = pd.DataFrame(), []
     rows = []; cal_all = ctx.IB.index
     for t in ctx.datas:
         ativos = Ic[(Ic.inicio <= t) & (Ic.fim >= t)].ticker.unique()
         if len(ativos) == 0: continue
         row = dict(cnpj=cnpj, data=t)
-        b = balanco_em(Bc, t)
+        b = balanco_em(Bc, t) if fixa is None else pd.Series(dict(PC=fixa['DP'], PNC=0.0, PL=np.nan, dt_refer=t, dt_receb=t))
         if b is None: rows.append(dict(row, motivo='sem balanço', status='excluída')); continue
         row.update(dt_refer=b.dt_refer, dt_receb=b.dt_receb)
         cal = cal_all[cal_all <= t][-nuc.N_PREG:].values
@@ -256,7 +258,7 @@ def processa_empresa(ctx, cnpj):
         if not win: rows.append(dict(row, DP=D, motivo='sem cotação', status='excluída')); continue
         px = pd.concat([w.reset_index().assign(ticker=tk_)[['ticker', 'date', 'close', 'volume']] for tk_, w in win], ignore_index=True)
         tkt = tkc[tkc.ticker.isin(ativos)]
-        Qt = Q[Q.avail <= t]
+        Qt = Q[Q.avail <= t] if fixa is None else pd.DataFrame(dict(avail=[t], ds=[t], qon=[fixa['qon']], qpn=[fixa['qpn']], q=[fixa['qon'] + fixa['qpn']], fonte=['diária']))
         cdi = cdi_em(ctx.CDI, t); r = np.log(1 + cdi / 100)
         try: o = estima(cal, px, tkt, Qt, esc, float(b.PL) if pd.notna(b.PL) else np.nan, D, r, cdi, ctx.IB)
         except Exception as ex: o = dict(motivo='erro: ' + repr(ex)[:60])

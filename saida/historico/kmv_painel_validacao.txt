@@ -1,70 +1,72 @@
 Painel trimestral do KMV: 2010-03-31 a 2026-09-30; rótulo de default em 12 meses para datas até 2025-12-08 (data-base 2026-12-08).
 
-Cobertura: 17535 observações companhia × data (fora de episódio), 10122 com KMV estimado (57.72%); 281 observações com default em 12 meses (61 companhias).
+Cobertura: 17535 observações companhia × data (fora de episódio), 10236 com KMV estimado (58.37%); 281 observações com default em 12 meses (61 companhias).
 Observações retiradas por episódio de default em curso: 588.
 
 Cobertura por ano (média dos 4 trimestres):
   2010: 204 companhias, 0 com KMV (0.00%), 4 defaults em 12 meses
-  2011: 218 companhias, 76 com KMV (34.90%), 10 defaults em 12 meses
-  2012: 226 companhias, 101 com KMV (44.58%), 23 defaults em 12 meses
-  2013: 230 companhias, 108 com KMV (47.23%), 20 defaults em 12 meses
-  2014: 238 companhias, 118 com KMV (49.63%), 11 defaults em 12 meses
-  2015: 246 companhias, 121 com KMV (49.34%), 17 defaults em 12 meses
-  2016: 252 companhias, 127 com KMV (50.35%), 20 defaults em 12 meses
-  2017: 260 companhias, 140 com KMV (53.95%), 12 defaults em 12 meses
-  2018: 271 companhias, 149 com KMV (54.89%), 18 defaults em 12 meses
-  2019: 260 companhias, 153 com KMV (58.79%), 16 defaults em 12 meses
-  2020: 268 companhias, 172 com KMV (63.99%), 11 defaults em 12 meses
-  2021: 305 companhias, 207 com KMV (67.87%), 10 defaults em 12 meses
-  2022: 309 companhias, 224 com KMV (72.35%), 26 defaults em 12 meses
-  2023: 305 companhias, 221 com KMV (72.52%), 32 defaults em 12 meses
-  2024: 301 companhias, 219 com KMV (72.90%), 26 defaults em 12 meses
-  2025: 287 companhias, 224 com KMV (78.20%), 25 defaults em 12 meses
-  2026: 274 companhias, 227 com KMV (83.07%), 0 defaults em 12 meses
+  2011: 218 companhias, 78 com KMV (35.70%), 10 defaults em 12 meses
+  2012: 226 companhias, 103 com KMV (45.69%), 23 defaults em 12 meses
+  2013: 230 companhias, 112 com KMV (48.53%), 20 defaults em 12 meses
+  2014: 238 companhias, 121 com KMV (51.00%), 11 defaults em 12 meses
+  2015: 246 companhias, 124 com KMV (50.36%), 17 defaults em 12 meses
+  2016: 252 companhias, 129 com KMV (51.24%), 20 defaults em 12 meses
+  2017: 260 companhias, 142 com KMV (54.82%), 12 defaults em 12 meses
+  2018: 271 companhias, 151 com KMV (55.63%), 18 defaults em 12 meses
+  2019: 260 companhias, 156 com KMV (59.85%), 16 defaults em 12 meses
+  2020: 268 companhias, 174 com KMV (64.74%), 11 defaults em 12 meses
+  2021: 305 companhias, 208 com KMV (68.20%), 10 defaults em 12 meses
+  2022: 309 companhias, 225 com KMV (72.84%), 26 defaults em 12 meses
+  2023: 305 companhias, 222 com KMV (72.85%), 32 defaults em 12 meses
+  2024: 301 companhias, 220 com KMV (73.23%), 26 defaults em 12 meses
+  2025: 287 companhias, 224 com KMV (78.29%), 25 defaults em 12 meses
+  2026: 274 companhias, 227 com KMV (82.83%), 0 defaults em 12 meses
 
 Motivos de exclusão (todas as datas):
   sem cotação: 4613
   histórico curto: 958
   sem balanço: 914
   sem quantidade de ações: 564
-  qtd inconsistente (P/VPA > 50): 354
+  qtd inconsistente (P/VPA > 50): 240
   DP nulo: 10
 
 AUC contra default em 12 meses (própria = amostra de cada medida; interseção = linhas com todas as medidas):
   medida                 n defaults     AUC    n inter. defaults AUC inter.
-  DD                  9212      172   0.802        8237      108      0.825
-  PD_RN               9212      172   0.802        8237      108      0.825
-  PD_RW               9212      172   0.803        8237      108      0.826
-  Altman Z'           9139      168   0.764        8237      108      0.766
-  Altman Z''          9139      168   0.808        8237      108      0.802
-  Altman Z''-EM       9139      168   0.808        8237      108      0.802
-  Springate           9139      168   0.779        8237      108      0.790
-  Zmijewski           9139      168   0.792        8237      108      0.778
-  Kanitz              8237      108   0.777        8237      108      0.777
+  DD                  9328      173   0.831        8355      109      0.831
+  PD_RN               9328      173   0.831        8355      109      0.831
+  PD_RW               9328      173   0.831        8355      109      0.832
+  Altman Z'           9257      169   0.766        8355      109      0.770
+  Altman Z''          9257      169   0.810        8355      109      0.804
+  Altman Z''-EM       9257      169   0.810        8355      109      0.804
+  Springate           9257      169   0.779        8355      109      0.789
+  Zmijewski           9257      169   0.802        8355      109      0.795
+  Kanitz              8355      109   0.769        8355      109      0.769
   Altman Z               0        0       –           0        0          –
 
 Taxa observada de default em 12 meses por faixa de PD_RN (P), com Wilson 95%; Q = PD_RN média da faixa:
   faixa          n defaults        P          Wilson 95%        Q     Q/P
-  < 0,1%      5759       37    0.64%       0.47% a 0.88%    0.01%    0.01
-  0,1–1%      1089       11    1.01%       0.56% a 1.80%    0.40%    0.39
-  1–5%         882       16    1.81%       1.12% a 2.93%    2.48%    1.37
-  5–20%        697       33    4.73%       3.39% a 6.57%    9.99%    2.11
-  > 20%        785       75    9.55%      7.69% a 11.81%   57.85%    6.06
+  < 0,1%      5770       30    0.52%       0.36% a 0.74%    0.01%    0.01
+  0,1–1%      1113        9    0.81%       0.43% a 1.53%    0.40%    0.50
+  1–5%         905       15    1.66%       1.01% a 2.72%    2.49%    1.50
+  5–20%        715       34    4.76%       3.42% a 6.57%    9.93%    2.09
+  > 20%        825       85   10.30%      8.41% a 12.56%   58.90%    5.72
 
 Trajetória trimestral, 2021–2023 (DD / PD_RN):
-        data                               Americanas              Oi           Light                   Gol                  Azul
-  2021-03-31 sem KMV (qtd inconsistente (P/VPA > 50)) fora da amostra     2.29 / 1.1% sem KMV (sem cotação) sem KMV (sem cotação)
-  2021-06-30 sem KMV (qtd inconsistente (P/VPA > 50)) fora da amostra     2.72 / 0.3% sem KMV (sem cotação) sem KMV (sem cotação)
-  2021-09-30                              2.13 / 1.7% fora da amostra     2.42 / 0.8% sem KMV (sem cotação) sem KMV (sem cotação)
-  2021-12-31                              2.05 / 2.0%    0.90 / 18.3%     2.28 / 1.1% sem KMV (sem cotação) sem KMV (sem cotação)
-  2022-03-31                              2.18 / 1.5%     1.39 / 8.3%     2.19 / 1.4% sem KMV (sem cotação) sem KMV (sem cotação)
-  2022-06-30                             1.06 / 14.5%    0.96 / 16.8%    1.20 / 11.4% sem KMV (sem cotação) sem KMV (sem cotação)
-  2022-09-30                              1.30 / 9.6%    0.73 / 23.3%    1.15 / 12.5% sem KMV (sem cotação) sem KMV (sem cotação)
-  2022-12-31                             0.79 / 21.6% fora da amostra    1.13 / 12.9% sem KMV (sem cotação) sem KMV (sem cotação)
-  2023-03-31                          fora da amostra fora da amostra    0.41 / 34.1% sem KMV (sem cotação) sem KMV (sem cotação)
-  2023-06-30                          fora da amostra fora da amostra fora da amostra sem KMV (sem cotação) sem KMV (sem cotação)
-  2023-09-30                          fora da amostra fora da amostra fora da amostra sem KMV (sem cotação) sem KMV (sem cotação)
-  2023-12-31                          fora da amostra fora da amostra fora da amostra sem KMV (sem cotação) sem KMV (sem cotação)
+        data      Americanas              Oi           Light                   Gol                  Azul
+  2021-03-31     2.41 / 0.8% fora da amostra     2.29 / 1.1% sem KMV (sem cotação) sem KMV (sem cotação)
+  2021-06-30     4.01 / 0.0% fora da amostra     2.72 / 0.3% sem KMV (sem cotação) sem KMV (sem cotação)
+  2021-09-30     2.13 / 1.7% fora da amostra     2.42 / 0.8% sem KMV (sem cotação) sem KMV (sem cotação)
+  2021-12-31     2.05 / 2.0%    0.90 / 18.3%     2.28 / 1.1% sem KMV (sem cotação) sem KMV (sem cotação)
+  2022-03-31     2.18 / 1.5%     1.39 / 8.3%     2.19 / 1.4% sem KMV (sem cotação) sem KMV (sem cotação)
+  2022-06-30    1.06 / 14.5%    0.96 / 16.8%    1.20 / 11.4% sem KMV (sem cotação) sem KMV (sem cotação)
+  2022-09-30     1.30 / 9.6%    0.73 / 23.3%    1.15 / 12.5% sem KMV (sem cotação) sem KMV (sem cotação)
+  2022-12-31    0.79 / 21.6% fora da amostra    1.13 / 12.9% sem KMV (sem cotação) sem KMV (sem cotação)
+  2023-03-31 fora da amostra fora da amostra    0.41 / 34.1% sem KMV (sem cotação) sem KMV (sem cotação)
+  2023-06-30 fora da amostra fora da amostra fora da amostra sem KMV (sem cotação) sem KMV (sem cotação)
+  2023-09-30 fora da amostra fora da amostra fora da amostra sem KMV (sem cotação) sem KMV (sem cotação)
+  2023-12-31 fora da amostra fora da amostra fora da amostra sem KMV (sem cotação) sem KMV (sem cotação)
   (fora da amostra = sem ação listada na data ou episódio de default em curso; sem KMV = excluída, com o motivo)
 
 Consistência: painel de 2026-09-30 contra a rodada diária de 2026-12-04 (222 companhias em comum): mediana da diferença de DD (painel − diária) 1.013, mediana do módulo 1.088, intervalo interquartil [0.441; 1.527], Spearman entre os DD 0.920.
+
+Comparação controlada (mesmo balanço e mesma quantidade da rodada diária de 2026-12-04, preços e CDI do painel em 2026-09-30; 222 companhias): mediana da diferença de DD controlado − painel -0.011 (módulo 0.042), efeito das fontes do painel (balanço point-in-time, FRE, preços); controlado − diária 0.909 (módulo 0.998), efeito de o mercado ter andado até a rodada. Sem as 5 companhias com evento de quantidade na janela da rodada diária (217 restantes): controlado − painel -0.011 (módulo 0.040), controlado − diária 0.922 (módulo 1.015).

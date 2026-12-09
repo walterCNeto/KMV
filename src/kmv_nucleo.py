@@ -50,10 +50,12 @@ def limpa_precos(P):
     P['vfin'] = P.close * P.volume
     return P, REM
 
-def normaliza_qtd(qs, ds, sh, PL, preco):
+def normaliza_qtd(qs, ds, sh, PL, preco, encadeia=False):
     """Retorna (qs, ds, k_latest, fonte, eventos_escala): quantidades normalizadas dos ITR/DFP (k ∈ {0,3,6}); `sh` = ações do Yahoo (NaN se não houver).
     Mais recente: k que aproxima q·10^k das ações do Yahoo (resíduo < ln 3); senão P/B em [0,05; 50]; senão k = 0 sem validação.
-    Anteriores: k que aproxima da mais recente normalizada; resíduo > ln 1000 descarta o trimestre."""
+    Anteriores: k que aproxima da mais recente normalizada; resíduo > ln 1000 descarta o trimestre.
+    encadeia=True (painel histórico): cada quantidade se compara à vizinha posterior já normalizada, e não à mais recente; com a quantidade variando mais de ~30× no histórico (diluição de reestruturação,
+    fusão com grupamento) a referência fixa escolhe a escala errada nos trimestres antigos. A rodada diária usa a referência fixa (encadeia=False)."""
     ql = qs[-1]; k0, fonte = 0, 'sem validação'
     if np.isfinite(sh):
         kk = min((0, 3, 6), key=lambda k: abs(np.log(ql * 10.0 ** k / sh)))
@@ -70,6 +72,7 @@ def normaliza_qtd(qs, ds, sh, PL, preco):
             esc.append(dict(tipo='qtd descartada', data=ds[i], k=np.nan, dt_ant=ds[i], dt_novo=ds[i], dq=np.nan, descartado=True)); continue
         if k: esc.append(dict(tipo='escala', data=ds[i], k=k, dt_ant=ds[i], dt_novo=ds[i], dq=np.nan, descartado=False))
         out_q.insert(0, qs[i] * 10.0 ** k); out_d.insert(0, ds[i])
+        if encadeia: ref = out_q[0]
     return out_q, out_d, k0, fonte, esc
 
 def detecta_eventos(qs, ds, lr, cal):
