@@ -118,18 +118,18 @@ def roa_anualizado(ll_trim, at):
     return (None if r is None else 4.0 * r), m
 
 def z_estabilidade(roas, pl, at):
-    """Z de estabilidade (Boyd-Graham): (ROA + PL/AT) / σ(ROA). `roas`: ROA trimestral anualizado dos últimos 12 trimestres, em ordem cronológica
-    (o último é o do balanço); mínimo 8 observações. Devolve (valor, motivo, z com o ROA médio da janela no numerador)."""
+    """Z de estabilidade (Boyd e Graham, 1986): (ROA + PL/AT) / σ(ROA). O principal usa o ROA médio da janela de 12 trimestres (Laeven e Levine, 2009);
+    a variante com o ROA do trimestre do balanço no numerador sai à parte. `roas`: ROA trimestral anualizado em ordem cronológica (o último é o do balanço),
+    mínimo 8 observações. Devolve (z com ROA médio, motivo, z com ROA do trimestre)."""
     r = [x for x in roas if _v(x) is not None]
     if len(r) < ZESTAB_MIN: return None, f'menos de {ZESTAB_MIN} trimestres de ROA na janela de {ZESTAB_JANELA} ({len(r)})', None
     if _v(roas[-1]) is None: return None, 'ROA do trimestre ausente', None
     if _v(pl) is None: return None, 'PL ausente', None
     if _v(at) is None or at <= 0: return None, 'AT ausente ou ≤ 0', None
     cap = float(pl) / float(at)  # PL negativo é válido aqui (capital/ativo negativo)
-    s = float(np.std(r[-ZESTAB_JANELA:], ddof=1))
+    r = r[-ZESTAB_JANELA:]; s = float(np.std(r, ddof=1))
     if s < 1e-12: return None, 'σ(ROA) = 0', None
-    r = r[-ZESTAB_JANELA:]
-    return (roas[-1] + cap) / s, None, (float(np.mean(r)) + cap) / s
+    return (float(np.mean(r)) + cap) / s, None, (roas[-1] + cap) / s
 
 # --------------------------------------------------------------------------------------------- zonas
 def zona3(z, cortes, nomes):
@@ -202,8 +202,8 @@ def escora_balancos(B, financeira, E=None):
 
 def z_estab_painel(B, fin):
     """Z de estabilidade por balanço de financeiras: janela de 12 trimestres (mín. 8) de ROA trimestral anualizado até o balanço, só com balanços já
-    recebidos (dt_receb ≤ dt_receb do balanço). Retorna DataFrame (z_estab, zona, motivo, z_estab_roa_medio) indexado como B."""
-    out = pd.DataFrame(index=B.index, columns=['z_estab', 'motivo_z_estab', 'z_estab_roa_medio'], dtype=object)
+    recebidos (dt_receb ≤ dt_receb do balanço). Retorna DataFrame (z_estab com ROA médio da janela, zona, motivo, z_estab_roa_trim) indexado como B."""
+    out = pd.DataFrame(index=B.index, columns=['z_estab', 'motivo_z_estab', 'z_estab_roa_trim'], dtype=object)
     out['motivo_z_estab'] = MOTIVO_NAO_FIN
     sel = B[fin.values] if hasattr(fin, 'values') else B
     for _, g in sel.sort_values('dt_refer').groupby('cnpj'):
@@ -214,10 +214,10 @@ def z_estab_painel(B, fin):
             ok = [(g.dt_refer.iloc[k] > ini) and (g.dt_receb.iloc[k] <= r.dt_receb) for k in range(j + 1)]
             janela = [roa[k] for k in range(j + 1) if ok[k]][-ZESTAB_JANELA:]
             # a série precisa terminar no balanço atual
-            if not ok[j]: z, m, zm = None, 'balanço fora da janela', None
-            else: z, m, zm = z_estabilidade(janela, r.PL, r.AT)
-            out.at[idx, 'z_estab'] = z; out.at[idx, 'motivo_z_estab'] = m; out.at[idx, 'z_estab_roa_medio'] = zm
-    out['z_estab'] = out.z_estab.astype(float); out['z_estab_roa_medio'] = out.z_estab_roa_medio.astype(float)
+            if not ok[j]: z, m, zt = None, 'balanço fora da janela', None
+            else: z, m, zt = z_estabilidade(janela, r.PL, r.AT)
+            out.at[idx, 'z_estab'] = z; out.at[idx, 'motivo_z_estab'] = m; out.at[idx, 'z_estab_roa_trim'] = zt
+    out['z_estab'] = out.z_estab.astype(float); out['z_estab_roa_trim'] = out.z_estab_roa_trim.astype(float)
     out['zona_z_estab'] = [zona_z_estab(None if pd.isna(z) else z) for z in out.z_estab]
     return out
 
@@ -268,7 +268,7 @@ def painel(BAL, cad, tickers, precos):
 COLS_ESCORES = [c for k in SCORES for c in (k, f'zona_{k}', f'motivo_{k}')]
 COLS_SAIDA = ['cnpj', 'ticker', 'setor', 'financeira', 'doc', 'tipo', 'plano', 'data_balanco', 'dt_receb', 'AT', 'PL', 'E_mercado'] + \
              [c for k in SCORES for c in ((k, f'zona_{k}', 'rating_altman_zem', f'motivo_{k}') if k == 'altman_zem' else (k, f'zona_{k}', f'motivo_{k}'))] + \
-             ['z_estab_roa_medio', 'quintil_z_estab', 'motivo_geral']
+             ['z_estab_roa_trim', 'quintil_z_estab', 'motivo_geral']
 
 def le_cadastro(raw_cad, tickers):
     """Todas as companhias do cadastro da CVM (cnpj, nome, setor, situação, financeira). Financeira = setor financeiro ou ticker em FIN_TICKERS."""
@@ -310,7 +310,7 @@ def corte(P, cad, data_base, resultado, tickers):
     C.loc[velho, 'motivo_geral'] = [f'balanço defasado ({d.date()}, mais de {JANELA_CORTE_MESES} meses antes da data-base): escores vazios' for d in C.dt_refer[velho]]
     for k in SCORES:
         C.loc[velho, [k, f'zona_{k}']] = np.nan; C.loc[velho, f'motivo_{k}'] = 'balanço defasado'
-    C.loc[velho, ['rating_altman_zem', 'z_estab_roa_medio']] = np.nan
+    C.loc[velho, ['rating_altman_zem', 'z_estab_roa_trim']] = np.nan
     C['quintil_z_estab'] = quintis(C.z_estab)
     return C
 

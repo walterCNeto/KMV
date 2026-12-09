@@ -185,6 +185,83 @@ put('TextoLimiteQtd',
         f"Depois da correção, {extenso(len(resid))} companhias permanecem com razão fora de $[1/3,\\,3]$: {junta(esc(t) for t in resid.ticker)}. ")
      + 'Para units (sufixo 11), a comparação não se aplica e elas foram desconsideradas nesse teste.'))
 
+# ------------------------------------------------------------------ escores contábeis e matrizes de PD (src/escores.py, src/matrizes.py)
+import glob as _glob, matrizes as _mz
+_fm = f'{H}/matrizes_{DATA}.csv'
+if not os.path.exists(_fm):
+    _c = sorted(_glob.glob(f'{H}/matrizes_*.csv')); _fm = _c[-1] if _c else None
+if _fm is None: raise SystemExit('sem saida/historico/matrizes_*.csv: rode run_all.py')
+MZ = pd.read_csv(_fm, dtype={'linha': str, 'coluna': str}, keep_default_na=False, na_values=['']); MZ['coluna'] = MZ.coluna.fillna('')
+NOME_ESC = {'altman_z': "Altman $Z$", 'altman_zl': "Altman $Z'$", 'altman_zll': "Altman $Z''$", 'altman_zem': "Altman $Z''$-EM", 'springate': 'Springate',
+            'zmijewski': 'Zmijewski', 'kanitz': 'Kanitz', 'z_estab': '$Z$ de estabilidade'}
+def mzv(escore, tipo, linha, coluna, metrica):
+    x = MZ[(MZ.escore == escore) & (MZ.tipo_matriz == tipo) & (MZ.linha == linha) & (MZ.coluna == coluna) & (MZ.metrica == metrica)]
+    return float(x.valor.iloc[0]) if len(x) else float('nan')
+def p1(x): return '--' if pd.isna(x) else formato.num(100 * x, 1).replace(',', '{,}') + '\\%'
+FAIXAS = [f for _, _, f in _mz.FAIXAS_PD]
+def tex_faixa(f): return f.replace('<', '$<$').replace('>', '$>$').replace('%', '\\%').replace(',', '{,}').replace('–', '--')
+def tex_zona(z): return z.replace('<', '$<$').replace('>', '$>$').replace('–', '--')
+
+# concordância (zona do escore × faixa de PD_RN), corte atual
+for k, arq in (('altman_zem', 'tab_conc_zem'), ('kanitz', 'tab_conc_kanitz')):
+    L = ['\\begin{tabular}{lr' + 'r' * len(FAIXAS) + '}', '\\toprule', 'Zona & $n$ & ' + ' & '.join(f'PD$_{{RN}}$ {tex_faixa(f)}' for f in FAIXAS) + ' \\\\', '\\midrule']
+    for z in _mz.ORDEM_ZONAS[k]:
+        tot = int(sum(mzv(k, 'b_concordancia', z, f, 'n') for f in FAIXAS))
+        L.append(f'{z} & {tot}$^{{\\dagger}}$ & ' .replace('$^{\\dagger}$', '$^{\\dagger}$' if tot < _mz.N_MIN else '') + ' & '.join(f"{int(mzv(k, 'b_concordancia', z, f, 'n'))} ({p1(mzv(k, 'b_concordancia', z, f, 'pct_linha'))})" for f in FAIXAS) + ' \\\\')
+    L += ['\\bottomrule', '\\end{tabular}']
+    open(f'{OUT}/tex/{arq}.tex', 'w', encoding='utf-8').write('\n'.join(L))
+
+# taxa de default observada por zona (painel), com intervalo de Wilson
+L = ['\\begin{tabular}{llrrrl}', '\\toprule', 'Escore & Zona & Balanços & Defaults & Taxa (\\%) & IC 95\\% (Wilson) \\\\', '\\midrule']
+for k in NOME_ESC:
+    for i, z in enumerate(_mz.ORDEM_ZONAS[k] + ['Total']):
+        n = int(mzv(k, 'c_painel_taxa', z, '', 'n_balancos')); d = int(mzv(k, 'c_painel_taxa', z, '', 'n_defaults'))
+        L.append(f"{NOME_ESC[k] if i == 0 else ''} & {tex_zona(z)} & {n}{'$^{\\dagger}$' if n < _mz.N_MIN else ''} & {d} & {pl(mzv(k, 'c_painel_taxa', z, '', 'taxa'))} & "
+                 f"{pl(mzv(k, 'c_painel_taxa', z, '', 'wilson_inf'))} a {pl(mzv(k, 'c_painel_taxa', z, '', 'wilson_sup'))} \\\\")
+    L.append('\\midrule' if k != 'z_estab' else '')
+L = L[:-1] + ['\\bottomrule', '\\end{tabular}']
+open(f'{OUT}/tex/tab_taxa_zonas.tex', 'w', encoding='utf-8').write('\n'.join(L))
+
+# AUC: escores no painel e no corte (grupo de referência), ao lado da PD_RN e da PD_RW
+L = ['\\begin{tabular}{lrrr}', '\\toprule', 'Medida & AUC (painel) & Defaults (painel) & AUC (corte) \\\\', '\\midrule']
+for k in list(NOME_ESC) + ['z_estab_roa_trim']:
+    nome_k = NOME_ESC.get(k, '$Z$ de estab. (ROA do trimestre)')
+    a_p, a_c = mzv(k, 'd_auc', 'painel', '', 'auc'), mzv(k, 'd_auc', 'corte', '', 'auc'); nd = mzv(k, 'd_auc', 'painel', '', 'n_defaults')
+    L.append(f"{nome_k} & {n3(a_p)} & {int(nd) if nd == nd else '--'} & {n3(a_c)} \\\\")
+L += ['\\midrule'] + [f"PD$_{{{r}}}$ (Merton/KMV) & -- & -- & {n3(mzv('PD_' + r, 'd_auc', 'corte', '', 'auc'))} \\\\" for r in ('RN', 'RW')] + ['\\bottomrule', '\\end{tabular}']
+open(f'{OUT}/tex/tab_auc.tex', 'w', encoding='utf-8').write('\n'.join(L))
+
+# macros do texto
+def _n(k, z, m, t='c_painel_taxa'): return mzv(k, t, z, '', m)
+for k, v in dict(
+        EscNPainel=int(_n('altman_zll', 'Total', 'n_balancos')), EscNDefPainel=int(_n('altman_zll', 'Total', 'n_defaults')), EscTaxaPainel=pl(_n('altman_zll', 'Total', 'taxa')),
+        EscNFinPainel=int(_n('z_estab', 'Total', 'n_balancos')), EscNDefFin=int(_n('z_estab', 'Total', 'n_defaults')),
+        EscNDefBase=int(len(pd.read_csv(f'{H}/eventos_credito.csv', dtype=str).query("situacao == 'default' and terceiro != 'True'"))),
+        AucZemPainel=mzv('altman_zem', 'd_auc', 'painel', '', 'auc'), AucZemCorte=mzv('altman_zem', 'd_auc', 'corte', '', 'auc'),
+        AucKanitzPainel=mzv('kanitz', 'd_auc', 'painel', '', 'auc'), AucKanitzCorte=mzv('kanitz', 'd_auc', 'corte', '', 'auc'),
+        AucZlPainel=mzv('altman_zl', 'd_auc', 'painel', '', 'auc'), AucSpringatePainel=mzv('springate', 'd_auc', 'painel', '', 'auc'), AucZmijPainel=mzv('zmijewski', 'd_auc', 'painel', '', 'auc'),
+        AucEscRn=mzv('PD_RN', 'd_auc', 'corte', '', 'auc'), AucEscRw=mzv('PD_RW', 'd_auc', 'corte', '', 'auc'),
+        SpZem=mzv('altman_zem', 'b_spearman', 'altman_zem × DD', '', 'rho'), SpKanitz=mzv('kanitz', 'b_spearman', 'kanitz × DD', '', 'rho'),
+        TaxaZemDistress=pl(_n('altman_zem', 'distress', 'taxa')), TaxaZemSegura=pl(_n('altman_zem', 'segura', 'taxa')), TaxaZemCinzenta=pl(_n('altman_zem', 'cinzenta', 'taxa')),
+        QZemDistress=pl(mzv('altman_zem', 'c_comparacao_PQ', 'distress', '', 'PD_RN_media_Q')), QZemSegura=pl(mzv('altman_zem', 'c_comparacao_PQ', 'segura', '', 'PD_RN_media_Q')),
+        TaxaKanitzIns=pl(_n('kanitz', 'insolvente', 'taxa')), TaxaKanitzSol=pl(_n('kanitz', 'solvente', 'taxa')),
+        NKanitzIns=int(_n('kanitz', 'insolvente', 'n', 'a_corte_zona')), NKanitzCorte=int(sum(_n('kanitz', z, 'n', 'a_corte_zona') for z in _mz.ORDEM_ZONAS['kanitz'])),
+        NZemDistressCorte=int(_n('altman_zem', 'distress', 'n', 'a_corte_zona')), NZemCorte=int(sum(_n('altman_zem', z, 'n', 'a_corte_zona') for z in _mz.ORDEM_ZONAS['altman_zem'])),
+        ZemDistressFaixaAlta=p1(mzv('altman_zem', 'b_concordancia', 'distress', '> 20%', 'pct_linha')), ZemSeguraFaixaBaixa=p1(mzv('altman_zem', 'b_concordancia', 'segura', '< 0,1%', 'pct_linha')),
+        ).items(): put(k, v)
+
+# Americanas: escores no último balanço recebido antes do default
+_pn = pd.read_parquet(f'{H}/escores_painel.parquet'); _am = R[R.raiz == 'AMER'].cnpj
+_d = DEF[DEF.cnpj.isin(_am)].sort_values('data_evento')
+if len(_d):
+    _dd = _d.data_evento.iloc[0]; _x = _pn[(_pn.cnpj.isin(_am)) & (pd.to_datetime(_pn.dt_receb) < _dd)].sort_values('dt_receb').iloc[-1]
+    for k, v in dict(AmerDefault=data_longa(_dd), AmerBalanco=data_longa(_x.data_balanco), AmerRecebido=data_longa(_x.dt_receb), AmerZll=_x.altman_zll, AmerZonaZll=_x.zona_altman_zll,
+                     AmerZem=_x.altman_zem, AmerZonaZem=_x.zona_altman_zem, AmerRating=_x.rating_altman_zem, AmerSpringate=_x.springate, AmerZonaSpringate=_x.zona_springate,
+                     AmerZmij=_x.zmijewski, AmerKanitz=_x.kanitz, AmerZonaKanitz=_x.zona_kanitz).items(): put(k, v)
+else:
+    for k in ('AmerDefault', 'AmerBalanco', 'AmerRecebido', 'AmerZll', 'AmerZonaZll', 'AmerZem', 'AmerZonaZem', 'AmerRating', 'AmerSpringate', 'AmerZonaSpringate', 'AmerZmij', 'AmerKanitz', 'AmerZonaKanitz'): put(k, '--')
+
+
 # nomes de macro: só letras e sem colisão
 with open(f'{OUT}/tex/stats.tex', 'w', encoding='utf-8') as f:
     for k, v in M.items(): f.write(f'\\newcommand{{\\st{k}}}{{{v}}}\n')

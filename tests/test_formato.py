@@ -65,3 +65,10 @@ def test_auto_e_exato():
     assert exato(4231045123.456, 'brl') == 'R$ 4.231.045.123,46'
     assert exato(0.4239819, 'pct') == '42,398190%'
     assert exato(8.618999, 'num') == '8,618999' and exato(np.nan, 'pct') == '–'
+
+
+def test_escores_com_3_casas_e_taxas_em_pct():
+    from formato import esc3
+    assert esc3(2.39645) == '2,396' and esc3(-1234.5678) == f'{MENOS}1.234,568' and esc3(None) == '–'
+    assert tipo_coluna('altman_zll') == 'esc' and tipo_coluna('z_estab_roa_trim') == 'esc' and tipo_coluna('taxa') == 'pct' and tipo_coluna('wilson_sup') == 'pct'
+    assert pct(0.0166) == '1,66%'

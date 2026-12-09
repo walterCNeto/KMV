@@ -105,25 +105,22 @@ print(len(tk), 'tickers;', len(emp), 'empresas;', emp.dt_bal.value_counts().head
 print(emp.fonte.value_counts().to_dict())
 
 # --- demonstrações para os escores contábeis (src/escores.py): BPA, BPP e DRE (consolidado; individual como reserva) do ITR (2011+) e da DFP (2010+),
-#     com DT_REFER e DT_RECEB. Cada ano vem do zip da CVM (lido em memória) e fica em cache em raw/escores/; os dois últimos anos são rebaixados a cada dia.
+#     com DT_REFER e DT_RECEB. Cada ano vem do zip da CVM em raw/zips/ (src/cvm_zip.py) e fica em cache em raw/escores/; os dois últimos anos são refeitos quando o zip é rebaixado.
 import io, os, time, urllib.error, urllib.request, zipfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import balancos
+import balancos, cvm_zip
 CVM_URL = 'https://dados.cvm.gov.br/dados/CIA_ABERTA/DOC'; ANO_INI = {'itr': 2011, 'dfp': 2010}
 CACHE = os.path.join(RAW, 'escores'); os.makedirs(CACHE, exist_ok=True)
 ESCALA = {'MIL': 1e3, 'UNIDADE': 1.0}
 
 def _zip(doc, ano):
-    req = urllib.request.Request(f'{CVM_URL}/{doc.upper()}/DADOS/{doc}_cia_aberta_{ano}.zip', headers={'User-Agent': 'kmv-pipeline'})
-    for tent in range(3):
-        try:
-            with urllib.request.urlopen(req, timeout=180) as r: return zipfile.ZipFile(io.BytesIO(r.read()))
-        except urllib.error.HTTPError as e:
-            if e.code == 404: return None
-            if tent == 2: raise
-        except Exception:
-            if tent == 2: raise
-        time.sleep(5 * (tent + 1))
+    """(zip aberto, baixado agora) do ITR/DFP; compartilha raw/zips/ com run_all.py. Anos antigos só baixam se faltar; os dois últimos seguem a regra de src/cvm_zip.py."""
+    nome = f'{doc}_cia_aberta_{ano}'
+    try: path, novo = cvm_zip.obtem_zip(f'{CVM_URL}/{doc.upper()}/DADOS/{nome}.zip', os.path.join(RAW, 'zips', nome + '.zip'), recente=ano >= ANO - 1)
+    except urllib.error.HTTPError as e:
+        if e.code == 404: return None, False
+        raise
+    return zipfile.ZipFile(path), novo
 
 def _csv(z, doc, ano, nome, **kw):
     """Lê um CSV do zip em pedaços (latin-1, tudo texto)."""
@@ -132,7 +129,7 @@ def _csv(z, doc, ano, nome, **kw):
 
 def le_ano(doc, ano):
     """(linhas longas das demonstrações, cabeçalho com DT_RECEB e composição de capital) de um ITR/DFP anual; None se o zip não existe."""
-    z = _zip(doc, ano)
+    z, _ = _zip(doc, ano)
     if z is None: return None
     H = pd.concat(_csv(z, doc, ano, '')).rename(columns={'CNPJ_CIA': 'cnpj', 'DT_REFER': 'dt_refer', 'VERSAO': 'versao', 'DT_RECEB': 'dt_receb'})[['cnpj', 'dt_refer', 'versao', 'dt_receb']]
     H['doc'] = doc.upper()
@@ -159,19 +156,21 @@ def le_ano(doc, ano):
 def carrega_demonstracoes():
     Ls, Hs = [], []
     for doc in ('itr', 'dfp'):
-        for ano in range(ANO_INI[doc], (ANO if doc == 'itr' else ANO - 1) + 1):
+        for ano in range(ANO_INI[doc], ANO + 1):  # a DFP do ano corrente existe para exercícios que não fecham em dezembro
             f_l, f_h = f'{CACHE}/{doc}_{ano}_linhas.parquet', f'{CACHE}/{doc}_{ano}_cab.parquet'
-            recente = ano >= ANO - 1
             ok = os.path.exists(f_l) and os.path.exists(f_h)
-            if ok and (not recente or time.time() - os.path.getmtime(f_l) < 20 * 3600):  # anos antigos: cache; recentes: rebaixados a cada dia
-                pass
-            else:
+            if ano >= ANO - 1:  # anos recentes: confere o zip (rebaixa se > 1 dia ou mudou no servidor) e refaz o cache se o zip é mais novo
+                try:
+                    z, novo = _zip(doc, ano)
+                    zp = os.path.join(RAW, 'zips', f'{doc}_cia_aberta_{ano}.zip')
+                    if z is not None and (novo or not ok or os.path.getmtime(zp) > os.path.getmtime(f_l)): ok = False
+                except Exception as e: print(f'AVISO: {doc.upper()} {ano} não conferido ({e!r:.100}); ' + ('usando o cache' if ok else 'ano ausente'))
+            if not ok:
                 try: r = le_ano(doc, ano)
                 except Exception as e:
-                    print(f'AVISO: {doc.upper()} {ano} não baixado ({e!r:.100}); ' + ('usando o cache' if ok else 'ano ausente')); r = None
-                if r is not None:
-                    r[0].to_parquet(f_l, index=False); r[1].to_parquet(f_h, index=False); ok = True
-                elif not ok: continue
+                    print(f'AVISO: {doc.upper()} {ano} não baixado ({e!r:.100}); ano ausente'); r = None
+                if r is None: continue
+                r[0].to_parquet(f_l, index=False); r[1].to_parquet(f_h, index=False)
             Ls.append(pd.read_parquet(f_l)); Hs.append(pd.read_parquet(f_h))
     return pd.concat(Ls, ignore_index=True), pd.concat(Hs, ignore_index=True)
 

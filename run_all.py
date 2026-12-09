@@ -2,11 +2,13 @@
     pip install -r requirements.txt
     python run_all.py [--artigo]
 Gera saida/KMV_B3_<data>.xlsx; com --artigo, também o PDF saida/artigo/KMV_B3_artigo.pdf (artigo/gerar_artigo.py)."""
-import datetime as dt, glob, io, json, os, subprocess, sys, time, urllib.request, zipfile
+import datetime as dt, glob, io, json, os, shutil, subprocess, sys, time, urllib.error, urllib.request, zipfile
 import pandas as pd, yfinance as yf
 
 os.environ.setdefault('PYTHONIOENCODING', 'utf-8')  # saída UTF-8 também em subprocessos
 BASE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(BASE, 'src'))
+import cvm_zip
 RAW, WORK, OUT = (os.path.join(BASE, d) for d in ('raw', 'work', 'saida'))
 for d in (RAW, WORK, OUT): os.makedirs(d, exist_ok=True)
 CVM = 'https://dados.cvm.gov.br/dados/CIA_ABERTA'
@@ -31,11 +33,22 @@ def baixa_zip(rel, nome):
     if not os.path.isdir(dest):
         print('baixando', rel); zipfile.ZipFile(io.BytesIO(get(f'{CVM}/{rel}'))).extractall(dest)
 
+def baixa_zip_recente(rel, nome, extrai=True):
+    """ITR/DFP do ano corrente e do anterior: rebaixa a cada rodada se o zip local tem mais de 1 dia ou mudou no servidor (src/cvm_zip.py); o zip em
+    raw/zips/ é o mesmo que build_cvm.py usa para os escores. Só se extrai o que o KMV lê (ITR do ano corrente, DFP do ano anterior); ao baixar de novo, a pasta é refeita."""
+    zp, novo = cvm_zip.obtem_zip(f'{CVM}/{rel}', os.path.join(RAW, 'zips', f'{nome}.zip'), recente=True)
+    dest = os.path.join(RAW, nome)
+    if extrai and (novo or not os.path.isdir(dest)):
+        print('extraindo', rel, '(zip novo)' if novo else '(pasta ausente)'); shutil.rmtree(dest, ignore_errors=True); zipfile.ZipFile(zp).extractall(dest)
+
 # 1) CVM: FCA (ano e ano-1), ITR do ano, DFP do ano-1, cadastro
 baixa_zip(f'DOC/FCA/DADOS/fca_cia_aberta_{ano}.zip', f'fca_cia_aberta_{ano}')
 baixa_zip(f'DOC/FCA/DADOS/fca_cia_aberta_{ano-1}.zip', f'fca_cia_aberta_{ano-1}')
-baixa_zip(f'DOC/ITR/DADOS/itr_cia_aberta_{ano}.zip', f'itr_cia_aberta_{ano}')
-baixa_zip(f'DOC/DFP/DADOS/dfp_cia_aberta_{ano-1}.zip', f'dfp_cia_aberta_{ano-1}')
+for _a in (ano, ano - 1):  # ITR e DFP do ano corrente e do anterior (o que ainda não existe, como a DFP do ano corrente, é ignorado)
+    for _doc in ('ITR', 'DFP'):
+        try: baixa_zip_recente(f'DOC/{_doc}/DADOS/{_doc.lower()}_cia_aberta_{_a}.zip', f'{_doc.lower()}_cia_aberta_{_a}', extrai=(_doc, _a) in (('ITR', ano), ('DFP', ano - 1)))
+        except urllib.error.HTTPError as e:
+            if e.code != 404: raise
 cad = os.path.join(RAW, 'cad_cia_aberta.csv')
 if not os.path.exists(cad): open(cad, 'wb').write(get(f'{CVM}/CAD/DADOS/cad_cia_aberta.csv'))
 subprocess.run([sys.executable, os.path.join(BASE, 'src', 'build_cvm.py'), RAW, WORK, str(ano)], check=True)
@@ -159,7 +172,6 @@ if mot: falha(mot)
 
 # 4a) Eventos de crédito (IPE da CVM, 2010-hoje): work/eventos_credito.csv e saida/historico/{eventos_credito,defaults}.csv; só depois das verificações (nada em saida/historico antes delas)
 subprocess.run([sys.executable, os.path.join(BASE, 'src', 'eventos_credito.py'), BASE])
-subprocess.run([sys.executable, os.path.join(BASE, 'src', 'relatorio.py'), WORK, OUT, cdi['valor'], cdi['data'], str(PREMIO)], check=True)
 
 # 5) Histórico: resultado completo + preços dos tickers usados (sobrescreve se a data já existir)
 ult = max(PP.date).isoformat()
@@ -179,6 +191,11 @@ print('histórico:', ult)
 # 5a) Escores contábeis (src/escores.py): corte atual saida/historico/escores_<data-base>.csv e painel saida/historico/escores_painel.parquet; só depois das verificações de qualidade
 r = subprocess.run([sys.executable, os.path.join(BASE, 'src', 'escores.py'), BASE, ult])
 if r.returncode != 0: print('AVISO: cálculo dos escores contábeis falhou (código', r.returncode, '); o restante da rodada está salvo.')
+else:  # matrizes de PD por escore (src/matrizes.py): saida/historico/matrizes_<data-base>.csv
+    r = subprocess.run([sys.executable, os.path.join(BASE, 'src', 'matrizes.py'), BASE, ult])
+    if r.returncode != 0: print('AVISO: matrizes de PD por escore falharam (código', r.returncode, '); o restante da rodada está salvo.')
+# 5b) Planilha (inclui as abas de escores e matrizes, por isso vem depois delas)
+subprocess.run([sys.executable, os.path.join(BASE, 'src', 'relatorio.py'), WORK, OUT, cdi['valor'], cdi['data'], str(PREMIO)], check=True)
 _f = os.path.join(HIST, 'ultima_falha.txt')
 if os.path.exists(_f): os.remove(_f)  # rodada boa: apaga o aviso de falha anterior
 

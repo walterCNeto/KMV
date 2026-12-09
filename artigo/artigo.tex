@@ -36,7 +36,7 @@ Os modelos estruturais de risco de crédito tratam o patrimônio líquido de uma
 
 O objetivo deste trabalho é aplicar o modelo, de forma reprodutível e com dados públicos, ao universo das companhias abertas não financeiras brasileiras, e documentar as escolhas de tratamento de dados. Três aspectos merecem atenção no caso brasileiro, como a taxa livre de risco elevada (CDI de \stCdi\% ao ano na data-base), a baixa liquidez de parte das ações listadas e a qualidade heterogênea dos dados cadastrais, em especial das quantidades de ações informadas à CVM.
 
-O artigo está organizado da seguinte forma. A Seção~\ref{sec:teoria} apresenta o referencial teórico. A Seção~\ref{sec:metodo} descreve dados, amostra e procedimentos de estimação. A Seção~\ref{sec:resultados} apresenta os resultados, a Seção~\ref{sec:limites} discute as limitações e a Seção~\ref{sec:conclusao} conclui. O Apêndice~\ref{ap:tabela} traz os resultados por companhia, e o Apêndice~\ref{ap:fichas} reúne as simulações.
+O artigo está organizado da seguinte forma. A Seção~\ref{sec:teoria} apresenta o referencial teórico. A Seção~\ref{sec:metodo} descreve dados, amostra e procedimentos de estimação. A Seção~\ref{sec:resultados} apresenta os resultados, a Seção~\ref{sec:escores} cruza a probabilidade estrutural com escores contábeis de insolvência, a Seção~\ref{sec:limites} discute as limitações e a Seção~\ref{sec:conclusao} conclui. O Apêndice~\ref{ap:tabela} traz os resultados por companhia, e o Apêndice~\ref{ap:fichas} reúne as simulações.
 
 \section{Referencial teórico}\label{sec:teoria}
 
@@ -208,6 +208,88 @@ A Tabela~\ref{tab:defaults12} lista os \stNDefDozeMeses{} defaults dos últimos 
 
 O beta dos ativos tem mediana \stBetaMed, com percentis de 5\% e 95\% de \stBetaPCinco{} e \stBetaPNoventaCinco, valores coerentes com betas de patrimônio desalavancados. Com prêmio de mercado de \stPremio, o drift físico excede a taxa livre de risco em \stDriftPP{} pontos percentuais para a companhia mediana. A correlação de Spearman entre $\PD_{RN}$ e $\PD_{RW}$ é \stSpearman, e a maior diferença, $\PD_{RW}-\PD_{RN}$, é \stDifMinima. No horizonte de um ano, a distância ao default é dominada pela volatilidade, e o drift altera pouco a ordenação. A escolha da medida importa sobretudo para o nível das probabilidades e, portanto, para a calibragem.
 
+\section{Escores contábeis e a PD estrutural}\label{sec:escores}
+
+A probabilidade de default do modelo de Merton/KMV depende do preço das ações e, por isso, reage rapidamente, mas também carrega o ruído do mercado. Os escores contábeis de insolvência usam apenas as demonstrações financeiras e oferecem uma segunda leitura do mesmo risco. Esta seção os calcula para as companhias do cadastro da CVM, inclusive as financeiras, e os cruza com a $\PD_{RN}$ no corte atual e com os defaults observados em um painel histórico.
+
+\subsection{Escores e fórmulas}
+
+Os insumos vêm do balanço patrimonial e da DRE do ITR e da DFP, com os fluxos em 12 meses (DFP do último exercício mais o acumulado do ITR atual menos o acumulado do mesmo período do ano anterior) e com a regra de que um balanço só vale a partir da data de recebimento pela CVM. Sejam AT o ativo total, AC e PC os ativos e passivos circulantes, $\mathrm{CG}=\mathrm{AC}-\mathrm{PC}$ o capital de giro, $\mathrm{PT}=\mathrm{PC}+\mathrm{PNC}$ o passivo exigível, PL o patrimônio líquido, LR os lucros retidos (reservas de lucros mais lucros ou prejuízos acumulados), EBIT o resultado antes do resultado financeiro e dos tributos, EBT o resultado antes dos tributos, LL o lucro líquido, RLP o realizável a longo prazo, EST os estoques e $E$ o valor de mercado do patrimônio do modelo de Merton. Quando um denominador é zero ou negativo, o escore fica vazio, sem imputação de valor.
+
+O escore original de \citet{altman1968} é
+\begin{equation}
+Z = 1{,}2\,\frac{\mathrm{CG}}{\mathrm{AT}} + 1{,}4\,\frac{\mathrm{LR}}{\mathrm{AT}} + 3{,}3\,\frac{\mathrm{EBIT}}{\mathrm{AT}} + 0{,}6\,\frac{E}{\mathrm{PT}} + 1{,}0\,\frac{\text{Receita}}{\mathrm{AT}},
+\end{equation}
+com zonas de distress abaixo de 1,81, cinzenta entre 1,81 e 2,99 e segura acima de 2,99. A versão $Z'$ para companhias fechadas, de \citet{altman1983}, troca $E$ pelo patrimônio contábil,
+\begin{equation}
+Z' = 0{,}717\,X_1 + 0{,}847\,X_2 + 3{,}107\,X_3 + 0{,}420\,\frac{\mathrm{PL}}{\mathrm{PT}} + 0{,}998\,X_5,
+\end{equation}
+com cortes em 1,23 e 2,90, em que $X_1$, $X_2$, $X_3$ e $X_5$ são as razões acima. A versão $Z''$ \citep{altman1995}, sem a receita, é
+\begin{equation}
+Z'' = 6{,}56\,X_1 + 3{,}26\,X_2 + 6{,}72\,X_3 + 1{,}05\,\frac{\mathrm{PL}}{\mathrm{PT}},
+\end{equation}
+com cortes em 1,10 e 2,60, e a adaptação para mercados emergentes de \citet{altman2005} soma uma constante, $Z''_{EM}=3{,}25+Z''$, com cortes em 4,15 e 5,85 e um rating equivalente por faixa de pontuação.
+
+O escore de \citet{springate1978} é
+\begin{equation}
+S = 1{,}03\,\frac{\mathrm{CG}}{\mathrm{AT}} + 3{,}07\,\frac{\mathrm{EBIT}}{\mathrm{AT}} + 0{,}66\,\frac{\mathrm{EBT}}{\mathrm{PC}} + 0{,}4\,\frac{\text{Receita}}{\mathrm{AT}},
+\end{equation}
+com corte em 0,862, abaixo do qual a companhia é classificada como insolvente. O modelo logístico de \citet{zmijewski1984} dá
+\begin{equation}
+x = -4{,}336 - 4{,}513\,\frac{\mathrm{LL}}{\mathrm{AT}} + 5{,}679\,\frac{\mathrm{PT}}{\mathrm{AT}} + 0{,}004\,\frac{\mathrm{AC}}{\mathrm{PC}}, \qquad P=\frac{1}{1+e^{-x}},
+\end{equation}
+com corte em $P=0{,}5$. O fator de insolvência de \citet{kanitz1978} é
+\begin{equation}
+\mathrm{FI} = 0{,}05\,\frac{\mathrm{LL}}{\mathrm{PL}} + 1{,}65\,\frac{\mathrm{AC}+\mathrm{RLP}}{\mathrm{PT}} + 3{,}55\,\frac{\mathrm{AC}-\mathrm{EST}}{\mathrm{PC}} - 1{,}06\,\frac{\mathrm{AC}}{\mathrm{PC}} - 0{,}33\,\frac{\mathrm{PT}}{\mathrm{PL}},
+\end{equation}
+com insolvência abaixo de $-3$, penumbra entre $-3$ e $0$ e solvência acima de $0$.
+
+Os escores acima dependem da separação entre circulante e não circulante e do passivo exigível, que não existem no plano de contas das instituições financeiras. Para bancos, seguradoras e holdings financeiras vale o indicador de estabilidade de \citet{boyd1986},
+\begin{equation}
+Z_{\text{estab}} = \frac{\overline{\mathrm{ROA}} + \mathrm{PL}/\mathrm{AT}}{\sigma(\mathrm{ROA})},
+\end{equation}
+em que o ROA é o lucro líquido do trimestre anualizado sobre o ativo total, a média e o desvio-padrão usam a janela dos 12 últimos trimestres (no mínimo 8), como em \citet{laeven2009}, e as faixas são abaixo de 0, de 0 a 10, de 10 a 30 e acima de 30. A variante com o ROA do trimestre do balanço no numerador é reportada à parte.
+
+\subsection{Concordância com a PD estrutural}
+
+A Tabela~\ref{tab:conc_zem} cruza a zona do $Z''_{EM}$ com a faixa de $\PD_{RN}$ das \stNZemCorte{} companhias não financeiras do corte atual com os dois escores disponíveis, e a Tabela~\ref{tab:conc_kanitz} faz o mesmo para o Kanitz. Das \stNZemDistressCorte{} companhias na zona de distress do $Z''_{EM}$, \stZemDistressFaixaAlta{} têm $\PD_{RN}$ acima de 20\%, enquanto \stZemSeguraFaixaBaixa{} das companhias na zona segura têm $\PD_{RN}$ abaixo de 0,1\%. A correlação de Spearman entre o $Z''_{EM}$ e o DD é \stSpZem. O Kanitz concorda menos, com correlação de \stSpKanitz{} e apenas \stNKanitzIns{} das \stNKanitzCorte{} companhias na zona de insolvência.
+
+\begin{table}[H]\centering\scriptsize
+\caption{Concordância entre a zona do $Z''_{EM}$ e a faixa de $\PD_{RN}$ no corte atual. Contagem e percentual na linha. $^{\dagger}$ Linhas com menos de 10 observações.}\label{tab:conc_zem}
+\input{tex/tab_conc_zem.tex}
+\end{table}
+
+\begin{table}[H]\centering\scriptsize
+\caption{Concordância entre a zona do Kanitz e a faixa de $\PD_{RN}$ no corte atual. Contagem e percentual na linha. $^{\dagger}$ Linhas com menos de 10 observações.}\label{tab:conc_kanitz}
+\input{tex/tab_conc_kanitz.tex}
+\end{table}
+
+\subsection{Taxa de default observada}
+
+A taxa de default observada é a referência real (medida $P$) contra a qual se lê a $\PD_{RN}$ (medida $Q$) do corte atual. Para cada balanço do painel histórico, de 2010 em diante, o default observado é o default da companhia nos 12 meses seguintes ao recebimento do balanço pela CVM, segundo a base de eventos de crédito já limpa (\stEscNDefBase{} defaults, sem terceiros, pedidos de falência por credores, medidas pré-recuperação nem continuações de um mesmo episódio). Entram apenas balanços de companhias com ações listadas na data, para não inflar o denominador com companhias sem negociação, e com a janela de 12 meses completa até a data-base. O painel resultante tem \stEscNPainel{} balanços de companhias não financeiras, dos quais \stEscNDefPainel{} (\stEscTaxaPainel) foram seguidos de default. A Tabela~\ref{tab:taxa_zonas} traz a taxa por zona com o intervalo de Wilson a 95\%.
+
+\begin{table}[H]\centering\scriptsize
+\caption{Taxa de default observada em 12 meses por zona de cada escore, no painel histórico, com intervalo de Wilson a 95\%. $^{\dagger}$ Menos de 10 balanços.}\label{tab:taxa_zonas}
+\input{tex/tab_taxa_zonas.tex}
+\end{table}
+
+Os escores ordenam bem o risco observado. No $Z''_{EM}$, a taxa é de \stTaxaZemDistress{} na zona de distress, \stTaxaZemCinzenta{} na zona cinzenta e \stTaxaZemSegura{} na zona segura. A $\PD_{RN}$ média das companhias do corte atual na zona de distress é \stQZemDistress, a ser lida contra a taxa observada de \stTaxaZemDistress. Essa comparação mistura populações e épocas diferentes e não é uma calibragem, mas mostra a ordem de grandeza da diferença entre a medida $Q$ e a frequência histórica. Entre as \stEscNFinPainel{} observações de financeiras, houve \stEscNDefFin{} defaults na base, o que impede estimar uma taxa observada para o $Z$ de estabilidade e deixa seu intervalo de Wilson largo nas faixas com poucas observações.
+
+\subsection{Poder discriminante}
+
+A Tabela~\ref{tab:auc} reporta a área sob a curva ROC \citep{hanley1982} de cada escore no painel, tomando como evento o default em 12 meses, e no corte atual, tomando como evento o grupo de referência da Seção~\ref{sec:resultados}, ao lado da AUC da $\PD_{RN}$ e da $\PD_{RW}$ na mesma amostra de companhias analisadas. No painel, a AUC do $Z''_{EM}$ é \stAucZemPainel{} e a do Kanitz é \stAucKanitzPainel. No corte atual, a AUC é \stAucZemCorte{} para o $Z''_{EM}$ e \stAucKanitzCorte{} para o Kanitz, contra \stAucEscRn{} para a $\PD_{RN}$ e \stAucEscRw{} para a $\PD_{RW}$. O grupo de referência inclui companhias já em recuperação judicial, cujo balanço recente reflete o estresse, o que favorece os escores contábeis nessa comparação.
+
+\begin{table}[H]\centering\small
+\caption{Poder discriminante (AUC) dos escores no painel histórico (default em 12 meses) e no corte atual (grupo de referência), ao lado da $\PD_{RN}$ e da $\PD_{RW}$.}\label{tab:auc}
+\input{tex/tab_auc.tex}
+\end{table}
+
+\subsection{Limites dos escores contábeis}
+
+Os escores contábeis herdam a qualidade da informação contábil. Quando o balanço não retrata a situação econômica da companhia, nenhuma combinação de razões o corrige. O caso da Americanas ilustra o limite. No último balanço recebido antes do pedido de recuperação judicial de \stAmerDefault{} (o do período encerrado em \stAmerBalanco, recebido em \stAmerRecebido), o $Z''$ da companhia foi \stAmerZll, na zona \stAmerZonaZll, o $Z''_{EM}$ foi \stAmerZem{} (zona \stAmerZonaZem, rating equivalente \stAmerRating) e o Kanitz, \stAmerKanitz{} (zona \stAmerZonaKanitz), isto é, os escores de Altman e o Kanitz não a colocavam na zona de insolvência. O Springate, em contrapartida, já a classificava como \stAmerZonaSpringate{} (\stAmerSpringate). O balanço ainda não continha as inconsistências contábeis reveladas em janeiro de 2023. A probabilidade estrutural depende do preço das ações, que incorpora a informação nova assim que ela circula, de modo que o valor de mercado do patrimônio, e com ele a $\PD_{RN}$, reage antes de o balanço ser corrigido. Fraude ou erro contábil é, portanto, um caso em que o modelo de mercado tem vantagem informacional sobre os escores.
+
+A calibragem do Kanitz também merece cautela. O modelo foi estimado na década de 1970 com uma amostra pequena de empresas brasileiras, em um ambiente de inflação elevada, estrutura de capital e padrões contábeis muito diferentes dos atuais, anteriores à adoção das normas internacionais de contabilidade. Os cortes em $-3$ e $0$ vêm dessa amostra. O resultado é uma zona de insolvência estreita, com \stNKanitzIns{} companhias entre as \stNKanitzCorte{} do corte atual, e uma taxa de default observada de \stTaxaKanitzIns{} nessa zona contra \stTaxaKanitzSol{} na zona solvente. O Kanitz serve melhor como ordenação do que como classificação nos cortes originais.
+
 \section{Limitações}\label{sec:limites}
 
 \begin{enumerate}[leftmargin=*,itemsep=2pt]
@@ -230,8 +312,13 @@ A aplicação do modelo de Merton/KMV ao conjunto das companhias abertas não fi
 Três extensões são naturais. A primeira é a calibragem da distância ao default contra eventos de crédito observados no Brasil (pedidos de recuperação judicial, inadimplência de debêntures), para transformar o DD em uma probabilidade de default com nível interpretável. A segunda é a análise de sensibilidade ao ponto de default, comparando a convenção da KMV com o passivo total e com definições por natureza do passivo. A terceira é o acompanhamento em série temporal, já viabilizado pela rodada diária do procedimento, que permite medir a antecedência com que o DD sinaliza deterioração de crédito.
 
 \begin{thebibliography}{99}\small
+\bibitem[Altman(1968)]{altman1968} Altman, E. I. (1968). Financial ratios, discriminant analysis and the prediction of corporate bankruptcy. \textit{Journal of Finance}, 23(4), 589--609.
+\bibitem[Altman(1983)]{altman1983} Altman, E. I. (1983). \textit{Corporate financial distress: a complete guide to predicting, avoiding, and dealing with bankruptcy}. New York: Wiley.
+\bibitem[Altman et al.(1995)]{altman1995} Altman, E. I.; Hartzell, J.; Peck, M. (1995). \textit{Emerging markets corporate bonds: a scoring system}. New York: Salomon Brothers.
+\bibitem[Altman(2005)]{altman2005} Altman, E. I. (2005). An emerging market credit scoring system for corporate bonds. \textit{Emerging Markets Review}, 6(4), 311--323.
 \bibitem[Bharath e Shumway(2008)]{bharath2008} Bharath, S. T.; Shumway, T. (2008). Forecasting default with the Merton distance to default model. \textit{Review of Financial Studies}, 21(3), 1339--1369.
 \bibitem[Black e Cox(1976)]{blackcox1976} Black, F.; Cox, J. C. (1976). Valuing corporate securities: some effects of bond indenture provisions. \textit{Journal of Finance}, 31(2), 351--367.
+\bibitem[Boyd e Graham(1986)]{boyd1986} Boyd, J. H.; Graham, S. L. (1986). Risk, regulation, and bank holding company expansion into nonbanking. \textit{Federal Reserve Bank of Minneapolis Quarterly Review}, 10(2), 2--17.
 \bibitem[Black e Scholes(1973)]{blackscholes1973} Black, F.; Scholes, M. (1973). The pricing of options and corporate liabilities. \textit{Journal of Political Economy}, 81(3), 637--654.
 \bibitem[Campbell et al.(2008)]{campbell2008} Campbell, J. Y.; Hilscher, J.; Szilagyi, J. (2008). In search of distress risk. \textit{Journal of Finance}, 63(6), 2899--2939.
 \bibitem[Crosbie e Bohn(2003)]{crosbie2003} Crosbie, P.; Bohn, J. (2003). \textit{Modeling default risk}. San Francisco: Moody's KMV.
@@ -241,11 +328,15 @@ Três extensões são naturais. A primeira é a calibragem da distância ao defa
 \bibitem[Hillegeist et al.(2004)]{hillegeist2004} Hillegeist, S. A.; Keating, E. K.; Cram, D. P.; Lundstedt, K. G. (2004). Assessing the probability of bankruptcy. \textit{Review of Accounting Studies}, 9(1), 5--34.
 \bibitem[Jones et al.(1984)]{jones1984} Jones, E. P.; Mason, S. P.; Rosenfeld, E. (1984). Contingent claims analysis of corporate capital structures: an empirical investigation. \textit{Journal of Finance}, 39(3), 611--625.
 \bibitem[Kealhofer(2003)]{kealhofer2003} Kealhofer, S. (2003). Quantifying credit risk I: default prediction. \textit{Financial Analysts Journal}, 59(1), 30--44.
+\bibitem[Kanitz(1978)]{kanitz1978} Kanitz, S. C. (1978). \textit{Como prever falências}. São Paulo: McGraw-Hill do Brasil.
+\bibitem[Laeven e Levine(2009)]{laeven2009} Laeven, L.; Levine, R. (2009). Bank governance, regulation and risk taking. \textit{Journal of Financial Economics}, 93(2), 259--275.
 \bibitem[Löffler e Posch(2011)]{loffler2011} Löffler, G.; Posch, P. N. (2011). \textit{Credit risk modeling using Excel and VBA}. 2.\,ed. Chichester: Wiley.
 \bibitem[Merton(1974)]{merton1974} Merton, R. C. (1974). On the pricing of corporate debt: the risk structure of interest rates. \textit{Journal of Finance}, 29(2), 449--470.
 \bibitem[Ronn e Verma(1986)]{ronn1986} Ronn, E. I.; Verma, A. K. (1986). Pricing risk-adjusted deposit insurance: an option-based model. \textit{Journal of Finance}, 41(4), 871--895.
 \bibitem[Sharpe(1964)]{sharpe1964} Sharpe, W. F. (1964). Capital asset prices: a theory of market equilibrium under conditions of risk. \textit{Journal of Finance}, 19(3), 425--442.
+\bibitem[Springate(1978)]{springate1978} Springate, G. L. V. (1978). \textit{Predicting the possibility of failure in a Canadian firm}. Dissertação (MBA), Simon Fraser University.
 \bibitem[Vassalou e Xing(2004)]{vassalou2004} Vassalou, M.; Xing, Y. (2004). Default risk in equity returns. \textit{Journal of Finance}, 59(2), 831--868.
+\bibitem[Zmijewski(1984)]{zmijewski1984} Zmijewski, M. E. (1984). Methodological issues related to the estimation of financial distress prediction models. \textit{Journal of Accounting Research}, 22(supl.), 59--82.
 \end{thebibliography}
 
 \appendix

@@ -11,6 +11,7 @@ sys.path.insert(0, os.path.join(BASE, 'src'))
 import qualidade  # rodada degradada (src/qualidade.py)
 import conhecidos  # lista única de casos conhecidos (src/conhecidos.py)
 import formato as fmt  # formatação pt-BR só para exibição (src/formato.py); CSV/XLSX seguem com valores crus
+import matrizes as mz  # zonas e faixas das matrizes de PD por escore (src/matrizes.py)
 sys.path.insert(0, os.path.join(BASE, 'artigo'))
 import matplotlib.pyplot as plt
 import figs  # figuras do artigo (artigo/figs.py): fichas de Merton
@@ -97,6 +98,17 @@ def ref_pd():
     refs = sorted(glob.glob(os.path.join(HIST, 'ref_*.csv')))
     return pd.read_csv(refs[-1], dtype={'cnpj': str}).set_index('cnpj').PD_RN if refs else pd.Series(dtype=float)
 
+NOMES_ESCORES = {'altman_z': 'Altman Z (1968)', 'altman_zl': 'Altman Z′', 'altman_zll': 'Altman Z″', 'altman_zem': 'Altman Z″-EM', 'springate': 'Springate',
+                 'zmijewski': 'Zmijewski (P)', 'kanitz': 'Kanitz', 'z_estab': 'Z de estabilidade (financeiras)'}
+
+@st.cache_data
+def carrega_arquivo(prefixo, data):
+    """escores_<data>.csv / matrizes_<data>.csv; sem o da data, o mais recente que existir (None se não houver). Retorna (DataFrame, data do arquivo)."""
+    fs = sorted(glob.glob(os.path.join(HIST, f'{prefixo}_????-??-??.csv')))
+    alvo = os.path.join(HIST, f'{prefixo}_{data}.csv'); f = alvo if os.path.exists(alvo) else (fs[-1] if fs else None)
+    if f is None: return None, None
+    return pd.read_csv(f, dtype={'cnpj': str, 'linha': str, 'coluna': str}, keep_default_na=False, na_values=['']), re.search(r'(\d{4}-\d{2}-\d{2})', f).group(1)
+
 def auc(score, y):
     ok = np.isfinite(score); s, y = np.asarray(score)[ok], np.asarray(y)[ok]
     n1 = int(y.sum()); n0 = len(y) - n1
@@ -166,7 +178,7 @@ def filtra(D):
 
 F = filtra(R); A = R[R.status == 'analisada']; FA = F[F.status == 'analisada']
 params = carrega_opc('params', data + '.json') or {}
-tabs = st.tabs(['Visão geral', 'Tabela', 'Empresa', 'Ranking', 'Consistência', 'Tratamento de preços e exclusões', 'Eventos de crédito', 'Artigo'])
+tabs = st.tabs(['Visão geral', 'Tabela', 'Empresa', 'Ranking', 'Consistência', 'Tratamento de preços e exclusões', 'Eventos de crédito', 'Escores e matrizes', 'Artigo'])
 
 # ---------------------------------------------------------------- 1. visão geral
 with tabs[0]:
@@ -236,6 +248,18 @@ with tabs[2]:
         if row.qtd_yahoo:
             st.warning(f"Quantidade de ações substituída pela do Yahoo (grupamento/escala pós-ITR): fator {fmt.num(row.fator_qtd_yahoo)}; E antes da correção ≈ {fmt.brl(row.E / row.fator_qtd_yahoo)}, depois {fmt.brl(row.E)}. Ler com cautela.".replace('$', '&#36;'))
         st.table(pd.DataFrame({'Item': ['PC', 'PNC', 'DP = PC + 0,5·PNC'], 'Valor': [fmt.brl(row.PC), fmt.brl(row.PNC), fmt.brl(row.DP)]}))
+        # escores contábeis da companhia ao lado de DD e PDs (src/escores.py)
+        EQ, dq = carrega_arquivo('escores', data); eq = EQ[EQ.cnpj == row.cnpj] if EQ is not None else None
+        if eq is not None and len(eq):
+            e0 = eq.iloc[0]; st.subheader('Escores contábeis')
+            cartoes([('DD', fmt.num(row.DD), ex(row.DD, 'num')), ('PD_RN', fmt.pct(row.PD_RN), ex(row.PD_RN, 'pct')), ('PD_RW', fmt.pct(row.PD_RW), ex(row.PD_RW, 'pct')),
+                     ('Balanço do escore', str(e0.data_balanco), '')])
+            lin = []
+            for k, nome in NOMES_ESCORES.items():
+                v = e0[k]; lin.append({'Escore': nome, 'Valor': fmt.esc3(v), 'Zona': e0[f'zona_{k}'] if pd.notna(e0[f'zona_{k}']) else '–',
+                                       'Motivo (quando vazio)': '' if pd.notna(v) else str(e0[f'motivo_{k}'] if pd.notna(e0[f'motivo_{k}']) else '')})
+            st.table(pd.DataFrame(lin))
+            st.caption(f"Balanço de {e0.data_balanco} (recebido em {e0.dt_receb}). Escores de {dq}; zonas e fórmulas no artigo e no README.")
         # preço do ticker de σ_E com pregões descartados
         pr = carrega_opc('precos', data + '.parquet')
         if pr is not None: pr = pr.assign(date=pd.to_datetime(pr.date))
@@ -366,8 +390,56 @@ with tabs[6]:
             st.dataframe(Vd[[c_ for c_ in ('data', 'empresa', 'tipos', 'situacao', 'assunto', 'link') if c_ in Vd]].rename(columns={'data': 'Data', 'empresa': 'Empresa', 'tipos': 'Tipos', 'situacao': 'Situação', 'assunto': 'Assunto', 'link': 'Link'}),
                          hide_index=True, width='stretch', column_config={'Link': st.column_config.LinkColumn('Link', display_text='abrir')})
 
-# ---------------------------------------------------------------- 8. artigo
+# ---------------------------------------------------------------- 8. escores e matrizes
 with tabs[7]:
+    ESC, d_esc = carrega_arquivo('escores', data); MZ, d_mz = carrega_arquivo('matrizes', data)
+    if ESC is None or MZ is None: st.info('Ainda não há escores/matrizes em saida/historico/. Rode o pipeline (`python run_all.py`).')
+    else:
+        st.caption(f'Escores de {d_esc} e matrizes de {d_mz}. Corte atual = balanço mais recente já recebido (DT_RECEB); taxa observada = default da companhia (base limpa de eventos de crédito) nos 12 meses após o DT_RECEB, '
+                   'em balanços de companhias com ações listadas na data.')
+        c1, c2, c3 = st.columns(3)
+        esc_k = c1.selectbox('Escore', list(NOMES_ESCORES), format_func=NOMES_ESCORES.get, key='esc_escore')
+        zonas_k = mz.ORDEM_ZONAS[esc_k]; esc_z = c2.multiselect('Zona', zonas_k, key='esc_zona')
+        EM = ESC.merge(R[R.status == 'analisada'][['cnpj', 'DD', 'PD_RN', 'PD_RW']], on='cnpj', how='left')
+        esc_s = c3.multiselect('Setor', sorted(EM.setor.dropna().unique()), key='esc_setor')
+        T = EM[(EM.financeira == (esc_k == 'z_estab')) & EM[esc_k].notna()].copy()
+        if esc_z: T = T[T[f'zona_{esc_k}'].isin(esc_z)]
+        if esc_s: T = T[T.setor.isin(esc_s)]
+        T = T.rename(columns={f'zona_{esc_k}': 'zona'}).sort_values(esc_k)
+        cartoes([('Companhias', f'{len(T)}', ''), ('Com PD do KMV', f'{int(T.PD_RN.notna().sum())}', '')])
+        mostra(T[[c for c in ('ticker', 'setor', 'data_balanco', esc_k, 'zona', 'DD', 'PD_RN', 'PD_RW') if c in T]], rotulos={'zona': 'Zona', 'data_balanco': 'Data do balanço', esc_k: NOMES_ESCORES[esc_k]}, height=360)
+        mzk = MZ[MZ.escore == esc_k]
+        if esc_k != 'z_estab':
+            st.subheader('Concordância: zona do escore × faixa de PD_RN (corte atual)')
+            conc = mzk[mzk.tipo_matriz == 'b_concordancia']; faixas = [f for _, _, f in mz.FAIXAS_PD]
+            pc = conc[conc.metrica == 'pct_linha'].pivot(index='linha', columns='coluna', values='valor').reindex(index=zonas_k, columns=faixas)
+            nn = conc[conc.metrica == 'n'].pivot(index='linha', columns='coluna', values='valor').reindex(index=zonas_k, columns=faixas)
+            tot = nn.sum(axis=1)
+            fh = go.Figure(go.Heatmap(z=pc.values, x=faixas, y=[f'{z} (n = {int(tot[z])})' for z in zonas_k], colorscale='Greys', zmin=0, zmax=1,
+                                      text=[[f'{int(nn.loc[z, f])} ({fmt.pct(pc.loc[z, f])})' for f in faixas] for z in zonas_k], texttemplate='%{text}', hovertemplate='%{y}<br>PD_RN %{x}<br>%{text}<extra></extra>',
+                                      colorbar=dict(title='% na linha', tickformat='.0%')))
+            graf(fh.update_layout(xaxis_title='Faixa de PD_RN', yaxis_title='Zona do escore', yaxis=dict(autorange='reversed')))
+            rho = mzk[(mzk.tipo_matriz == 'b_spearman') & (mzk.metrica == 'rho')]
+            if len(rho): st.caption(f'Correlação de Spearman entre o escore e o DD: {fmt.esc3(rho.valor.iloc[0])} (n = {int(mzk[(mzk.tipo_matriz == "b_spearman") & (mzk.metrica == "n")].valor.iloc[0])}).')
+        else: st.info('Financeiras não têm PD do KMV: não há matriz de concordância; valem a taxa observada e a AUC do Z de estabilidade.')
+        st.subheader('Taxa de default observada por zona (painel histórico) e IC de Wilson a 95%')
+        tx = mzk[mzk.tipo_matriz == 'c_painel_taxa'].pivot(index='linha', columns='metrica', values='valor').reindex(zonas_k + ['Total'])
+        nb = tx.n_balancos; tab = pd.DataFrame({'Zona': tx.index, 'Balanços': [f"{int(n)}{' †' if n < mz.N_MIN else ''}" for n in nb], 'Defaults em 12 meses': tx.n_defaults.astype(int).values,
+                                                  'Taxa observada': [fmt.pct(v) for v in tx.taxa], 'IC 95% (Wilson)': [f'{fmt.pct(a)} a {fmt.pct(b)}' for a, b in zip(tx.wilson_inf, tx.wilson_sup)]})
+        PQ = mzk[mzk.tipo_matriz == 'c_comparacao_PQ'].pivot(index='linha', columns='metrica', values='valor').reindex(zonas_k + ['Total']) if (mzk.tipo_matriz == 'c_comparacao_PQ').any() else None
+        if PQ is not None: tab['PD_RN média no corte (Q)'] = [fmt.pct(v) for v in PQ.PD_RN_media_Q]
+        st.dataframe(tab, hide_index=True, width='stretch'); st.caption('† menos de 10 balanços na faixa. P = taxa observada no painel; Q = PD_RN média das companhias do corte atual na mesma zona.')
+        st.subheader('Poder discriminante (AUC)')
+        au = MZ[(MZ.tipo_matriz == 'd_auc') & (MZ.metrica == 'auc')].pivot(index='escore', columns='linha', values='valor')
+        nd = MZ[(MZ.tipo_matriz == 'd_auc') & (MZ.metrica == 'n_defaults')].pivot(index='escore', columns='linha', values='valor')
+        ordem = [k for k in list(NOMES_ESCORES) + ['z_estab_roa_trim', 'PD_RN', 'PD_RW'] if k in au.index]
+        at_ = pd.DataFrame({'Escore': [NOMES_ESCORES.get(k, k) for k in ordem], 'AUC painel': [fmt.esc3(au.loc[k].get('painel', np.nan)) for k in ordem],
+                            'Defaults (painel)': [fmt.num(nd.loc[k].get('painel', np.nan), 0) for k in ordem], 'AUC corte (grupo de referência)': [fmt.esc3(au.loc[k].get('corte', np.nan)) for k in ordem]})
+        st.dataframe(at_, hide_index=True, width='stretch')
+        st.download_button('Baixar matrizes (CSV)', MZ.to_csv(index=False).encode('utf-8'), f'matrizes_{d_mz}.csv', 'text/csv', key='dl_matrizes')
+
+# ---------------------------------------------------------------- 9. artigo
+with tabs[8]:
     st.subheader('Artigo (PDF)')
     if os.path.exists(PDF_ARTIGO):
         gerado = datetime.datetime.fromtimestamp(os.path.getmtime(PDF_ARTIGO)).strftime('%d/%m/%Y %H:%M')

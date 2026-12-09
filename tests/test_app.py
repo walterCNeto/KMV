@@ -23,7 +23,7 @@ def _res():
 
 def test_abas_e_filtro():
     at = _app()
-    assert len(at.tabs) == 8
+    assert len(at.tabs) == 9
     at.sidebar.multiselect(key='metodo').select('iterativo').run(); assert not at.exception
     at.sidebar.checkbox(key='exc_iliq').check().run(); assert not at.exception
     at.sidebar.radio(key='metrica').set_value('PD_RW').run(); assert not at.exception
@@ -49,7 +49,7 @@ def test_filtro_qtd_yahoo():
 def test_aba_artigo():
     at = _app()
     pdf = os.path.join(BASE, 'saida', 'artigo', 'KMV_B3_artigo.pdf')
-    txt = ' '.join(m.value for m in at.tabs[7].markdown) + ' '.join(i.value for i in at.tabs[7].info)
+    txt = ' '.join(m.value for m in at.tabs[8].markdown) + ' '.join(i.value for i in at.tabs[8].info)
     assert ('PDF gerado em' in txt) if os.path.exists(pdf) else ('run_all.py --artigo' in txt)
 
 
@@ -72,3 +72,18 @@ def test_todas_as_abas_formatadas():
         if tk == 'WEGE3': assert _cartao(tab, 'E').endswith(' bi') and _cartao(tab, 'V').endswith(' bi')
         assert '…' not in ''.join(m.value for m in tab.markdown)
     assert not at.exception
+
+
+def test_aba_escores_e_matrizes():
+    """Aba nova: abre, troca de escore/zona/setor sem erro e mostra a taxa observada com intervalo; a aba Empresa traz o quadro de escores ao lado de DD e PDs."""
+    if not glob.glob(os.path.join(HIST, 'escores_2*.csv')) or not glob.glob(os.path.join(HIST, 'matrizes_2*.csv')): pytest.skip('sem escores/matrizes: rode run_all.py')
+    at = _app(); tab = at.tabs[7]
+    assert len(tab.dataframe) >= 3 and any('Escores de' in c.value for c in tab.caption)  # tabela filtrável, taxa observada e AUC
+    assert any('Wilson' in s.value for s in tab.subheader)
+    for k in ('altman_zem', 'kanitz', 'z_estab', 'zmijewski'):
+        at.selectbox(key='esc_escore').select(k).run(); assert not at.exception, (k, at.exception)
+    at.selectbox(key='esc_escore').select('altman_zem').run()
+    at.multiselect(key='esc_zona').select('distress').run(); assert not at.exception
+    A = _res(); A = A[A.status == 'analisada']; r = A[A.ticker == 'AZUL3'].iloc[0]
+    at.selectbox(key='empresa_sel').select(f"{r.empresa} ({r.ticker})").run(); assert not at.exception, at.exception
+    assert any(s.value == 'Escores contábeis' for s in at.tabs[2].subheader)

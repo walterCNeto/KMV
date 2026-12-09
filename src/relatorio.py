@@ -69,15 +69,28 @@ if len(TR0):
 else:
     TRAT = pd.DataFrame(columns=['Empresa'])
 
+# abas de escores contábeis: escores_<data>.csv e matrizes_<data>.csv (src/escores.py, src/matrizes.py) em saida/historico; sem eles, as abas saem vazias
+_ult = an.data_preco.max(); _H = os.path.join(OUT, 'historico')
+_fe, _fm = os.path.join(_H, f'escores_{_ult}.csv'), os.path.join(_H, f'matrizes_{_ult}.csv')
+if os.path.exists(_fe):
+    ESC = pd.read_csv(_fe, dtype={'cnpj': str})
+    _cad = pd.read_csv(os.path.join(os.path.dirname(W), 'raw', 'cad_cia_aberta.csv'), sep=';', encoding='latin1', dtype=str).drop_duplicates('CNPJ_CIA', keep='last').set_index('CNPJ_CIA').DENOM_SOCIAL
+    _r = R.drop_duplicates('cnpj').set_index('cnpj')
+    ESC.insert(1, 'empresa', ESC.cnpj.map(_r.empresa).fillna(ESC.cnpj.map(_cad)))
+    for c_ in ('DD', 'PD_RN', 'PD_RW'): ESC[c_] = ESC.cnpj.map(an.set_index('cnpj')[c_])
+    ESC = ESC.sort_values(['financeira', 'PD_RN'], ascending=[True, False], na_position='last')
+else: ESC = pd.DataFrame(columns=['cnpj'])
+MZ = pd.read_csv(_fm) if os.path.exists(_fm) else pd.DataFrame(columns=['escore'])
+
 path = os.path.join(OUT, f"KMV_B3_{an.data_preco.max()}.xlsx")
 with pd.ExcelWriter(path, engine='openpyxl') as xw:
     for nome, df in [('Resultado', A), ('Excluídas', X), ('Top 30 PD', top), ('Setores', setor), ('Exclusões e flags', mot),
-                     ('Consistência RJ-estresse', san), ('Eventos de crédito', EV), ('Tratamento de preços', TRAT), ('Parâmetros', par)]:
+                     ('Consistência RJ-estresse', san), ('Eventos de crédito', EV), ('Escores contábeis', ESC), ('Matrizes de PD por escore', MZ), ('Tratamento de preços', TRAT), ('Parâmetros', par)]:
         df.to_excel(xw, sheet_name=nome, index=False)
         if nome == 'Exclusões e flags': fl.to_excel(xw, sheet_name=nome, index=False, startcol=3)
         if nome == 'Consistência RJ-estresse': grp.to_excel(xw, sheet_name=nome, index=False, startrow=len(df) + 3)
         ws = xw.sheets[nome]; ws.freeze_panes = 'A2'
-        if nome == 'Eventos de crédito': ws.auto_filter.ref = ws.dimensions
+        if nome in ('Eventos de crédito', 'Escores contábeis', 'Matrizes de PD por escore'): ws.auto_filter.ref = ws.dimensions
         for col in ws.columns:
             w = max(len(str(c.value)) if c.value is not None else 0 for c in col[:60]); ws.column_dimensions[col[0].column_letter].width = min(max(w + 2, 10), 45)
             for c in col[1:]:

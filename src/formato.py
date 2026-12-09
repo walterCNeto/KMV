@@ -60,20 +60,31 @@ def razao(x, c=2):
 
 # ------------------------------------------------------------------ classificação das colunas
 MONETARIAS = {'E', 'DP', 'V', 'PC', 'PNC', 'E_yahoo'}
+# escores contábeis (src/escores.py): valores com 3 casas; taxas e intervalos das matrizes (src/matrizes.py) em %
+ESCORES = {'altman_z', 'altman_zl', 'altman_zll', 'altman_zem', 'springate', 'zmijewski', 'kanitz', 'z_estab', 'z_estab_roa_trim', 'auc', 'rho'}
+_PCT_MZ = {'taxa', 'wilson_inf', 'wilson_sup', 'pct_linha', 'taxa_observada_P', 'PD_RN_media_Q', 'PD_RN_media', 'PD_RN_mediana', 'PD_RN_p25', 'PD_RN_p75',
+           'PD_RW_media', 'PD_RW_mediana', 'PD_RW_p25', 'PD_RW_p75', 'IC 95% (Wilson)'}
 _PCT = re.compile(r'^(PD_RN.*|PD_RW.*|PD_comparação|ΔPD_.*|sigma_E.*|sigma_V.*|mu_.*|m_CAPM|CDI|r|pct_pregoes|prêmio|premio|percentil|antes|variação)$')
 _NUM = re.compile(r'^(DD|DD_RW|DD.*mediana|beta_V|razao_yahoo_cvm|pvpa_.*|fator_qtd_yahoo|P/VPA.*)$')
 
 
 def tipo_coluna(nome):
-    """'brl' | 'pct' | 'razao' (DP/V) | 'num' | None para a coluna de resultado `nome` (nome técnico, sem rótulo)."""
+    """'brl' | 'pct' | 'razao' (DP/V) | 'esc' (escore, 3 casas) | 'num' | None para a coluna de resultado `nome` (nome técnico, sem rótulo)."""
     if nome in MONETARIAS: return 'brl'
+    if nome in ESCORES: return 'esc'
+    if nome in _PCT_MZ: return 'pct'
     if nome == 'alavancagem_DP_V': return 'razao'
     if _PCT.match(nome): return 'pct'
     if _NUM.match(nome): return 'num'
     return None
 
 
-FUNCOES = {'brl': brl, 'pct': pct, 'razao': razao, 'num': num}
+def esc3(x):
+    """Escore contábil com 3 casas: 2,396 (pt-BR)."""
+    return num(x, 3)
+
+
+FUNCOES = {'brl': brl, 'pct': pct, 'razao': razao, 'num': num, 'esc': esc3}
 
 
 def formatadores(colunas):

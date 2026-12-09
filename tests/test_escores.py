@@ -68,15 +68,15 @@ def test_financeira_escores_de_altman_vazios_com_motivo():
 def test_z_estabilidade():
     # ROA anualizado do trimestre: 4 · 5 / 1000 = 0,02
     assert es.roa_anualizado(5, 1000)[0] == pytest.approx(0.02)
-    # 8 trimestres de 0,010 a 0,024 (passo 0,002): σ amostral = 0,002·√6; PL/AT = 0,10 -> (0,024 + 0,10) / (0,002·√6)
+    # 8 trimestres de 0,010 a 0,024 (passo 0,002): σ amostral = 0,002·√6, ROA médio = 0,017, PL/AT = 0,10
     roas = [0.010 + 0.002 * i for i in range(8)]
-    z, m, zm = es.z_estabilidade(roas, 100, 1000)
-    assert z == pytest.approx(0.124 / (0.002 * math.sqrt(6))) and m is None and es.zona_z_estab(z) == '10–30'
-    assert zm == pytest.approx((0.017 + 0.10) / (0.002 * math.sqrt(6)))  # variante com o ROA médio da janela
+    z, m, zt = es.z_estabilidade(roas, 100, 1000)
+    assert z == pytest.approx((0.017 + 0.10) / (0.002 * math.sqrt(6))) and m is None and es.zona_z_estab(z) == '10–30'  # principal: ROA médio da janela
+    assert zt == pytest.approx((0.024 + 0.10) / (0.002 * math.sqrt(6)))  # variante: ROA do trimestre do balanço (z_estab_roa_trim)
     assert es.z_estabilidade(roas[:7], 100, 1000)[0] is None and 'menos de 8' in es.z_estabilidade(roas[:7], 100, 1000)[1]
     assert es.z_estabilidade([0.01] * 12, 100, 1000)[1] == 'σ(ROA) = 0'
     zn, _, _ = es.z_estabilidade(roas, -50, 1000)  # PL negativo: capital/ativo negativo, escore existe e fica < 0
-    assert zn == pytest.approx((0.024 - 0.05) / (0.002 * math.sqrt(6))) and es.zona_z_estab(zn) == '< 0'
+    assert zn == pytest.approx((0.017 - 0.05) / (0.002 * math.sqrt(6))) and es.zona_z_estab(zn) == '< 0'
     assert [es.zona_z_estab(x) for x in (-1, 0, 9.9, 10, 30, 30.1)] == ['< 0', '0–10', '0–10', '10–30', '10–30', '> 30']
 
 def test_quintis_da_amostra_financeira():
@@ -179,3 +179,8 @@ def test_de_para_de_contas_cobre_os_dois_planos():
     pad = dict(zip(t[t.plano == 'padrao'].componente, t[t.plano == 'padrao'].cd_conta))
     assert pad == dict(AT='1', AC='1.01', EST='1.01.04', RLP='1.02.01', PC='2.01', PNC='2.02', PL='2.03', RES_LUCROS='2.03.04', LUC_ACUM='2.03.05',
                        RECEITA='3.01', EBIT='3.05', EBT='3.07', LL='3.11')
+
+def test_run_all_ordem_escores_matrizes_planilha():
+    t = open(os.path.join(os.path.dirname(__file__), '..', 'run_all.py'), encoding='utf-8').read()
+    assert t.index("'escores.py'") < t.index("'matrizes.py'") < t.index("'relatorio.py'")  # a planilha lê escores e matrizes, por isso vem depois
+    assert t.index("print('histórico:', ult)") < t.index("'relatorio.py'")
