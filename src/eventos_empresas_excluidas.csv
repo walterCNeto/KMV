@@ -1,0 +1,2 @@
+padrao;descricao
+securitiz|\bsec\b.*cred|cia sec|credito imobiliario|creditos imobiliarios|recebiveis;securitizadoras: vencimento antecipado/inadimplemento de lastros de CRI/CRA nao e evento da propria companhia

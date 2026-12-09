@@ -23,7 +23,7 @@ def _res():
 
 def test_abas_e_filtro():
     at = _app()
-    assert len(at.tabs) == 7
+    assert len(at.tabs) == 8
     at.sidebar.multiselect(key='metodo').select('iterativo').run(); assert not at.exception
     at.sidebar.checkbox(key='exc_iliq').check().run(); assert not at.exception
     at.sidebar.radio(key='metrica').set_value('PD_RW').run(); assert not at.exception
@@ -49,7 +49,7 @@ def test_filtro_qtd_yahoo():
 def test_aba_artigo():
     at = _app()
     pdf = os.path.join(BASE, 'saida', 'artigo', 'KMV_B3_artigo.pdf')
-    txt = ' '.join(m.value for m in at.tabs[6].markdown) + ' '.join(i.value for i in at.tabs[6].info)
+    txt = ' '.join(m.value for m in at.tabs[7].markdown) + ' '.join(i.value for i in at.tabs[7].info)
     assert ('PDF gerado em' in txt) if os.path.exists(pdf) else ('run_all.py --artigo' in txt)
 
 

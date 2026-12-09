@@ -136,7 +136,7 @@ O drift físico segue o CAPM, como em \citet{loffler2011}. O beta dos ativos, $\
 
 \subsection{Verificação de consistência}
 
-Como não há, na data-base, uma amostra de defaults subsequentes, a capacidade de ordenação do modelo é avaliada contra um grupo de referência formado pelas companhias em recuperação judicial ou falência segundo o cadastro da CVM, acrescidas de casos de estresse amplamente conhecidos (como a reestruturação da Azul nos Estados Unidos). A medida é a área sob a curva ROC (AUC), que equivale à probabilidade de uma companhia do grupo de referência receber PD maior que uma companhia do outro grupo \citep{hanley1982}.
+Como não há, na data-base, uma amostra de defaults subsequentes, a capacidade de ordenação do modelo é avaliada contra um grupo de referência formado pelas companhias em recuperação judicial ou falência segundo o cadastro da CVM, acrescidas de casos de estresse amplamente conhecidos (como a reestruturação da Azul nos Estados Unidos) e das companhias com evento de default nos 24 meses anteriores à data-base, identificado nos fatos relevantes e comunicados ao mercado do IPE da CVM (Seção~\ref{sec:eventos}). A medida é a área sob a curva ROC (AUC), que equivale à probabilidade de uma companhia do grupo de referência receber PD maior que uma companhia do outro grupo \citep{hanley1982}.
 
 \section{Resultados}\label{sec:resultados}
 
@@ -186,6 +186,22 @@ A Tabela~\ref{tab:sanidade} compara o grupo de referência com as demais companh
 \begin{table}[H]\centering\scriptsize
 \caption{Companhias do grupo de referência. O percentil indica a posição da $\PD_{RN}$ na amostra.}\label{tab:conhecidos}
 \input{tex/tab_conhecidos.tex}
+\end{table}
+
+\subsection{Eventos de crédito}\label{sec:eventos}
+
+A base de eventos classifica, por regras de texto sobre o assunto, os fatos relevantes e comunicados ao mercado entregues à CVM desde 2010, em \stNDocEv{} documentos com pelo menos uma categoria de evento de crédito. Um evento de default é a primeira ocorrência, por companhia, de pedido de recuperação judicial, recuperação extrajudicial, falência, \textit{Chapter 11}, vencimento antecipado ou inadimplemento, e ocorrências a até 365 dias do evento anterior pertencem ao mesmo episódio. São \stNDefEv{} eventos de \stNDefEmp{} companhias, com a distribuição por tipo e ano da Tabela~\ref{tab:eventosano}. Entre as companhias analisadas, \stNRefDefault{} tiveram default nos 24 meses anteriores à data-base, e \stNRefSoDefault{} delas só entram no grupo de referência por esse critério.
+
+\begin{table}[H]\centering\small
+\caption{Eventos de default por tipo e ano, a partir do IPE da CVM.}\label{tab:eventosano}
+\input{tex/tab_eventos_ano.tex}
+\end{table}
+
+A Tabela~\ref{tab:defaults12} lista os \stNDefDozeMeses{} defaults dos últimos 12 meses com as probabilidades de default estimadas na data-base. Os traços indicam companhias fora da amostra analisada.
+
+\begin{table}[H]\centering\footnotesize
+\caption{Defaults dos últimos 12 meses e probabilidades de default na data-base.}\label{tab:defaults12}
+\input{tex/tab_defaults12.tex}
 \end{table}
 
 \subsection{Probabilidades neutra ao risco e no mundo real}

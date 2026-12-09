@@ -11,7 +11,7 @@ import conhecidos
 ovr = conhecidos.overrides()
 R['raiz'] = R.ticker.fillna(R.tickers_fca.fillna('').str.split(',').str[0]).str[:4]
 R['override'] = R.raiz.map(ovr.groupby('raiz').observacao.first()).fillna('')
-R['caso_conhecido'] = conhecidos.caso_conhecido(R)
+R['caso_conhecido'] = conhecidos.caso_conhecido(R, R.loc[R.status == 'analisada', 'data_preco'].max())  # default em 24 meses até a data-base
 
 COLS = {'empresa': 'Empresa', 'razao_social': 'Razão social', 'cnpj': 'CNPJ', 'setor': 'Setor (CVM)', 'ticker': 'Ticker (σ_E)',
         'data_preco': 'Data do preço', 'data_balanco': 'Data do balanço', 'fonte_balanco': 'Fonte do balanço',
@@ -36,6 +36,15 @@ san = san[['empresa', 'raiz', 'status', 'motivo_exclusao', 'situacao_emissor', '
                      'percentil_PD_RN': 'Percentil PD_RN', 'flags': 'Flags', 'override': 'Override manual'})
 grp = an.assign(g=np.where(an.caso_conhecido, 'RJ/estresse conhecido', 'demais')).groupby('g').agg(
     Empresas=('cnpj', 'size'), PD_RN_mediana=('PD_RN', 'median'), DD_mediana=('DD', 'median')).reset_index().rename(columns={'g': 'Grupo'})
+# aba "Eventos de crédito": documentos classificados (src/eventos_credito.py) com DD/PD atual da empresa
+_ev = os.path.join(W, 'eventos_credito.csv')
+EV = pd.read_csv(_ev, dtype=str) if os.path.exists(_ev) else pd.DataFrame(columns=['cnpj', 'nome', 'data_entrega', 'categoria', 'categorias', 'assunto', 'link'])
+_dm = pd.read_csv(os.path.join(OUT, 'historico', 'defaults.csv'), dtype=str) if os.path.exists(os.path.join(OUT, 'historico', 'defaults.csv')) else pd.DataFrame(columns=['cnpj', 'data_evento'])
+EV['default'] = (EV.cnpj + '|' + EV.data_entrega).isin(_dm.cnpj + '|' + _dm.data_evento).map({True: 'sim', False: ''})
+_pd = R.drop_duplicates('cnpj').set_index('cnpj')
+for c_, n_ in (('DD', 'DD'), ('PD_RN', 'PD_RN'), ('PD_RW', 'PD_RW'), ('status', 'Status')): EV[n_] = EV.cnpj.map(_pd[c_])
+EV = EV.sort_values('data_entrega', ascending=False)[['data_entrega', 'nome', 'cnpj', 'categorias', 'default', 'categoria', 'assunto', 'DD', 'PD_RN', 'PD_RW', 'Status', 'link']] \
+    .rename(columns={'data_entrega': 'Data de entrega', 'nome': 'Empresa', 'cnpj': 'CNPJ', 'categorias': 'Tipos', 'default': 'Evento de default', 'categoria': 'Categoria IPE', 'assunto': 'Assunto', 'link': 'Link'})
 PREMIO = float(sys.argv[5]) if len(sys.argv) > 5 else 0.05
 bv = an.beta_V.dropna()
 par = pd.DataFrame({'Parâmetro': ['Data de execução', 'Último pregão', 'CDI (SGS 4389) % a.a.', 'Data CDI', 'r contínuo', 'Horizonte T', 'DP', 'μ real-world',
@@ -64,11 +73,12 @@ else:
 path = os.path.join(OUT, f"KMV_B3_{an.data_preco.max()}.xlsx")
 with pd.ExcelWriter(path, engine='openpyxl') as xw:
     for nome, df in [('Resultado', A), ('Excluídas', X), ('Top 30 PD', top), ('Setores', setor), ('Exclusões e flags', mot),
-                     ('Consistência RJ-estresse', san), ('Tratamento de preços', TRAT), ('Parâmetros', par)]:
+                     ('Consistência RJ-estresse', san), ('Eventos de crédito', EV), ('Tratamento de preços', TRAT), ('Parâmetros', par)]:
         df.to_excel(xw, sheet_name=nome, index=False)
         if nome == 'Exclusões e flags': fl.to_excel(xw, sheet_name=nome, index=False, startcol=3)
         if nome == 'Consistência RJ-estresse': grp.to_excel(xw, sheet_name=nome, index=False, startrow=len(df) + 3)
         ws = xw.sheets[nome]; ws.freeze_panes = 'A2'
+        if nome == 'Eventos de crédito': ws.auto_filter.ref = ws.dimensions
         for col in ws.columns:
             w = max(len(str(c.value)) if c.value is not None else 0 for c in col[:60]); ws.column_dimensions[col[0].column_letter].width = min(max(w + 2, 10), 45)
             for c in col[1:]:

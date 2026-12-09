@@ -74,7 +74,7 @@ def carrega(data):
     R['flags'] = R['flags'].fillna('')
     R['lista_flags'] = R['flags'].map(lambda s: sorted({base_flag(x) for x in s.split('; ') if x}))
     R['raiz'] = R.ticker.fillna(R.tickers_fca.fillna('').str.split(',').str[0]).str[:4]
-    R['caso_conhecido'] = conhecidos.caso_conhecido(R)
+    R['caso_conhecido'] = conhecidos.caso_conhecido(R, data)  # inclui default nos 24 meses até a data da rodada
     R['ilíquido'] = R['flags'].str.contains('ilíquido')
     R['qtd_yahoo'] = R['flags'].str.contains('qtd substituída pelo Yahoo|evento pós-ITR registrado no Yahoo|evento registrado no Yahoo e não refletido|qtd manual')
     if 'fator_qtd_yahoo' not in R: R['fator_qtd_yahoo'] = np.nan
@@ -165,7 +165,7 @@ def filtra(D):
 
 F = filtra(R); A = R[R.status == 'analisada']; FA = F[F.status == 'analisada']
 params = carrega_opc('params', data + '.json') or {}
-tabs = st.tabs(['Visão geral', 'Tabela', 'Empresa', 'Ranking', 'Consistência', 'Tratamento de preços e exclusões', 'Artigo'])
+tabs = st.tabs(['Visão geral', 'Tabela', 'Empresa', 'Ranking', 'Consistência', 'Tratamento de preços e exclusões', 'Eventos de crédito', 'Artigo'])
 
 # ---------------------------------------------------------------- 1. visão geral
 with tabs[0]:
@@ -310,8 +310,60 @@ with tabs[5]:
     st.dataframe(X.motivo_exclusao.value_counts().rename_axis('Motivo').reset_index(name='Empresas'), hide_index=True)
     st.dataframe(X[['empresa', 'cnpj', 'setor', 'tickers_fca', 'motivo_exclusao', 'flags', 'situacao_cvm', 'situacao_emissor']], hide_index=True, width='stretch')
 
-# ---------------------------------------------------------------- 7. artigo
+# ---------------------------------------------------------------- 7. eventos de crédito
+@st.cache_data
+def carrega_eventos():
+    """Documentos classificados (work/eventos_credito.csv, só local); sem ele, apenas os defaults de saida/historico/defaults.csv."""
+    d = conhecidos.defaults().assign(default=True)
+    f = os.path.join(BASE, 'work', 'eventos_credito.csv')
+    if not os.path.exists(f): return d.rename(columns={'data_evento': 'data', 'tipo': 'tipos'}).assign(nome='', assunto='', categoria='')
+    E = pd.read_csv(f, dtype=str).rename(columns={'data_entrega': 'data', 'categorias': 'tipos'}); E['data'] = pd.to_datetime(E.data)
+    E['default'] = (E.cnpj + '|' + E.data.dt.strftime('%Y-%m-%d')).isin(d.cnpj + '|' + d.data_evento.dt.strftime('%Y-%m-%d'))
+    return E
+
 with tabs[6]:
+    EV = carrega_eventos()
+    if EV.empty: st.info('Sem base de eventos de crédito. Rode `python src/eventos_credito.py` (ou o pipeline).')
+    else:
+        if not os.path.exists(os.path.join(BASE, 'work', 'eventos_credito.csv')):
+            st.caption('Base completa de documentos indisponível neste ambiente (work/eventos_credito.csv); mostrando só os eventos de default.')
+        nomes = R.drop_duplicates('cnpj').set_index('cnpj').empresa
+        EV = EV.assign(empresa=EV.cnpj.map(nomes).fillna(EV.nome))
+        tipos_all = sorted({t for x in EV.tipos for t in x.split('|')})
+        c1, c2, c3 = st.columns([2, 2, 2])
+        tp = c1.multiselect('Tipo', tipos_all, key='ev_tipo')
+        emp = c2.text_input('Empresa (nome ou CNPJ)', key='ev_emp')
+        dmin, dmax = EV.data.min().date(), EV.data.max().date()
+        per = c3.date_input('Período', (dmin, dmax), min_value=dmin, max_value=dmax, key='ev_per')
+        so_def = st.checkbox('Só eventos de default (primeira ocorrência por episódio)', key='ev_def')
+        m = pd.Series(True, index=EV.index)
+        if tp: m &= EV.tipos.map(lambda x: any(t in tp for t in x.split('|')))
+        if emp:
+            b = emp.strip().lower(); m &= EV.empresa.fillna('').str.lower().str.contains(b, regex=False) | EV.cnpj.str.contains(re.sub(r'\D', '', b) or '@@', regex=False)
+        if isinstance(per, tuple) and len(per) == 2: m &= (EV.data >= pd.Timestamp(per[0])) & (EV.data <= pd.Timestamp(per[1]))
+        if so_def: m &= EV.default
+        V = EV[m].copy()
+        cartoes([('Documentos', f'{len(V)}', ''), ('Empresas', f'{V.cnpj.nunique()}', ''), ('Defaults', f'{int(V.default.sum())}', '')])
+        if V.empty: st.warning('Nenhum evento com os filtros atuais.')
+        else:
+            V1 = V.assign(tipo=V.tipos.str.split('|')).explode('tipo')
+            ft = px.scatter(V1, x='data', y='empresa', color='tipo', hover_data={'assunto': True, 'data': '|%d/%m/%Y'}, title='Linha do tempo dos eventos')
+            graf(ft.update_traces(marker=dict(size=8)).update_layout(height=max(350, 18 * V1.empresa.nunique() + 150), yaxis_title='', xaxis_title='Data de entrega', legend=dict(orientation='h', y=-0.15)))
+            V2 = V1.assign(ano=V1.data.dt.year).groupby(['ano', 'tipo']).size().reset_index(name='documentos')
+            graf(px.bar(V2, x='ano', y='documentos', color='tipo', title='Documentos por tipo e ano').update_layout(xaxis=dict(dtick=1), yaxis_title='Documentos'))
+            st.subheader('DD e PD atuais das empresas com evento')
+            U = V.sort_values('data').groupby('cnpj').agg(empresa=('empresa', 'last'), eventos=('data', 'size'), ultimo_evento=('data', 'max'), tipos=('tipos', lambda x: ', '.join(sorted({t for y in x for t in y.split('|')})))).reset_index()
+            for c_ in ('DD', 'PD_RN', 'PD_RW', 'ticker', 'status'): U[c_] = U.cnpj.map(R.drop_duplicates('cnpj').set_index('cnpj')[c_])
+            U['ultimo_evento'] = U.ultimo_evento.dt.strftime('%d/%m/%Y')
+            mostra(U.sort_values('PD_RN', ascending=False, na_position='last')[['empresa', 'ticker', 'status', 'eventos', 'ultimo_evento', 'tipos', 'DD', 'PD_RN', 'PD_RW']],
+                   rotulos={'eventos': 'Documentos', 'ultimo_evento': 'Último evento', 'tipos': 'Tipos'})
+            st.subheader('Documentos')
+            Vd = V.sort_values('data', ascending=False).assign(data=lambda d: d.data.dt.strftime('%d/%m/%Y'))
+            st.dataframe(Vd[[c_ for c_ in ('data', 'empresa', 'tipos', 'default', 'categoria', 'assunto', 'link') if c_ in Vd]].rename(columns={'data': 'Data', 'empresa': 'Empresa', 'tipos': 'Tipos', 'default': 'Default', 'categoria': 'Categoria IPE', 'assunto': 'Assunto', 'link': 'Link'}),
+                         hide_index=True, width='stretch', column_config={'Link': st.column_config.LinkColumn('Link', display_text='abrir')})
+
+# ---------------------------------------------------------------- 8. artigo
+with tabs[7]:
     st.subheader('Artigo (PDF)')
     if os.path.exists(PDF_ARTIGO):
         gerado = datetime.datetime.fromtimestamp(os.path.getmtime(PDF_ARTIGO)).strftime('%d/%m/%Y %H:%M')

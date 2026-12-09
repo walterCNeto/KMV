@@ -99,6 +99,9 @@ subprocess.run([sys.executable, os.path.join(BASE, 'src', 'shares_yahoo.py'), WO
 # 3c') Fundamentus: terceira fonte de quantidade (ticker σ_E; cache de 7 dias; falha de rede não interrompe a rodada)
 subprocess.run([sys.executable, os.path.join(BASE, 'src', 'shares_fundamentus.py'), WORK])
 
+# 3c'') Eventos de crédito (IPE da CVM, 2010-hoje): work/eventos_credito.csv e saida/historico/defaults.csv; falha de rede não interrompe a rodada
+subprocess.run([sys.executable, os.path.join(BASE, 'src', 'eventos_credito.py'), BASE])
+
 # 3d) Ibovespa (^BVSP) na mesma janela, para o β_V do CAPM
 _ib = yf.download('^BVSP', start=hoje - dt.timedelta(days=430), end=hoje, auto_adjust=False, progress=False)
 _ib.columns = _ib.columns.get_level_values(0) if isinstance(_ib.columns, pd.MultiIndex) else _ib.columns

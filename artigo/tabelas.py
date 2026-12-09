@@ -13,7 +13,7 @@ R = pd.read_csv(f'{H}/resultado_{DATA}.csv', dtype={'cnpj': str})
 P = pd.read_parquet(f'{H}/precos_{DATA}.parquet')
 S = pd.read_parquet(f'{H}/series_{DATA}.parquet')
 R['raiz'] = R.ticker.fillna(R.tickers_fca.fillna('').str.split(',').str[0]).str[:4]
-R['conhecido'] = conhecidos.caso_conhecido(R)  # lista única em src/conhecidos.py (+ overrides.csv)
+R['conhecido'] = conhecidos.caso_conhecido(R, DATA)  # lista única em src/conhecidos.py (+ overrides.csv + default nos 24 meses até a data-base)
 R['corrigida'] = R['flags'].fillna('').str.contains('qtd substituída pelo Yahoo|evento pós-ITR registrado no Yahoo|evento registrado no Yahoo e não refletido|qtd manual')
 A = R[R.status == 'analisada'].copy()
 last = P.sort_values('date').groupby('ticker').close.last()
@@ -106,6 +106,16 @@ gs = g5[g5.setor_c != 'Holdings diversas'].groupby('setor_c').agg(n=('cnpj', 'si
 t30 = A.sort_values(['PD_RN', 'DD'], ascending=[False, True]).head(30)
 corr = A[A.corrigida].sort_values('razao_antes', ascending=False)
 
+
+# ------------------------------------------------------------------ eventos de crédito (src/eventos_credito.py)
+TIPOS_EV = [('pedido_rj', 'Pedido de RJ'), ('rec_extrajudicial', 'Rec. extrajudicial'), ('falencia', 'Falência'), ('chapter_11', 'Chapter 11'),
+            ('vencimento_antecipado', 'Venc. antecipado'), ('inadimplemento', 'Inadimplemento')]
+DEF = conhecidos.defaults(f'{H}/defaults.csv'); DEF = DEF[DEF.data_evento <= pd.Timestamp(DATA)]
+_fev = os.path.join(comum.BASE, 'work', 'eventos_credito.csv')
+EVD = pd.read_csv(_fev, dtype=str) if os.path.exists(_fev) else pd.DataFrame(columns=['cnpj', 'nome', 'data_entrega'])
+_nomes_ev = EVD.drop_duplicates('cnpj').set_index('cnpj').nome
+DEF12 = DEF[DEF.data_evento > pd.Timestamp(DATA) - pd.DateOffset(months=12)].sort_values('data_evento', ascending=False)
+
 M = {}  # nome da macro -> texto
 def put(nome_, v):
     assert re.fullmatch(r'[A-Za-z]+', nome_), f'nome de macro inválido: {nome_}'; assert nome_ not in M, f'macro duplicada: {nome_}'
@@ -134,7 +144,9 @@ for k, v in dict(
         NDefasado=int((R.decisao_qtd == 'cvm_yahoo_defasado').sum()), ListaDefasado=junta(esc(t) for t in R.ticker[R.decisao_qtd == 'cvm_yahoo_defasado']) or 'nenhuma',
         NSemResolucao=int((R.decisao_qtd == 'cvm_sem_resolucao').sum()), NConvSplit=int(fl.str.contains('convertida para base pós-split').sum()),
         NCorrigidas=int(len(corr)), NInconsistentes=int(A.inconsistente.sum()), ListaCorrigidas=junta(esc(t) for t in corr.ticker),
-        NTopConhecidos=int(t30.conhecido.sum())).items():
+        NTopConhecidos=int(t30.conhecido.sum()),
+        NDocEv=len(EVD), NDefEv=len(DEF), NDefEmp=int(DEF.cnpj.nunique()), NDefDozeMeses=len(DEF12), AnoIniEv=int(DEF.data_evento.dt.year.min()) if len(DEF) else 2010,
+        NRefDefault=int(A.cnpj.isin(conhecidos.cnpjs_default_recente(DATA)).sum()), NRefSoDefault=int((A.cnpj.isin(conhecidos.cnpjs_default_recente(DATA)) & ~(A.raiz.isin(conhecidos.raizes()) | A['flags'].fillna('').str.contains('RJ/falência|reestruturação externa'))).sum())).items():
     put(k, v)
 
 # frases que dependem do resultado
@@ -237,6 +249,24 @@ for e in kc.itertuples():
     L.append(f'{esc(e.nome)} & {e.ticker} & {n3(e.DD)} & {pl(e.PD_RN)} & {n3(pct)} & {sit} \\\\')
 L += ['\\bottomrule', '\\end{tabular}']
 open(f'{OUT}/tex/tab_conhecidos.tex', 'w', encoding='utf-8').write('\n'.join(L))
+
+# eventos de crédito: contagem por tipo e ano e defaults dos últimos 12 meses
+cnt = DEF.assign(ano=DEF.data_evento.dt.year).groupby(['ano', 'tipo']).size().unstack(fill_value=0).reindex(columns=[t for t, _ in TIPOS_EV], fill_value=0)
+cnt = cnt.reindex(range(int(cnt.index.min()), int(cnt.index.max()) + 1), fill_value=0) if len(cnt) else cnt
+L = ['\\begin{tabular}{l' + 'r' * (len(TIPOS_EV) + 1) + '}', '\\toprule', 'Ano & ' + ' & '.join(r for _, r in TIPOS_EV) + ' & Total \\\\', '\\midrule']
+for ano, e in cnt.iterrows(): L.append(f'{ano} & ' + ' & '.join(str(int(e[t])) for t, _ in TIPOS_EV) + f' & {int(e.sum())} \\\\')
+L += ['\\midrule', 'Total & ' + ' & '.join(str(int(cnt[t].sum())) for t, _ in TIPOS_EV) + f' & {int(cnt.values.sum())} \\\\', '\\bottomrule', '\\end{tabular}']
+open(f'{OUT}/tex/tab_eventos_ano.tex', 'w', encoding='utf-8').write('\n'.join(L))
+rot_ev = dict(TIPOS_EV); porcnpj = A.drop_duplicates('cnpj').set_index('cnpj'); todos = R.drop_duplicates('cnpj').set_index('cnpj')
+L = ['\\begin{tabular}{llllrr}', '\\toprule', 'Companhia & Ticker & Data & Tipo & PD$_{RN}$ (\\%) & PD$_{RW}$ (\\%) \\\\', '\\midrule']
+for e in DEF12.itertuples():
+    r_ = porcnpj.loc[e.cnpj] if e.cnpj in porcnpj.index else None
+    nm = nome(todos.loc[e.cnpj]) if e.cnpj in todos.index else titulo(re.sub(r'\s*-?\s*EM RECUPERA[ÇC][ÃA]O (JUDICIAL|EXTRAJUDICIAL)', '', str(_nomes_ev.get(e.cnpj, e.cnpj)), flags=re.I).strip(' -'))
+    tk = r_.ticker if r_ is not None else (todos.loc[e.cnpj].ticker if e.cnpj in todos.index and isinstance(todos.loc[e.cnpj].ticker, str) else '--')
+    L.append(f'{esc(nm)} & {tk} & {e.data_evento:%d/%m/%Y} & {rot_ev[e.tipo]} & {pl(r_.PD_RN) if r_ is not None else "--"} & {pl(r_.PD_RW) if r_ is not None else "--"} \\\\')
+if not len(DEF12): L.append('\\multicolumn{6}{c}{Nenhum default nos últimos 12 meses.} \\\\')
+L += ['\\bottomrule', '\\end{tabular}']
+open(f'{OUT}/tex/tab_defaults12.tex', 'w', encoding='utf-8').write('\n'.join(L))
 
 # quantidades corrigidas pelo Yahoo (e eventuais resíduos)
 L = ['\\begin{tabular}{llrrrr}', '\\toprule', 'Companhia & Ticker & $E$ antes (R\\$ mi) & $E$ depois (R\\$ mi) & Razão antes & Razão depois \\\\', '\\midrule']

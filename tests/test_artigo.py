@@ -1,5 +1,5 @@
 """Testes do bloco A: correção de quantidade (A1) e macros do artigo (A2)."""
-import glob, os, re, subprocess, sys, pandas as pd, pytest
+import glob, math, os, re, subprocess, sys, pandas as pd, pytest
 BASE = os.path.join(os.path.dirname(__file__), '..'); HIST = os.path.join(BASE, 'saida', 'historico')
 pytestmark = pytest.mark.skipif(not glob.glob(os.path.join(HIST, 'resultado_*.csv')), reason='sem histórico')
 ESPERADAS = 'GFSA3 SEQL3 MEAL3 FASA3 TCSA3 ENJU3 TFCO4 RNEW4 CTAX3 VVEO3 JFEN3 PMAM3'.split()
@@ -9,18 +9,17 @@ def _res():
     return pd.read_csv(f)
 
 def test_correcao_quantidade_yahoo():
-    """Conferência da quantidade: cada divergente fica com decisão registrada; JFEN3 (grupamento confirmado, Yahoo defasado) mantém a CVM."""
-    R = _res(); fl = R['flags'].fillna('')
-    subst = fl.str.contains('qtd substituída pelo Yahoo', regex=False) | fl.str.contains('evento pós-ITR registrado no Yahoo', regex=False) | fl.str.contains('não refletido na CVM', regex=False)
-    assert not R[subst].ticker.str.endswith('11').any()
-    dec = fl.str.contains('Yahoo defasado (evento confirmado)', regex=False) | fl.str.contains('qtd divergente sem resolução', regex=False) | subst
-    assert set(ESPERADAS) <= set(R.ticker[dec])  # as 12 divergências conhecidas têm decisão
-    for t in ('SEQL3', 'ENJU3', 'TCSA3', 'FASA3'):  # splits do Yahoo posteriores ao ITR explicam a divergência (CVM × Π)
-        assert 'evento pós-ITR registrado no Yahoo' in R[R.ticker == t].iloc[0]['flags'], t
-    assert 'não refletido na CVM (fator 0.300)' in R[R.ticker == 'CTAX3'].iloc[0]['flags']
-    assert 'qtd ITR convertida' in R[R.ticker == 'LUPA3'].iloc[0]['flags'] and not R[R.ticker == 'LUPA3'].iloc[0]['flags'].count('Yahoo')
-    j = R[R.ticker == 'JFEN3'].iloc[0]
-    assert 'Yahoo defasado (evento confirmado)' in j['flags'] and 'qtd substituída' not in j['flags']
+    """Quantidade por consenso entre fontes (CVM, Yahoo, Fundamentus): dez tickers ficam com Yahoo/Fundamentus, JFEN3 e RNEW4 com a CVM."""
+    R = _res().set_index('ticker'); FL = 'qtd por consenso (fontes)'
+    for t in 'GFSA3 VVEO3 MEAL3 TFCO4 PMAM3 FASA3 SEQL3 CTAX3 TCSA3 ENJU3'.split():
+        r = R.loc[t]; assert FL in r['flags'], t
+        assert r['decisao_qtd'] == 'yahoo_consenso_fundamentus', t
+        assert abs(math.log(r['shares_yahoo'] / r['fund_nro_acoes'])) < math.log(1.2), t  # quantidade do Yahoo/Fundamentus
+    for t in ('JFEN3', 'RNEW4'):
+        r = R.loc[t]; assert FL in r['flags'], t
+        assert r['decisao_qtd'] == 'consenso_cvm_fundamentus', t
+        assert abs(math.log(r['qtd_cvm'] / r['fund_nro_acoes'])) < math.log(1.2), t  # quantidade da CVM
+    assert not R.loc[R['flags'].fillna('').str.contains(FL, regex=False)].index.str.endswith('11').any()
 
 def test_macros_so_letras_sem_colisao(tmp_path):
     r = subprocess.run([sys.executable, os.path.join(BASE, 'artigo', 'tabelas.py'), '--out', str(tmp_path)], capture_output=True, text=True, encoding='utf-8')

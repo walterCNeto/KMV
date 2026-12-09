@@ -1,0 +1,18 @@
+categoria;padrao;excluir;descricao
+pedido_rj;recuperacao judicial.*(pedido|ajuizamento|ajuiza|requerimento|requer\b|requereu);(extrajudicial|plano de recuperacao|demonstracoes|encerramento|encerra|cumprimento|plano aprovado|homologa|deferi);RJ + pedido/ajuizamento/requerimento (RJ antes do termo)
+pedido_rj;(pedido|ajuizamento|ajuiza|requerimento|protocolo).*recuperacao judicial;(extrajudicial|plano de recuperacao|demonstracoes|encerramento|encerra|cumprimento|plano aprovado|homologa|deferi);pedido/ajuizamento/requerimento antes de RJ
+deferimento_rj;(deferimento|deferiu|defere|deferido|deferida).*(processamento|recuperacao judicial);extrajudicial;deferimento do processamento da RJ
+deferimento_rj;(processamento).*(recuperacao judicial).*(deferi|defere);extrajudicial;processamento da RJ deferido
+plano_rj_aprovado_homologado;plano de recuperacao.*(aprovad|homologa|concess|aprovacao);extrajudicial;plano de RJ aprovado/homologado
+plano_rj_aprovado_homologado;(aprovacao|homologacao|homologa|concessao).*(plano de recuperacao|recuperacao judicial);extrajudicial;aprovacao/homologacao do plano
+rec_extrajudicial;recuperacao extrajudicial;;recuperacao extrajudicial
+rec_extrajudicial;plano de recuperacao extrajudicial;;plano de recuperacao extrajudicial
+falencia;falencia;(desistencia|capitulo 15|codigo de falencias|chapter 15|pedido de falencia.*(improcedent|negad|denega|extint|arquiv|julgad)|nao.*falencia);falencia (pedido, decretacao), exceto pedidos rejeitados
+chapter_11;chapter 11|chapter eleven|capitulo 11;;Chapter 11 (EUA)
+chapter_11;(reestruturacao|recuperacao|reorganizacao).{0,40}(justica americana|tribunal americano|tribunais americanos|estados unidos);(capitulo 15|chapter 15|reconhec);reestruturacao na justica americana (Chapter 11 sem citar o termo)
+vencimento_antecipado;vencimento antecipado|antecipacao do vencimento|antecipar o vencimento|vencimento antecipada;(nao.*vencimento antecipado|renuncia.*vencimento antecipado|waiver|dispensa|afastamento|^pagamento|pagamento no dia|pagamento d[eo]|resgate antecipado|opcao);vencimento antecipado de dividas (exclui pagamento/resgate voluntario)
+inadimplemento;nao pagamento|inadimplemento|inadimplente|\bdefault\b|nao pagou|deixou de pagar|deixara de pagar;dividendo|provento|remuneracao|juros sobre capital|\bjcp\b|rating|issuer default|credit default|corte|vendas|alugue|\bsem inadimplemento|nao houve inadimplemento|nao ha inadimplemento;inadimplemento/default de obrigacao financeira (exclui dividendos, rating, inadimplencia de clientes)
+waiver_covenant;waiver|covenant|obrigacoes financeiras.*(descumprimento|nao cumprimento)|dispensa.*(vencimento antecipado|covenant)|(descumprimento|quebra).*(covenant|indice financeiro|indices financeiros);free float|acoes em circulacao|\bb3\b|waiver fee;waiver / covenants (exclui waiver de free float e pagamento de waiver fee)
+reestruturacao_divida;reestruturacao.{0,20}(divida|passivo|financeira|endividamento|obrigacoes);;reestruturacao de divida/passivo
+reestruturacao_divida;(divida|passivo|dividas|endividamento).*reestruturacao;;divida antes de reestruturacao
+encerramento_rj;(encerramento|encerrada|encerra|encerrou|termino|cumprimento).*recuperacao judicial|recuperacao judicial.*(encerramento|encerrada|encerrou|cumprida|cumprimento|termino);extrajudicial;encerramento da RJ
