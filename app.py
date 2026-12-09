@@ -313,20 +313,20 @@ with tabs[5]:
 # ---------------------------------------------------------------- 7. eventos de crédito
 @st.cache_data
 def carrega_eventos():
-    """Documentos classificados (work/eventos_credito.csv, só local); sem ele, apenas os defaults de saida/historico/defaults.csv."""
-    d = conhecidos.defaults().assign(default=True)
-    f = os.path.join(BASE, 'work', 'eventos_credito.csv')
-    if not os.path.exists(f): return d.rename(columns={'data_evento': 'data', 'tipo': 'tipos'}).assign(nome='', assunto='', categoria='')
+    """Documentos classificados (saida/historico/eventos_credito.csv); sem ele, só os defaults de defaults.csv."""
+    f = os.path.join(HIST, 'eventos_credito.csv')
+    if not os.path.exists(f):
+        return conhecidos.defaults().rename(columns={'data_evento': 'data', 'tipo': 'tipos'}).assign(nome='', assunto='', situacao='default')
     E = pd.read_csv(f, dtype=str).rename(columns={'data_entrega': 'data', 'categorias': 'tipos'}); E['data'] = pd.to_datetime(E.data)
-    E['default'] = (E.cnpj + '|' + E.data.dt.strftime('%Y-%m-%d')).isin(d.cnpj + '|' + d.data_evento.dt.strftime('%Y-%m-%d'))
+    E['situacao'] = E.situacao.fillna('').replace({'continuacao': 'continuação'}); E.loc[E.terceiro == 'True', 'situacao'] = 'terceiro'
     return E
 
 with tabs[6]:
     EV = carrega_eventos()
     if EV.empty: st.info('Sem base de eventos de crédito. Rode `python src/eventos_credito.py` (ou o pipeline).')
     else:
-        if not os.path.exists(os.path.join(BASE, 'work', 'eventos_credito.csv')):
-            st.caption('Base completa de documentos indisponível neste ambiente (work/eventos_credito.csv); mostrando só os eventos de default.')
+        if not os.path.exists(os.path.join(HIST, 'eventos_credito.csv')):
+            st.caption('Base completa de documentos indisponível (saida/historico/eventos_credito.csv); mostrando só os eventos de default.')
         nomes = R.drop_duplicates('cnpj').set_index('cnpj').empresa
         EV = EV.assign(empresa=EV.cnpj.map(nomes).fillna(EV.nome))
         tipos_all = sorted({t for x in EV.tipos for t in x.split('|')})
@@ -335,15 +335,15 @@ with tabs[6]:
         emp = c2.text_input('Empresa (nome ou CNPJ)', key='ev_emp')
         dmin, dmax = EV.data.min().date(), EV.data.max().date()
         per = c3.date_input('Período', (dmin, dmax), min_value=dmin, max_value=dmax, key='ev_per')
-        so_def = st.checkbox('Só eventos de default (primeira ocorrência por episódio)', key='ev_def')
+        so_def = st.checkbox('Só eventos de default (abertura do episódio; sem continuações nem terceiros)', key='ev_def')
         m = pd.Series(True, index=EV.index)
         if tp: m &= EV.tipos.map(lambda x: any(t in tp for t in x.split('|')))
         if emp:
             b = emp.strip().lower(); m &= EV.empresa.fillna('').str.lower().str.contains(b, regex=False) | EV.cnpj.str.contains(re.sub(r'\D', '', b) or '@@', regex=False)
         if isinstance(per, tuple) and len(per) == 2: m &= (EV.data >= pd.Timestamp(per[0])) & (EV.data <= pd.Timestamp(per[1]))
-        if so_def: m &= EV.default
+        if so_def: m &= EV.situacao == 'default'
         V = EV[m].copy()
-        cartoes([('Documentos', f'{len(V)}', ''), ('Empresas', f'{V.cnpj.nunique()}', ''), ('Defaults', f'{int(V.default.sum())}', '')])
+        cartoes([('Documentos', f'{len(V)}', ''), ('Empresas', f'{V.cnpj.nunique()}', ''), ('Defaults', f'{int((V.situacao == "default").sum())}', '')])
         if V.empty: st.warning('Nenhum evento com os filtros atuais.')
         else:
             V1 = V.assign(tipo=V.tipos.str.split('|')).explode('tipo')
@@ -359,7 +359,7 @@ with tabs[6]:
                    rotulos={'eventos': 'Documentos', 'ultimo_evento': 'Último evento', 'tipos': 'Tipos'})
             st.subheader('Documentos')
             Vd = V.sort_values('data', ascending=False).assign(data=lambda d: d.data.dt.strftime('%d/%m/%Y'))
-            st.dataframe(Vd[[c_ for c_ in ('data', 'empresa', 'tipos', 'default', 'categoria', 'assunto', 'link') if c_ in Vd]].rename(columns={'data': 'Data', 'empresa': 'Empresa', 'tipos': 'Tipos', 'default': 'Default', 'categoria': 'Categoria IPE', 'assunto': 'Assunto', 'link': 'Link'}),
+            st.dataframe(Vd[[c_ for c_ in ('data', 'empresa', 'tipos', 'situacao', 'assunto', 'link') if c_ in Vd]].rename(columns={'data': 'Data', 'empresa': 'Empresa', 'tipos': 'Tipos', 'situacao': 'Situação', 'assunto': 'Assunto', 'link': 'Link'}),
                          hide_index=True, width='stretch', column_config={'Link': st.column_config.LinkColumn('Link', display_text='abrir')})
 
 # ---------------------------------------------------------------- 8. artigo

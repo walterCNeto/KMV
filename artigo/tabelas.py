@@ -111,7 +111,7 @@ corr = A[A.corrigida].sort_values('razao_antes', ascending=False)
 TIPOS_EV = [('pedido_rj', 'Pedido de RJ'), ('rec_extrajudicial', 'Rec. extrajudicial'), ('falencia', 'Falência'), ('chapter_11', 'Chapter 11'),
             ('vencimento_antecipado', 'Venc. antecipado'), ('inadimplemento', 'Inadimplemento')]
 DEF = conhecidos.defaults(f'{H}/defaults.csv'); DEF = DEF[DEF.data_evento <= pd.Timestamp(DATA)]
-_fev = os.path.join(comum.BASE, 'work', 'eventos_credito.csv')
+_fev = f'{H}/eventos_credito.csv'
 EVD = pd.read_csv(_fev, dtype=str) if os.path.exists(_fev) else pd.DataFrame(columns=['cnpj', 'nome', 'data_entrega'])
 _nomes_ev = EVD.drop_duplicates('cnpj').set_index('cnpj').nome
 DEF12 = DEF[DEF.data_evento > pd.Timestamp(DATA) - pd.DateOffset(months=12)].sort_values('data_evento', ascending=False)

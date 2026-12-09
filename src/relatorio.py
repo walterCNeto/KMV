@@ -37,14 +37,13 @@ san = san[['empresa', 'raiz', 'status', 'motivo_exclusao', 'situacao_emissor', '
 grp = an.assign(g=np.where(an.caso_conhecido, 'RJ/estresse conhecido', 'demais')).groupby('g').agg(
     Empresas=('cnpj', 'size'), PD_RN_mediana=('PD_RN', 'median'), DD_mediana=('DD', 'median')).reset_index().rename(columns={'g': 'Grupo'})
 # aba "Eventos de crédito": documentos classificados (src/eventos_credito.py) com DD/PD atual da empresa
-_ev = os.path.join(W, 'eventos_credito.csv')
-EV = pd.read_csv(_ev, dtype=str) if os.path.exists(_ev) else pd.DataFrame(columns=['cnpj', 'nome', 'data_entrega', 'categoria', 'categorias', 'assunto', 'link'])
-_dm = pd.read_csv(os.path.join(OUT, 'historico', 'defaults.csv'), dtype=str) if os.path.exists(os.path.join(OUT, 'historico', 'defaults.csv')) else pd.DataFrame(columns=['cnpj', 'data_evento'])
-EV['default'] = (EV.cnpj + '|' + EV.data_entrega).isin(_dm.cnpj + '|' + _dm.data_evento).map({True: 'sim', False: ''})
+_ev = os.path.join(OUT, 'historico', 'eventos_credito.csv')
+EV = pd.read_csv(_ev, dtype=str) if os.path.exists(_ev) else pd.DataFrame(columns=['cnpj', 'nome', 'data_entrega', 'categorias', 'assunto', 'link', 'terceiro', 'situacao', 'revisao'])
+EV['situacao'] = EV.situacao.fillna('').replace({'default': 'default', 'continuacao': 'continuação'}); EV.loc[EV.terceiro == 'True', 'situacao'] = 'terceiro'
 _pd = R.drop_duplicates('cnpj').set_index('cnpj')
 for c_, n_ in (('DD', 'DD'), ('PD_RN', 'PD_RN'), ('PD_RW', 'PD_RW'), ('status', 'Status')): EV[n_] = EV.cnpj.map(_pd[c_])
-EV = EV.sort_values('data_entrega', ascending=False)[['data_entrega', 'nome', 'cnpj', 'categorias', 'default', 'categoria', 'assunto', 'DD', 'PD_RN', 'PD_RW', 'Status', 'link']] \
-    .rename(columns={'data_entrega': 'Data de entrega', 'nome': 'Empresa', 'cnpj': 'CNPJ', 'categorias': 'Tipos', 'default': 'Evento de default', 'categoria': 'Categoria IPE', 'assunto': 'Assunto', 'link': 'Link'})
+EV = EV.sort_values('data_entrega', ascending=False)[['data_entrega', 'nome', 'cnpj', 'categorias', 'situacao', 'assunto', 'DD', 'PD_RN', 'PD_RW', 'Status', 'link']] \
+    .rename(columns={'data_entrega': 'Data de entrega', 'nome': 'Empresa', 'cnpj': 'CNPJ', 'categorias': 'Tipos', 'situacao': 'Situação (default / continuação / terceiro)', 'assunto': 'Assunto', 'link': 'Link'})
 PREMIO = float(sys.argv[5]) if len(sys.argv) > 5 else 0.05
 bv = an.beta_V.dropna()
 par = pd.DataFrame({'Parâmetro': ['Data de execução', 'Último pregão', 'CDI (SGS 4389) % a.a.', 'Data CDI', 'r contínuo', 'Horizonte T', 'DP', 'μ real-world',
