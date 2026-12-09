@@ -1,0 +1,46 @@
+data,caso,DD,PD_RN,status,motivo
+2021-03-31,Americanas,,,excluída,qtd inconsistente (P/VPA > 50)
+2021-06-30,Americanas,,,excluída,qtd inconsistente (P/VPA > 50)
+2021-09-30,Americanas,2.1309243529596564,0.016547687371246882,analisada,
+2021-12-31,Americanas,2.0530831812282084,0.02003225541978433,analisada,
+2022-03-31,Americanas,2.1819770422923597,0.01455561356166765,analisada,
+2022-06-30,Americanas,1.0564954654111105,0.14537095573348446,analisada,
+2022-09-30,Americanas,1.3045598211116387,0.0960213885968097,analisada,
+2022-12-31,Americanas,0.7863385075299142,0.2158345992303502,analisada,
+2021-12-31,Oi,0.9041603184834319,0.18295519902513246,analisada,
+2022-03-31,Oi,1.3875765307146077,0.08263301604904638,analisada,
+2022-06-30,Oi,0.9626825887803726,0.16785341847697405,analisada,
+2022-09-30,Oi,0.7279692010199377,0.23331621999863578,analisada,
+2021-03-31,Light,2.2928790325976154,0.010927485137805299,analisada,
+2021-06-30,Light,2.722514220913454,0.0032393622495608164,analisada,
+2021-09-30,Light,2.4228020003561697,0.0077006592161100035,analisada,
+2021-12-31,Light,2.27504796529457,0.011451526313658762,analisada,
+2022-03-31,Light,2.1928240682682727,0.014160028576656504,analisada,
+2022-06-30,Light,1.2034487274454808,0.11440136061496148,analisada,
+2022-09-30,Light,1.1525567198458648,0.12454618815258284,analisada,
+2022-12-31,Light,1.1326358931828007,0.12868359451501293,analisada,
+2023-03-31,Light,0.4100828279659055,0.3408725945091609,analisada,
+2021-03-31,Gol,,,excluída,sem cotação
+2021-06-30,Gol,,,excluída,sem cotação
+2021-09-30,Gol,,,excluída,sem cotação
+2021-12-31,Gol,,,excluída,sem cotação
+2022-03-31,Gol,,,excluída,sem cotação
+2022-06-30,Gol,,,excluída,sem cotação
+2022-09-30,Gol,,,excluída,sem cotação
+2022-12-31,Gol,,,excluída,sem cotação
+2023-03-31,Gol,,,excluída,sem cotação
+2023-06-30,Gol,,,excluída,sem cotação
+2023-09-30,Gol,,,excluída,sem cotação
+2023-12-31,Gol,,,excluída,sem cotação
+2021-03-31,Azul,,,excluída,sem cotação
+2021-06-30,Azul,,,excluída,sem cotação
+2021-09-30,Azul,,,excluída,sem cotação
+2021-12-31,Azul,,,excluída,sem cotação
+2022-03-31,Azul,,,excluída,sem cotação
+2022-06-30,Azul,,,excluída,sem cotação
+2022-09-30,Azul,,,excluída,sem cotação
+2022-12-31,Azul,,,excluída,sem cotação
+2023-03-31,Azul,,,excluída,sem cotação
+2023-06-30,Azul,,,excluída,sem cotação
+2023-09-30,Azul,,,excluída,sem cotação
+2023-12-31,Azul,,,excluída,sem cotação
