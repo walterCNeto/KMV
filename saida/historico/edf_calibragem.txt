@@ -15,7 +15,10 @@ Validação fora do tempo: estima com t + 12 meses ≤ 2019-12-31 (3839 observa�
   A (amostra do teste)           4866       91   0.800   0.0186      2.38%       1.87%
   A (amostra do B)               4828       87   0.792   0.0181      2.38%       1.80%
   B (amostra do B)               4828       87   0.795   0.0182      2.41%       1.80%
-  Brier de referência (taxa média do treino como previsão única): 0.0184; AUC do Z″-EM sozinho na amostra do B: 0.799.
+  Brier de referência (taxa média do treino como previsão única): 0.0184; Brier skill score do modelo A contra essa referência: -0.0136; AUC do Z″-EM sozinho na amostra do B: 0.799.
+  Calibragem na média (EDF média / taxa média observada) no teste: 1.27.
+  Alternativa não aplicada (TTC): intercepto deslocado em -0.001 para igualar a EDF média do treino à taxa média do treino (2.01%); no teste a EDF média passaria de 2.38% para 2.38% (taxa observada 1.87%).
+  Amostra completa: o mesmo ajuste desloca o intercepto em -0.000 e leva a EDF média de 1.86% a 1.85% (taxa média 1.85%).
 
 Tabela por decil da EDF do modelo A no teste (EDF média × taxa observada, Wilson 95%):
   decil     n defaults  EDF média  observada          Wilson 95%

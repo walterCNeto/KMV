@@ -5,6 +5,7 @@ R = pd.read_csv(os.path.join(W, 'resultado.csv'), dtype={'cnpj': str})
 for _c in ('EDF', 'EDF_DD_Z'):
     if _c not in R: R[_c] = np.nan   # sem calibragem DD→EDF (src/edf.py)
 if 'edf_flag' not in R: R['edf_flag'] = ''
+if 'edf_dd_baixo' not in R: R['edf_dd_baixo'] = ''
 MI = 1e6
 for c in ['E', 'DP', 'V', 'PC', 'PNC']: R[c + '_mi'] = R[c] / MI
 
@@ -20,7 +21,7 @@ COLS = {'empresa': 'Empresa', 'razao_social': 'Razão social', 'cnpj': 'CNPJ', '
         'data_preco': 'Data do preço', 'data_balanco': 'Data do balanço', 'fonte_balanco': 'Fonte do balanço',
         'E_mi': 'E (R$ mi)', 'sigma_E': 'σ_E', 'PC_mi': 'PC (R$ mi)', 'PNC_mi': 'PNC (R$ mi)', 'DP_mi': 'DP (R$ mi)',
         'V_mi': 'V (R$ mi)', 'sigma_V': 'σ_V', 'alavancagem_DP_V': 'DP/V', 'DD': 'DD', 'PD_RN': 'PD_RN',
-        'beta_V': 'β_V', 'mu_CAPM': 'μ CAPM', 'm_CAPM': 'm CAPM', 'DD_RW': 'DD_RW', 'PD_RW': 'PD_RW', 'EDF': 'EDF', 'EDF_DD_Z': 'EDF_DD_Z', 'edf_flag': 'Flag EDF', 'pct_pregoes': '% pregões negociados',
+        'beta_V': 'β_V', 'mu_CAPM': 'μ CAPM', 'm_CAPM': 'm CAPM', 'DD_RW': 'DD_RW', 'PD_RW': 'PD_RW', 'EDF': 'EDF', 'EDF_DD_Z': 'EDF_DD_Z', 'edf_flag': 'Flag EDF', 'edf_dd_baixo': 'Flag EDF DD<1', 'pct_pregoes': '% pregões negociados',
         'metodo': 'Método', 'flags': 'Flags', 'situacao_emissor': 'Situação do emissor (CVM)'}
 A = R[R.status == 'analisada'].sort_values('PD_RN', ascending=False)[list(COLS)].rename(columns=COLS)
 X = R[R.status == 'excluída'][['empresa', 'cnpj', 'setor', 'tickers_fca', 'motivo_exclusao', 'flags', 'situacao_cvm', 'situacao_emissor']] \
@@ -105,12 +106,14 @@ if os.path.exists(_cj):
     for tit, f in (('Curva de calibragem: taxa observada por faixa de DD (Wilson 95%), EDF do modelo A e isotônica', 'edf_calibragem_curva.csv'), ('Decis da EDF (modelo A) no teste fora do tempo', 'edf_calibragem_decis_A.csv'),
                    ('Decis da EDF (modelo B) no teste fora do tempo', 'edf_calibragem_decis_B.csv'), ('Q/P por faixa de PD_RN no painel (P = taxa observada; Q = PD_RN média)', 'kmv_painel_faixas.csv')):
         if os.path.exists(os.path.join(_H, f)): CAL.append((tit, _t(f)))
+_fd = os.path.join(_H, f'divergencias_{_ult}.csv')
+DIV = pd.read_csv(_fd, dtype={'cnpj': str}) if os.path.exists(_fd) else pd.DataFrame(columns=['tipo'])
 CAL_DF = pd.DataFrame({'Calibragem DD→EDF': ['Sem calibragem: rode python run_painel.py']}) if not CAL else None
 
 path = os.path.join(OUT, f"KMV_B3_{an.data_preco.max()}.xlsx")
 with pd.ExcelWriter(path, engine='openpyxl') as xw:
     for nome, df in [('Resultado', A), ('Excluídas', X), ('Top 30 PD', top), ('Setores', setor), ('Exclusões e flags', mot),
-                     ('Consistência RJ-estresse', san), ('Eventos de crédito', EV), ('Escores contábeis', ESC), ('Matrizes de PD por escore', MZ), ('Calibragem EDF', CAL_DF if CAL_DF is not None else pd.DataFrame()), ('Tratamento de preços', TRAT), ('Parâmetros', par)]:
+                     ('Consistência RJ-estresse', san), ('Eventos de crédito', EV), ('Escores contábeis', ESC), ('Matrizes de PD por escore', MZ), ('Calibragem EDF', CAL_DF if CAL_DF is not None else pd.DataFrame()), ('Divergências', DIV), ('Tratamento de preços', TRAT), ('Parâmetros', par)]:
         df.to_excel(xw, sheet_name=nome, index=False)
         if nome == 'Exclusões e flags': fl.to_excel(xw, sheet_name=nome, index=False, startcol=3)
         if nome == 'Consistência RJ-estresse': grp.to_excel(xw, sheet_name=nome, index=False, startrow=len(df) + 3)
@@ -124,6 +127,10 @@ with pd.ExcelWriter(path, engine='openpyxl') as xw:
             w = max(len(str(c.value)) if c.value is not None else 0 for c in col[:60]); ws.column_dimensions[col[0].column_letter].width = min(max(w + 2, 10), 45)
             for c in col[1:]:
                 if isinstance(c.value, float): c.number_format = '#,##0.000'
+        if nome == 'Divergências' and len(DIV):
+            for col in ws.columns:
+                if col[0].value in ('PD_RN', 'EDF'):
+                    for c in col[1:]: c.number_format = '0.00%'
         if nome in ('Resultado', 'Top 30 PD'):
             for col in ws.columns:
                 if col[0].value in ('EDF', 'EDF_DD_Z'):

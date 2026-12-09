@@ -20,6 +20,9 @@ CAMINHO = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'edf_calibrag
 ZEM_PCT = (1.0, 99.0)                # winsorização do Z″-EM nos percentis da amostra de treino
 BINS_DD = [-np.inf, 0, 0.5, 1, 1.5, 2, 3, 4, 6, np.inf]
 SINAL = 'DD fora da faixa da calibragem'
+DD_BAIXO = 1.0                       # abaixo disso o modelo A subestima a taxa observada (edf_dd_baixo)
+UTILIDADE = {'Energia Elétrica', 'Saneamento, Serv. Água e Gás', 'Petróleo e Gás'}   # setores de utilidade pública e energia: o Z″-EM tende a classificá-los em distress
+ZEM_ATIPICO = 20.0                   # |Z″-EM| acima disso indica balanço atípico
 
 # ------------------------------------------------------------------ regressão logística com erro-padrão agrupado
 def _expit(z): return 1.0 / (1.0 + np.exp(-np.clip(z, -35, 35)))
@@ -89,6 +92,17 @@ def prob(mod, df):
     if mod['modelo'] == 'B': z = z + b[2] * np.clip(np.asarray(df.zem, dtype=float), zl[0], zl[1])
     return np.maximum(_expit(z), EDF_PISO) * np.where(np.isfinite(z), 1.0, np.nan)
 
+def ajusta_ttc(mod, df, alvo):
+    """Alternativa documentada e NÃO aplicada: desloca o intercepto do modelo para que a EDF média em df (com o piso) iguale a taxa de longo prazo `alvo` (tendência central, TTC). Bisseção.
+    Retorna (delta do intercepto, EDF média resultante em df)."""
+    def media(d): m = dict(mod, coef=[mod['coef'][0] + d] + list(mod['coef'][1:])); return float(np.nanmean(prob(m, df)))
+    lo, hi = -5.0, 5.0
+    for _ in range(80):
+        mid = (lo + hi) / 2
+        if media(mid) < alvo: lo = mid
+        else: hi = mid
+    d = (lo + hi) / 2; return d, media(d)
+
 def brier(y, p): y = np.asarray(y, dtype=float); return float(np.mean((np.asarray(p) - y) ** 2))
 
 def decis(y, p, n_grupos=10):
@@ -119,6 +133,10 @@ def fora_do_tempo(A, corte=CORTE_TREINO):
     mA = ajusta(tr, 'A'); mB = ajusta(tr, 'B'); res = dict(A=mA, B=mB)
     pA = prob(mA, te); out['A'] = dict(auc=mz.auc(te.y.values.astype(bool), pA), brier=brier(te.y, pA), edf_media=float(pA.mean()), taxa_media=float(te.y.mean()))
     out['A']['brier_base'] = brier(te.y, np.full(len(te), tr.y.mean()))   # referência: prever a taxa média do treino
+    out['A']['bss'] = 1 - out['A']['brier'] / out['A']['brier_base']        # Brier skill score contra a taxa do treino
+    out['A']['calibragem_na_media'] = out['A']['edf_media'] / out['A']['taxa_media']   # EDF média / taxa média observada (1 = calibrada na média)
+    d_ttc, m_ttc = ajusta_ttc(mA, tr, float(tr.y.mean()))                    # TTC: intercepto ajustado à taxa média do treino e aplicado no teste
+    out['ttc'] = dict(alvo=float(tr.y.mean()), delta_intercepto=d_ttc, edf_media_teste=float(np.nanmean(prob(dict(mA, coef=[mA['coef'][0] + d_ttc] + mA['coef'][1:]), te))), edf_media_treino=m_ttc)
     tb = te[te.zem.notna()]; pAb = prob(mA, tb); pB = prob(mB, tb); yb = tb.y.values.astype(bool)
     out['B_amostra'] = dict(n=len(tb), defaults=int(tb.y.sum()))
     out['A_na_amostra_B'] = dict(auc=mz.auc(yb, pAb), brier=brier(tb.y, pAb), edf_media=float(pAb.mean()), taxa_media=float(tb.y.mean()))
@@ -133,6 +151,7 @@ def calibra(P, E, data_estimacao=None):
     pA = prob(full['A'], A); aucA = mz.auc(A.y.values.astype(bool), pA)
     Ab = A[A.zem.notna()]; pAb, pBb = prob(full['A'], Ab), prob(full['B'], Ab); yb = Ab.y.values.astype(bool)
     full['A']['auc'] = aucA; full['A']['brier'] = brier(A.y, pA)
+    d_ttc, m_ttc = ajusta_ttc(full['A'], A, float(A.y.mean())); full['A']['ttc'] = dict(alvo=float(A.y.mean()), delta_intercepto=d_ttc, edf_media_resultante=m_ttc, edf_media_sem_ajuste=float(pA.mean()))
     full['B']['auc'] = mz.auc(yb, pBb); full['B']['brier'] = brier(Ab.y, pBb); full['B']['auc_A_mesma_amostra'] = mz.auc(yb, pAb); full['B']['brier_A_mesma_amostra'] = brier(Ab.y, pAb)
     oot, res, dec_A, dec_B, _ = fora_do_tempo(A)
     dd = A.DD.values
@@ -161,7 +180,10 @@ def relatorio(J, T):
           f'  {"A (amostra do teste)":<28}{o["n_teste"]:>7}{o["defaults_teste"]:>9}{f(o["A"]["auc"]):>8}{f(o["A"]["brier"], 4):>9}{pc(o["A"]["edf_media"]):>11}{pc(o["A"]["taxa_media"]):>12}',
           f'  {"A (amostra do B)":<28}{o["B_amostra"]["n"]:>7}{o["B_amostra"]["defaults"]:>9}{f(o["A_na_amostra_B"]["auc"]):>8}{f(o["A_na_amostra_B"]["brier"], 4):>9}{pc(o["A_na_amostra_B"]["edf_media"]):>11}{pc(o["A_na_amostra_B"]["taxa_media"]):>12}',
           f'  {"B (amostra do B)":<28}{o["B_amostra"]["n"]:>7}{o["B_amostra"]["defaults"]:>9}{f(o["B"]["auc"]):>8}{f(o["B"]["brier"], 4):>9}{pc(o["B"]["edf_media"]):>11}{pc(o["B"]["taxa_media"]):>12}',
-          f'  Brier de referência (taxa média do treino como previsão única): {f(o["A"]["brier_base"], 4)}; AUC do Z″-EM sozinho na amostra do B: {f(o["zem_so"]["auc"])}.']
+          f'  Brier de referência (taxa média do treino como previsão única): {f(o["A"]["brier_base"], 4)}; Brier skill score do modelo A contra essa referência: {f(o["A"]["bss"], 4)}; AUC do Z″-EM sozinho na amostra do B: {f(o["zem_so"]["auc"])}.',
+          f'  Calibragem na média (EDF média / taxa média observada) no teste: {f(o["A"]["calibragem_na_media"], 2)}.',
+          f'  Alternativa não aplicada (TTC): intercepto deslocado em {f(o["ttc"]["delta_intercepto"], 3)} para igualar a EDF média do treino à taxa média do treino ({pc(o["ttc"]["alvo"])}); no teste a EDF média passaria de {pc(o["A"]["edf_media"])} para {pc(o["ttc"]["edf_media_teste"])} (taxa observada {pc(o["A"]["taxa_media"])}).',
+          f'  Amostra completa: o mesmo ajuste desloca o intercepto em {f(J["modelos"]["A"]["ttc"]["delta_intercepto"], 3)} e leva a EDF média de {pc(J["modelos"]["A"]["ttc"]["edf_media_sem_ajuste"])} a {pc(J["modelos"]["A"]["ttc"]["edf_media_resultante"])} (taxa média {pc(J["modelos"]["A"]["ttc"]["alvo"])}).']
     for nome, T_ in (('A', T['decis_teste_A']), ('B', T['decis_teste_B'])):
         L += ['', f'Tabela por decil da EDF do modelo {nome} no teste (EDF média × taxa observada, Wilson 95%):', f'  {"decil":>5}{"n":>6}{"defaults":>9}{"EDF média":>11}{"observada":>11}{"Wilson 95%":>20}']
         L += [f'  {r.decil:>5}{r.n:>6}{r.defaults:>9}{pc(r.EDF_media):>11}{pc(r.taxa_observada):>11}{(pc(r.wilson_inf) + " a " + pc(r.wilson_sup)):>20}' for r in T_.itertuples()]
@@ -188,16 +210,27 @@ def aplica(R, cal, zem=None):
     d = pd.DataFrame(dict(DD=dd.values, zem=(R.cnpj.map(zem).astype(float).values if zem is not None else np.nan)))
     R['EDF'] = prob(cal['modelos']['A'], d)
     R['EDF_DD_Z'] = prob(cal['modelos']['B'], d) if zem is not None else np.nan
+    R['edf_dd_baixo'] = np.where(dd.notna() & (dd < DD_BAIXO), 'DD < 1: o modelo A subestima a taxa observada', '')
     lo, hi = cal['dd_observado']; R['edf_flag'] = np.where(dd.notna() & ((dd < lo) | (dd > hi)), SINAL, '')
     return R
 
 def divergencias(C):
-    """Casos em que o balanço e o preço discordam, no corte atual. C: DataFrame com zona_altman_zem, PD_RN (e EDF, flags, setor). Retorna C filtrado com a coluna `divergencia`:
-    'mercado vê risco que o balanço não mostra' (Z″-EM seguro ou cinzento e PD_RN > 20%) ou 'balanço em distress que o mercado não vê' (Z″-EM em distress e PD_RN < 1%)."""
+    """Casos em que o balanço e o preço discordam, no corte atual. C: DataFrame com zona_altman_zem, PD_RN, altman_zem e setor (e EDF, flags, ticker). Retorna C filtrado com `divergencia`
+    ('mercado vê risco que o balanço não mostra': Z″-EM seguro ou cinzento e PD_RN > 20%; 'balanço em distress que o mercado não vê': Z″-EM em distress e PD_RN < 1%), `tipo` (a mesma
+    classificação, curta) e `vies_escore`, só no segundo tipo: 'setor de utilidade/energia' ou 'balanço atípico (|Z″-EM| > 20)', provável viés do escore e não do mercado."""
     z = C.zona_altman_zem; p = C.PD_RN
     a = z.isin(['segura', 'cinzenta']) & (p > 0.20); b = (z == 'distress') & (p < 0.01)
     D = C[a | b].copy(); D['divergencia'] = np.where(a[a | b], 'mercado vê risco que o balanço não mostra', 'balanço em distress que o mercado não vê')
+    D['tipo'] = np.where(a[a | b], 'mercado_vê_risco', 'balanço_distress')
+    ut = D.setor.isin(UTILIDADE); at = D.altman_zem.abs() > ZEM_ATIPICO; dist = D.tipo == 'balanço_distress'
+    D['vies_escore'] = np.select([dist & ut & at, dist & ut, dist & at], ['setor de utilidade/energia; balanço atípico (|Z″-EM| > 20)', 'setor de utilidade/energia', 'balanço atípico (|Z″-EM| > 20)'], '')
     return D
+
+def grava_divergencias(C, caminho):
+    """Grava as divergências do corte (tipo, cnpj, ticker, setor, Z″-EM e zona, PD_RN, EDF, liquidez, viés do escore). C: corte com as colunas de divergencias() mais `flags`."""
+    D = divergencias(C); D['liquidez'] = np.where(D['flags'].fillna('').str.contains('ilíquido'), 'ilíquido', 'líquido')
+    D = D.sort_values(['tipo', 'PD_RN'], ascending=[True, False])[['tipo', 'cnpj', 'ticker', 'setor', 'altman_zem', 'zona_altman_zem', 'PD_RN', 'EDF', 'liquidez', 'vies_escore']]
+    D.to_csv(caminho, index=False); return D
 
 def aplica_rodada(base, data):
     """Passo da rodada diária (run_all.py, depois dos escores): acrescenta EDF, EDF_DD_Z (Z″-EM do corte, escores_<data>.csv) e edf_flag a work/resultado.csv e a saida/historico/resultado_<data>.csv."""
@@ -208,8 +241,11 @@ def aplica_rodada(base, data):
     if os.path.exists(fe):
         e = pd.read_csv(fe, dtype={'cnpj': str}); zem = e.drop_duplicates('cnpj').set_index('cnpj').altman_zem
     for f in (os.path.join(base, 'work', 'resultado.csv'), os.path.join(hist, f'resultado_{data}.csv')):
-        R = pd.read_csv(f, dtype={'cnpj': str}).drop(columns=['EDF', 'EDF_DD_Z', 'edf_flag'], errors='ignore'); aplica(R, cal, zem).to_csv(f, index=False)
+        R = pd.read_csv(f, dtype={'cnpj': str}).drop(columns=['EDF', 'EDF_DD_Z', 'edf_flag', 'edf_dd_baixo'], errors='ignore'); aplica(R, cal, zem).to_csv(f, index=False)
     R = pd.read_csv(os.path.join(base, 'work', 'resultado.csv'), dtype={'cnpj': str}); a = R[R.status == 'analisada']
+    if os.path.exists(fe):
+        E = pd.read_csv(fe, dtype={'cnpj': str}); C = E[E.financeira == False].merge(a[['cnpj', 'DD', 'PD_RN', 'EDF', 'flags']], on='cnpj')
+        Dv = grava_divergencias(C, os.path.join(hist, f'divergencias_{data}.csv')); print(f'divergências: {len(Dv)} ({int((Dv.tipo == "mercado_vê_risco").sum())} mercado vê risco; {int((Dv.tipo == "balanço_distress").sum())} balanço em distress)')
     print(f'EDF: {int(a.EDF.notna().sum())} companhias (modelo A), {int(a.EDF_DD_Z.notna().sum())} também com Z″-EM (modelo B); {int((a.edf_flag.fillna("") != "").sum())} com DD fora da faixa da calibragem ({cal["data_estimacao"]})')
     return R
 

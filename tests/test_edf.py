@@ -71,10 +71,11 @@ def test_aplica_na_rodada_flag_e_modelo_b():
     assert O.EDF.notna().tolist() == [True, True, False, True] and O.EDF_DD_Z.notna().tolist() == [True, False, False, True]   # B só onde há Z″-EM
     assert O.edf_flag.tolist() == ['', edf.SINAL, '', edf.SINAL]
     assert O.EDF.iloc[0] > O.EDF.iloc[1]
+    assert O.edf_dd_baixo.tolist() == ['', '', '', 'DD < 1: o modelo A subestima a taxa observada'] and R.DD.iloc[0] >= edf.DD_BAIXO   # DD < 1 só no último (e DD = 1 não marca)
     assert edf.aplica(R, cal).EDF_DD_Z.isna().all()                                            # sem Z″-EM: só o modelo A
 
 def test_divergencias():
-    C = pd.DataFrame(dict(cnpj=list('abcdef'), zona_altman_zem=['segura', 'cinzenta', 'distress', 'distress', 'segura', 'cinzenta'], PD_RN=[0.5, 0.3, 0.005, 0.5, 0.001, 0.2]))
+    C = pd.DataFrame(dict(cnpj=list('abcdef'), zona_altman_zem=['segura', 'cinzenta', 'distress', 'distress', 'segura', 'cinzenta'], PD_RN=[0.5, 0.3, 0.005, 0.5, 0.001, 0.2], setor='x', altman_zem=5.0))
     D = edf.divergencias(C).set_index('cnpj').divergencia
     assert set(D.index) == {'a', 'b', 'c'} and D['a'].startswith('mercado vê') and D['c'].startswith('balanço em distress')
 
@@ -97,5 +98,24 @@ def test_calibragem_gravada_e_secao_do_app():
     at = AppTest.from_file(os.path.join(BASE, 'app.py'), default_timeout=180); at.run(); assert not at.exception, at.exception
     assert any(s.value == 'Calibragem DD→EDF' for s in at.tabs[4].subheader)
     assert len(at.tabs[4].dataframe) >= 4                                                       # resumo, coeficientes, Q/P, fora do tempo, decis
+    assert 'EDF_DD_Z' not in at.tabs[1].dataframe[0].value.columns and 'EDF com Z″-EM (%)' not in at.tabs[1].dataframe[0].value.columns   # modelo B fora da Tabela
     at.tabs[7].selectbox(key='esc_diverg').select('Todas').run(); assert not at.exception, at.exception
     at.tabs[7].selectbox(key='esc_diverg').select('Mercado vê risco que o balanço não mostra').run(); assert not at.exception, at.exception
+
+
+def test_divergencias_vies_e_arquivo(tmp_path):
+    C = pd.DataFrame(dict(cnpj=list('abcdefg'), ticker=list('ABCDEFG'), setor=['Energia Elétrica', 'Têxtil', 'Telecomunicações', 'Têxtil', 'Energia Elétrica', 'x', 'x'],
+                          zona_altman_zem=['distress', 'distress', 'distress', 'segura', 'segura', 'distress', 'cinzenta'], altman_zem=[3.0, 3.0, -72.8, 6.0, 6.0, 1.0, 5.0],
+                          PD_RN=[0.001, 0.002, 0.0, 0.5, 0.4, 0.5, 0.1], EDF=0.01, flags=['', 'ilíquido', '', '', '', '', '']))
+    D = edf.grava_divergencias(C, str(tmp_path / 'd.csv')); L = pd.read_csv(tmp_path / 'd.csv').set_index('cnpj')
+    assert list(L.columns) == ['tipo', 'ticker', 'setor', 'altman_zem', 'zona_altman_zem', 'PD_RN', 'EDF', 'liquidez', 'vies_escore']
+    assert set(L.index) == set('abcde') and L.loc['a', 'vies_escore'] == 'setor de utilidade/energia' and L.loc['c', 'vies_escore'].startswith('balanço atípico')
+    assert L.loc['b', 'liquidez'] == 'ilíquido' and pd.isna(L.loc['b', 'vies_escore'])
+    assert pd.isna(L.loc['d', 'vies_escore']) and pd.isna(L.loc['e', 'vies_escore'])       # o viés só vale no tipo "balanço em distress"
+    assert L.loc['d', 'tipo'] == 'mercado_vê_risco' and L.loc['a', 'tipo'] == 'balanço_distress'
+
+def test_brier_skill_e_ttc_fora_do_tempo():
+    d = _sintetico(n=60000); oot, *_ = edf.fora_do_tempo(d, '2019-12-31'); a = oot['A']
+    assert a['bss'] == pytest.approx(1 - a['brier'] / a['brier_base']) and a['calibragem_na_media'] == pytest.approx(a['edf_media'] / a['taxa_media'])
+    t = oot['ttc']; assert t['edf_media_treino'] == pytest.approx(t['alvo'], abs=1e-6)       # o ajuste iguala a EDF média do treino à taxa do treino
+    m = edf.ajusta(d, 'A'); dd, em = edf.ajusta_ttc(m, d, 0.05); assert em == pytest.approx(0.05, abs=1e-6)

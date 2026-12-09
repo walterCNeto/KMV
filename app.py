@@ -79,6 +79,8 @@ def carrega(data):
         if c_ not in R: R[c_] = np.nan   # rodadas anteriores à calibragem DD→EDF
     if 'edf_flag' not in R: R['edf_flag'] = ''
     R['edf_flag'] = R['edf_flag'].fillna('')
+    if 'edf_dd_baixo' not in R: R['edf_dd_baixo'] = ''
+    R['edf_dd_baixo'] = R['edf_dd_baixo'].fillna('')
     R['lista_flags'] = R['flags'].map(lambda s: sorted({base_flag(x) for x in s.split('; ') if x}))
     R['raiz'] = R.ticker.fillna(R.tickers_fca.fillna('').str.split(',').str[0]).str[:4]
     R['caso_conhecido'] = conhecidos.caso_conhecido(R, data)  # inclui default nos 24 meses até a data da rodada
@@ -218,7 +220,7 @@ with tabs[1]:
     T = F.copy()
     if RC is not None:
         T['PD_comparação'] = T.cnpj.map(RC.set_index('cnpj')[metrica]); T[f'Δ{metrica}'] = T[metrica] - T['PD_comparação']
-    cols = ['empresa', 'ticker', 'E', 'DP', 'V', 'sigma_E', 'sigma_V', 'alavancagem_DP_V', 'beta_V', 'DD', 'PD_RN', 'DD_RW', 'PD_RW', 'EDF', 'EDF_DD_Z', 'setor', 'status', 'metodo', 'qtd_yahoo', 'fator_qtd_yahoo'] + (['PD_comparação', f'Δ{metrica}'] if RC is not None else []) + ['flags']
+    cols = ['empresa', 'ticker', 'E', 'DP', 'V', 'sigma_E', 'sigma_V', 'alavancagem_DP_V', 'beta_V', 'DD', 'PD_RN', 'DD_RW', 'PD_RW', 'EDF', 'setor', 'status', 'metodo', 'qtd_yahoo', 'fator_qtd_yahoo'] + (['PD_comparação', f'Δ{metrica}'] if RC is not None else []) + ['flags']
     T = T[[c for c in cols if c in T]].sort_values(metrica, ascending=False)
     mostra(T, height=520)
     st.caption('Valores monetários na tela em R&#36; mi/bi conforme a escala; no CSV/XLSX, E, DP e V vão em R&#36; e as probabilidades como fração (0–1), sem arredondar.')
@@ -247,8 +249,11 @@ with tabs[2]:
         cartoes([('E', fmt.brl(row.E), ex(row.E, 'brl')), ('DP', fmt.brl(row.DP), ex(row.DP, 'brl')), ('V', fmt.brl(row.V), ex(row.V, 'brl')), ('DD', fmt.num(row.DD), ex(row.DD, 'num')),
                  ('σ_E', fmt.pct(row.sigma_E), ex(row.sigma_E, 'pct')), ('σ_V', fmt.pct(row.sigma_V), ex(row.sigma_V, 'pct')), ('β_V', fmt.num(row.beta_V), ex(row.beta_V, 'num')),
                  ('PD_RN', fmt.pct(row.PD_RN), ex(row.PD_RN, 'pct')), ('PD_RW', fmt.pct(row.PD_RW), ex(row.PD_RW, 'pct')), ('EDF', fmt.pct(row.EDF), ex(row.EDF, 'pct')),
-                 ('EDF com Z″-EM', fmt.pct(row.EDF_DD_Z), ex(row.EDF_DD_Z, 'pct')), ('Data do balanço', str(row.data_balanco), ''),
+                 ('Data do balanço', str(row.data_balanco), ''),
                  ('Fonte', str(row.fonte_balanco), ''), ('Método', str(row.metodo), '')])
+        _cj = os.path.join(HIST, 'edf_calibragem.json'); _mb = json.load(open(_cj, encoding='utf-8'))['modelos']['B'] if os.path.exists(_cj) else None
+        if pd.notna(row.EDF_DD_Z) and _mb: st.caption(f'Informação secundária: EDF com Z″-EM (modelo B) = {fmt.pct(row.EDF_DD_Z)}. Na calibragem o Z″-EM não acrescenta ao DD (coeficiente {fmt.num(_mb["coef"][2], 3)}, erro-padrão {fmt.num(_mb["erro_padrao"][2], 3)}), por isso a EDF de referência é a do modelo A.')
+        if row.edf_dd_baixo: st.caption(f'⚠ {row.edf_dd_baixo}: a EDF é um piso para a taxa esperada nessa região (DD < 1).')
         if row.edf_flag: st.caption(f'⚠ EDF: {row.edf_flag} (o DD está fora da faixa observada no painel de calibragem; a EDF é uma extrapolação).')
         _sub = row.get('fund_subsetor')
         st.caption(f"Setor (CVM): {row.setor if pd.notna(row.setor) else '—'} · Subsetor (Fundamentus): {_sub if isinstance(_sub, str) and _sub else '—'}")
@@ -355,6 +360,9 @@ with tabs[4]:
         st.dataframe(pd.DataFrame({'Faixa de PD_RN': FQ.faixa, 'n': FQ.n, 'Defaults': FQ.defaults, 'P (taxa observada)': FQ.taxa_P.map(fmt.pct), 'Wilson 95%': [f'{fmt.pct(a)} a {fmt.pct(b)}' for a, b in zip(FQ.wilson_inf, FQ.wilson_sup)],
                                    'Q (PD_RN média)': FQ.PD_RN_media_Q.map(fmt.pct), 'Q/P': FQ.razao_Q_sobre_P.map(fmt.num)}), hide_index=True, width='stretch')
         st.markdown(f"**Validação fora do tempo**: estima com o rótulo fechado até {oot['corte']} ({oot['n_treino']} observações, {oot['defaults_treino']} defaults) e testa depois ({oot['n_teste']} observações, {oot['defaults_teste']} defaults).")
+        st.caption(f"Brier skill score do modelo A contra a taxa do treino: {fmt.num(oot['A']['bss'], 4)} (o Brier puro quase não se afasta da referência com eventos raros). Calibragem na média (EDF média / taxa média): {fmt.num(oot['A']['calibragem_na_media'], 2)}. "
+                   f"Alternativa não aplicada (TTC): deslocar o intercepto em {fmt.num(oot['ttc']['delta_intercepto'], 3)} levaria a EDF média do teste de {fmt.pct(oot['A']['edf_media'])} a {fmt.pct(oot['ttc']['edf_media_teste'])}.")
+        st.caption('Região de DD < 1: o modelo A subestima a taxa observada (a EDF recebe a marca edf_dd_baixo).')
         ot = pd.DataFrame([dict(Modelo='A (amostra do teste)', n=oot['n_teste'], Defaults=oot['defaults_teste'], **{k: oot['A'][k] for k in ('auc', 'brier', 'edf_media', 'taxa_media')}),
                            dict(Modelo='A (amostra do B)', n=oot['B_amostra']['n'], Defaults=oot['B_amostra']['defaults'], **{k: oot['A_na_amostra_B'][k] for k in ('auc', 'brier', 'edf_media', 'taxa_media')}),
                            dict(Modelo='B (DD e Z″-EM)', n=oot['B_amostra']['n'], Defaults=oot['B_amostra']['defaults'], **{k: oot['B'][k] for k in ('auc', 'brier', 'edf_media', 'taxa_media')})])
@@ -463,9 +471,9 @@ with tabs[7]:
             DVS = edf_mod.divergencias(EM[EM.financeira == False].merge(R[R.status == 'analisada'][['cnpj', 'empresa', 'EDF', 'EDF_DD_Z', 'flags', 'pct_pregoes', 'ilíquido']], on='cnpj', how='left'))
             if dv != 'Todas': DVS = DVS[DVS.divergencia.str.lower() == dv.lower()]
             DVS = DVS.assign(liquidez=np.where(DVS['ilíquido'].fillna(False).astype(bool), 'ilíquido', 'líquido')).sort_values('PD_RN', ascending=False)
-            st.caption(f'{len(DVS)} companhias na divergência (Z″-EM do balanço de {d_esc}).')
-            mostra(DVS[['empresa', 'ticker', 'setor', 'divergencia', 'altman_zem', 'zona_altman_zem', 'DD', 'PD_RN', 'EDF', 'EDF_DD_Z', 'liquidez', 'pct_pregoes', 'flags']],
-                   rotulos={'divergencia': 'Divergência', 'altman_zem': 'Z″-EM', 'zona_altman_zem': 'Zona do Z″-EM', 'liquidez': 'Liquidez', 'pct_pregoes': '% pregões', 'flags': 'Flags'}, height=340)
+            st.caption(f'{len(DVS)} companhias na divergência (Z″-EM do balanço de {d_esc}). Em "balanço em distress que o mercado não vê", setor de utilidade pública/energia e balanço atípico (|Z″-EM| > 20) indicam provável viés do escore e não risco ignorado pelo mercado.')
+            mostra(DVS[['empresa', 'ticker', 'setor', 'divergencia', 'altman_zem', 'zona_altman_zem', 'DD', 'PD_RN', 'EDF', 'liquidez', 'vies_escore', 'pct_pregoes', 'flags']],
+                   rotulos={'divergencia': 'Divergência', 'altman_zem': 'Z″-EM', 'zona_altman_zem': 'Zona do Z″-EM', 'liquidez': 'Liquidez', 'vies_escore': 'Provável viés do escore', 'pct_pregoes': '% pregões', 'flags': 'Flags'}, height=340)
         if esc_k != 'z_estab':
             st.subheader('Concordância: zona do escore × faixa de PD_RN (corte atual)')
             conc = mzk[mzk.tipo_matriz == 'b_concordancia']; faixas = [f for _, _, f in mz.FAIXAS_PD]
