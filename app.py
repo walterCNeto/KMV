@@ -226,6 +226,8 @@ with tabs[2]:
                  ('σ_E', fmt.pct(row.sigma_E), ex(row.sigma_E, 'pct')), ('σ_V', fmt.pct(row.sigma_V), ex(row.sigma_V, 'pct')), ('β_V', fmt.num(row.beta_V), ex(row.beta_V, 'num')),
                  ('PD_RN', fmt.pct(row.PD_RN), ex(row.PD_RN, 'pct')), ('PD_RW', fmt.pct(row.PD_RW), ex(row.PD_RW, 'pct')), ('Data do balanço', str(row.data_balanco), ''),
                  ('Fonte', str(row.fonte_balanco), ''), ('Método', str(row.metodo), '')])
+        _sub = row.get('fund_subsetor')
+        st.caption(f"Setor (CVM): {row.setor if pd.notna(row.setor) else '—'} · Subsetor (Fundamentus): {_sub if isinstance(_sub, str) and _sub else '—'}")
         st.caption('Flags: ' + (row['flags'] if row['flags'] else '—'))
         if row.qtd_yahoo:
             st.warning(f"Quantidade de ações substituída pela do Yahoo (grupamento/escala pós-ITR): fator {fmt.num(row.fator_qtd_yahoo)}; E antes da correção ≈ {fmt.brl(row.E / row.fator_qtd_yahoo)}, depois {fmt.brl(row.E)}. Ler com cautela.".replace('$', '&#36;'))

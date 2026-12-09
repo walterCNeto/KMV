@@ -84,6 +84,9 @@ QH = pd.read_csv(f"{W}/qtd_historico.csv", dtype={'cnpj': str}, parse_dates=['dt
 QGRP = {cn: g.reset_index(drop=True) for cn, g in QH.groupby('cnpj')}
 SH = pd.read_csv(f"{W}/shares_yahoo.csv", dtype={'ticker': str}).set_index('ticker').shares if os.path.exists(f"{W}/shares_yahoo.csv") else pd.Series(dtype=float)
 
+_fd = f"{W}/fundamentus.csv"  # terceira fonte de quantidade (src/shares_fundamentus.py); ausente/vazio -> só CVM e Yahoo
+FUND = pd.read_csv(_fd, dtype={'ticker': str}).drop_duplicates('ticker').set_index('ticker') if os.path.exists(_fd) and os.path.getsize(_fd) > 0 else pd.DataFrame()
+FUND_COLS = {'nro_acoes': 'fund_nro_acoes', 'div_bruta': 'fund_div_bruta', 'div_liquida': 'fund_div_liquida', 'vol_med_2m': 'fund_vol_2m', 'subsetor': 'fund_subsetor'}
 _sp = f"{W}/splits_yahoo.csv"
 SPLITS = {}  # ticker -> [(data, fator)] ordenado; fator < 1 = grupamento. Os preços do Yahoo (close) já vêm ajustados a estes splits.
 if os.path.exists(_sp):
@@ -178,6 +181,9 @@ for _, e in emp.iterrows():
         sE_bruta = np.std(np.diff(np.log(sb.values)), ddof=1) * np.sqrt(252) if len(sb) > 2 else np.nan
         s = px[px.ticker == tmain].set_index('date').close
         lr = np.log(s).diff().dropna()
+        if len(FUND) and tmain in FUND.index:
+            for c_, o_ in FUND_COLS.items():
+                if c_ in FUND: out[o_] = FUND.at[tmain, c_]
         tord = [tmain] + [x for x in liq.vf.sort_values(ascending=False).index if x != tmain]
         qs_n, ds_n, k0, fonte_k, sh_y, q_cvm, esc = normaliza_qtd(e.cnpj, float(e.qt_on or 0) + float(e.qt_pn or 0), tord, float(e.PL) if pd.notna(e.PL) else np.nan, s.iloc[-1])
         out.update(qtd_cvm=q_cvm, k_qtd=k0, fonte_k=fonte_k, shares_yahoo=sh_y, n_trim_descartados=sum(1 for x in esc if x.get('descartado')))
@@ -258,6 +264,7 @@ for _, e in emp.iterrows():
             fac = sh_y / (qon + qpn); lnr = np.log(fac); out.update(razao_yahoo_cvm=fac)
             pl = float(e.PL) if pd.notna(e.PL) else np.nan
             pvpa = lambda E_: E_ / pl if np.isfinite(pl) and pl > 0 else np.nan
+            q_cvm_n = qon + qpn; q_fund = float(out['fund_nro_acoes']) if pd.notna(out.get('fund_nro_acoes')) else np.nan
             ok_f = lambda v: np.isfinite(v) and PVPA_MIN <= v <= PVPA_MAX
             ult_itr = pd.Timestamp(ds_n[-1]); pen_itr = pd.Timestamp(ds_n[-2]) if len(ds_n) > 1 else pd.Timestamp(cal[0])
             # (A) eventos confirmados pelo preço no último trimestre, com a CVM coerente (|Σlr + ln(q_novo/q_antigo)| < 0,3)
@@ -277,13 +284,19 @@ for _, e in emp.iterrows():
             # preços já ajustados -> qtd CVM × Π fatores na janela inteira
             Pi = float(np.prod([fc for _, fc in nao_ref])) if nao_ref else np.nan
             expl_a = bool(nao_ref) and abs(lnr - np.log(Pi)) < LR_EV
-            if expl_a and all(d_ > ult_itr for d_, _ in nao_ref): dec, rot = 'yahoo_split_pos_itr', f'evento pós-ITR registrado no Yahoo (fator {Pi:.3f})'
+            # (0) consenso entre fontes: duas de três (CVM normalizada, Yahoo, Fundamentus) com |ln(a/b)| < ln 1,2 decidem; CVM e Yahoo divergem (> ln 3),
+            # então o Fundamentus concorda com um dos dois ou com nenhum. Sem consenso (ou sem Fundamentus) valem as regras abaixo (splits etc.).
+            conc = lambda a_, b_: np.isfinite(a_) and np.isfinite(b_) and a_ > 0 and b_ > 0 and abs(np.log(a_ / b_)) < LN12
+            if conc(q_cvm_n, q_fund): dec, rot = 'consenso_cvm_fundamentus', 'qtd por consenso (fontes)'
+            elif conc(sh_y, q_fund): dec, rot = 'yahoo_consenso_fundamentus', 'qtd por consenso (fontes)'
+            elif expl_a and all(d_ > ult_itr for d_, _ in nao_ref): dec, rot = 'yahoo_split_pos_itr', f'evento pós-ITR registrado no Yahoo (fator {Pi:.3f})'
             elif expl_a: dec, rot = 'yahoo_split_nao_refletido', f'evento registrado no Yahoo e não refletido na CVM (fator {Pi:.3f})'
             elif expl_A: dec, rot = 'cvm_yahoo_defasado', 'Yahoo defasado (evento confirmado)'
             elif salto_B is not None: dec, rot = 'yahoo_grupamento_pos_itr', 'qtd substituída pelo Yahoo (grupamento/escala pós-ITR)'
             elif not ok_f(pv_c) and ok_f(pv_y): dec, rot = 'yahoo_pvpa', 'qtd substituída pelo Yahoo (P/VPA fora da faixa)'
             else: dec, rot = 'cvm_sem_resolucao', 'qtd divergente sem resolução'
             out['decisao_qtd'] = dec; flags.append(rot)
+            if dec == 'yahoo_consenso_fundamentus': flags.append('qtd substituída pelo Yahoo (consenso)')
             if dec.startswith('yahoo'):
                 mult = Pi if expl_a else fac  # (a): CVM × Π (≈ Yahoo), sem "trimestre" novo; demais: quantidade do Yahoo entra como último trimestre
                 qon, qpn = qon * mult, qpn * mult
@@ -307,7 +320,7 @@ for _, e in emp.iterrows():
             evs, ev_real, f, M, sE, sE_rb = eventos_sigma([qon + qpn] * len(qs_n), ds_n)
             out.update(sigma_E_robusta=sE_rb); data_trunc = None; out['n_eventos'] = 0
             flags = [x for x in flags if x not in ('qtd divergente sem resolução', 'Yahoo defasado (evento confirmado)', 'emissão/conversão', 'emissão/conversão (sem confirmação de preço)', 'grupamento/desdobramento',
-                                                   'qtd ITR corrigida (escala ×10^k)', 'trimestre de qtd descartado (erro de dado)') and not x.startswith(('qtd substituída pelo Yahoo', 'evento pós-ITR', 'evento registrado no Yahoo'))]
+                                                   'qtd ITR corrigida (escala ×10^k)', 'trimestre de qtd descartado (erro de dado)') and x != 'qtd por consenso (fontes)' and not x.startswith(('qtd substituída pelo Yahoo', 'evento pós-ITR', 'evento registrado no Yahoo'))]
             flags = list(dict.fromkeys(flags + flags_eventos(evs) + [f"qtd manual ({m_['fonte']})"]))
     if motivo is None:
         usados |= {x for x in (on, pn) if x in liq.index}
@@ -393,7 +406,7 @@ for _, e in emp.iterrows():
     out['flags'] = '; '.join(flags); rows.append(out)
 
 R = pd.DataFrame(rows)
-for c in ('fator_qtd_yahoo', 'qtd_cvm_antes', 'razao_yahoo_cvm', 'pvpa_cvm', 'pvpa_yahoo', 'decisao_qtd', 'converteu_base_split', 'qtd_manual_ref'):
+for c in ('fator_qtd_yahoo', 'qtd_cvm_antes', 'razao_yahoo_cvm', 'pvpa_cvm', 'pvpa_yahoo', 'decisao_qtd', 'converteu_base_split', 'qtd_manual_ref', *FUND_COLS.values()):
     if c not in R: R[c] = np.nan  # colunas da conferência de quantidade existem mesmo sem divergência
 R.to_csv(f"{W}/resultado.csv", index=False)
 pd.concat(SERIES.values(), ignore_index=True).to_parquet(f"{W}/series.parquet", index=False)
