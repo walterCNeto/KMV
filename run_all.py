@@ -13,6 +13,13 @@ CVM = 'https://dados.cvm.gov.br/dados/CIA_ABERTA'
 hoje = dt.date.today(); ano = hoje.year
 ESPERAS = (5, 15, 45)  # espera (s) antes de cada nova tentativa de um lote do Yahoo
 MAX_DEFASAGEM = 5  # pregões: idade máxima do último preço do histórico usado como reserva
+# --- proteção contra rodada degradada (src/qualidade.py): se qualquer limiar falhar após as repetições, nada é gravado em saida/historico e o código de saída é 2
+COBERTURA_PRECOS_MIN = 0.90  # fração dos tickers esperados (negociados nas últimas 2 semanas) com preço baixado agora
+EMPRESAS_MIN = 0.95  # fração das empresas analisadas na última rodada que ainda chegam ao KMV (com preço; e, depois do KMV, analisadas)
+QTD_FONTES_MIN = 0.90  # fração das analisadas com shares_yahoo e shares_fundamentus (consenso de quantidade possível)
+REPETICOES = 2  # novas tentativas dos tickers que faltaram
+ESPERA_REPETICAO = float(os.environ.get('KMV_ESPERA_REPETICAO', 60))  # segundos entre as repetições
+SIMULA_SEM_PRECO = float(os.environ.get('KMV_SIMULA_SEM_PRECO', 0))  # só para teste: fração dos tickers que o download "perde"
 PREMIO = 0.05  # prêmio de risco de mercado (CAPM) sobre o CDI; μ = CDI + β_V × PREMIO
 
 def get(url):
@@ -48,7 +55,19 @@ import precos_yahoo as py
 HP = py.historico_precos(HIST)
 # tickers que deveriam ter cotação: negociados nas últimas 2 semanas segundo o histórico (só para estes vale esperar e tentar de novo)
 ESPERADOS = {t for t, g in HP.items() if pd.Timestamp(max(g.date)).date() >= hoje - dt.timedelta(days=14)}
-baixa_precos = lambda tickers, esperas=ESPERAS: py.baixa_precos(tickers, hoje, ESPERADOS, esperas)
+import qualidade as q, zlib
+def baixa_precos(tickers, esperas=ESPERAS):
+    out, falhas = py.baixa_precos(tickers, hoje, ESPERADOS, esperas)
+    if SIMULA_SEM_PRECO:  # teste: descarta de forma determinística essa fração dos tickers
+        perde = lambda t: zlib.crc32(t.encode()) % 100 < SIMULA_SEM_PRECO * 100
+        falhas += [x.ticker.iloc[0] for x in out if perde(x.ticker.iloc[0])]; out = [x for x in out if not perde(x.ticker.iloc[0])]
+    return out, falhas
+
+def falha(motivos):
+    print('RODADA DEGRADADA; nada foi gravado em saida/historico:'); [print(' -', m) for m in motivos]
+    q.registra_falha(BASE, motivos, ULT_DATA); sys.exit(2)
+ULT_DATA, ULT_RES = q.ultima_rodada(HIST)  # última rodada commitada (referência da comparação)
+ULT_CNPJS = set(ULT_RES.cnpj[ULT_RES.status == 'analisada']) if ULT_RES is not None else set()
 
 L, sem_preco = baixa_precos(tick)
 
@@ -93,16 +112,32 @@ if len(RM):
 tkdf.to_csv(os.path.join(WORK, 'tickers.csv'), index=False)
 precos = os.path.join(WORK, 'precos.csv'); PP = pd.concat(L); PP.to_csv(precos, index=False)
 
-# 3c) Ações em circulação (yfinance) para validar a escala da composição de capital da CVM
-subprocess.run([sys.executable, os.path.join(BASE, 'src', 'shares_yahoo.py'), WORK], check=True)
+# 3b') Cobertura de preços e empresas que chegam ao KMV, contra a última rodada; degradada -> repete o download dos que faltaram e, se persistir, aborta (código 2)
+ESP = sorted(set(tick) & ESPERADOS) or tick
+rec = set(recuperados)
+def avalia_precos():
+    fresco = (set(PP.ticker) - rec) | set(RM.antigo)  # preço baixado agora (o histórico como reserva não conta); ticker remapeado conta pelo antigo
+    cob = q.cobertura_precos(ESP, fresco); emp = q.razao_empresas(ULT_CNPJS, set(tkdf.cnpj[tkdf.ticker.isin(set(PP.ticker))]))
+    return q.motivos_precos(cob, emp, COBERTURA_PRECOS_MIN, EMPRESAS_MIN), cob, emp, fresco
+mot, cob, emp, fresco = avalia_precos()
+print(f'cobertura de preços: {cob:.1%} dos {len(ESP)} tickers esperados; empresas da última rodada ({ULT_DATA}) com preço: {emp:.1%}')
+for tent in range(1, REPETICOES + 1):
+    if not mot: break
+    falt = [t for t in ESP if t not in fresco]
+    print(f'rodada degradada ({"; ".join(mot)}); repetindo {len(falt)} tickers ({tent}/{REPETICOES}) em {ESPERA_REPETICAO:.0f} s'); time.sleep(ESPERA_REPETICAO)
+    novos, _ = baixa_precos(falt, esperas=())
+    if novos:
+        got = {x.ticker.iloc[0] for x in novos}; rec -= got
+        PP = pd.concat([PP[~PP.ticker.isin(got)]] + novos, ignore_index=True); PP.to_csv(precos, index=False)
+    mot, cob, emp, fresco = avalia_precos()
+    print(f'  cobertura {cob:.1%}; empresas {emp:.1%}')
+if mot: falha(mot)
 
-# 3c') Fundamentus: terceira fonte de quantidade (ticker σ_E; cache de 7 dias; falha de rede não interrompe a rodada)
-subprocess.run([sys.executable, os.path.join(BASE, 'src', 'shares_fundamentus.py'), WORK])
-
-# 3c'') Eventos de crédito (IPE da CVM, 2010-hoje): work/eventos_credito.csv e saida/historico/defaults.csv; falha de rede não interrompe a rodada
-subprocess.run([sys.executable, os.path.join(BASE, 'src', 'eventos_credito.py'), BASE])
-
-# 3d) Ibovespa (^BVSP) na mesma janela, para o β_V do CAPM
+# 3c) Ações em circulação (yfinance) e Fundamentus (terceira fonte; cache de 7 dias; falha de rede não interrompe), 3d) Ibovespa (^BVSP) para o β_V do CAPM
+def quantidades():
+    subprocess.run([sys.executable, os.path.join(BASE, 'src', 'shares_yahoo.py'), WORK], check=True)
+    subprocess.run([sys.executable, os.path.join(BASE, 'src', 'shares_fundamentus.py'), WORK])
+quantidades()
 _ib = yf.download('^BVSP', start=hoje - dt.timedelta(days=430), end=hoje, auto_adjust=False, progress=False)
 _ib.columns = _ib.columns.get_level_values(0) if isinstance(_ib.columns, pd.MultiIndex) else _ib.columns
 _ib = _ib.dropna(subset=['Close']).reset_index()
@@ -110,7 +145,20 @@ pd.DataFrame(dict(date=_ib['Date'].dt.date, close=_ib['Close'])).to_csv(os.path.
 print('ibov:', len(_ib), 'pregões')
 
 # 4) Modelo + planilha
-subprocess.run([sys.executable, os.path.join(BASE, 'src', 'kmv.py'), WORK, precos, cdi['valor'], os.path.join(WORK, 'ibov.csv'), str(PREMIO)], check=True)
+def roda_kmv():
+    subprocess.run([sys.executable, os.path.join(BASE, 'src', 'kmv.py'), WORK, precos, cdi['valor'], os.path.join(WORK, 'ibov.csv'), str(PREMIO)], check=True)
+    return q.avalia_resultado(pd.read_csv(os.path.join(WORK, 'resultado.csv'), dtype={'cnpj': str}), len(ULT_CNPJS), EMPRESAS_MIN, QTD_FONTES_MIN)
+mot, razao, qtd = roda_kmv()
+print(f'analisadas: {razao:.1%} da última rodada; analisadas com shares_yahoo e shares_fundamentus: {qtd:.1%}')
+for tent in range(1, REPETICOES + 1):
+    if not mot: break
+    print(f'rodada degradada ({"; ".join(mot)}); repetindo quantidades e KMV ({tent}/{REPETICOES}) em {ESPERA_REPETICAO:.0f} s'); time.sleep(ESPERA_REPETICAO)
+    quantidades(); mot, razao, qtd = roda_kmv()
+    print(f'  analisadas {razao:.1%}; quantidades {qtd:.1%}')
+if mot: falha(mot)
+
+# 4a) Eventos de crédito (IPE da CVM, 2010-hoje): work/eventos_credito.csv e saida/historico/{eventos_credito,defaults}.csv; só depois das verificações (nada em saida/historico antes delas)
+subprocess.run([sys.executable, os.path.join(BASE, 'src', 'eventos_credito.py'), BASE])
 subprocess.run([sys.executable, os.path.join(BASE, 'src', 'relatorio.py'), WORK, OUT, cdi['valor'], cdi['data'], str(PREMIO)], check=True)
 
 # 5) Histórico: resultado completo + preços dos tickers usados (sobrescreve se a data já existir)
@@ -128,6 +176,8 @@ json.dump(dict(data=ult, cdi_pct=float(cdi['valor']), data_cdi=cdi['data'], r_co
                lista_falha_download=sorted(sem_preco), lista_recuperados_historico=sorted(recuperados)),
           open(os.path.join(HIST, f'params_{ult}.json'), 'w'))
 print('histórico:', ult)
+_f = os.path.join(HIST, 'ultima_falha.txt')
+if os.path.exists(_f): os.remove(_f)  # rodada boa: apaga o aviso de falha anterior
 
 # 6) Artigo em PDF (opcional): não interrompe o pipeline se falhar
 if '--artigo' in sys.argv:

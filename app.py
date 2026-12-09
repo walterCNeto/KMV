@@ -8,6 +8,7 @@ HIST = os.path.join(BASE, 'saida', 'historico')
 st.set_page_config(page_title='KMV B3', layout='wide')
 
 sys.path.insert(0, os.path.join(BASE, 'src'))
+import qualidade  # rodada degradada (src/qualidade.py)
 import conhecidos  # lista única de casos conhecidos (src/conhecidos.py)
 import formato as fmt  # formatação pt-BR só para exibição (src/formato.py); CSV/XLSX seguem com valores crus
 sys.path.insert(0, os.path.join(BASE, 'artigo'))
@@ -169,6 +170,9 @@ tabs = st.tabs(['Visão geral', 'Tabela', 'Empresa', 'Ranking', 'Consistência',
 
 # ---------------------------------------------------------------- 1. visão geral
 with tabs[0]:
+    _falha = qualidade.le_falha(HIST)  # rodada degradada abortada pelo run_all.py (src/qualidade.py)
+    if _falha and _falha[0].date() > datetime.date.fromisoformat(datas[-1]):
+        st.caption(f'⚠ Última atualização falhou em {_falha[0]:%d/%m} (rodada degradada, nada foi gravado); dados de {datetime.date.fromisoformat(datas[-1]):%d/%m}.')
     med = FA[metrica].median(); il = FA['ilíquido'].mean() if len(FA) else np.nan
     cartoes([('Analisadas', f'{len(FA)}', ''), ('Excluídas', f'{int((F.status == "excluída").sum())}', ''),
              (f'{metrica} mediana', fmt.pct(med), fmt.exato(med, 'pct')), ('% ilíquidos', fmt.pct(il), fmt.exato(il, 'pct')),
