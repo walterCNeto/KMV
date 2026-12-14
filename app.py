@@ -555,22 +555,27 @@ with tabs[9]:
     else:
         dc = arqs[-1][-18:-8]; CC = pd.read_parquet(arqs[-1]); DB = pd.read_csv(os.path.join(HIST, f'debentures_spread_{dc}.csv'), dtype={'cnpj_kmv': str, 'cnpj_emissor': str})
         with open(os.path.join(BASE, 'src', 'aplicacoes', 'calibragem_spread.json'), encoding='utf-8') as fh: CAL = json.load(fh)
-        st.caption(f'Data-base {dc}. Curva: {CAL["fonte_curva"]}. Debêntures: {CAL["fonte_debentures"]}. κ = {fmt.num(CAL["kappa"])}, erro (RMSE do log-spread) {fmt.num(CAL["erro_log"])}, '
-                   f'{CAL["n_papeis"]} papéis de {CAL["n_emissores"]} emissores. P (híbrida): formato da matriz de migração, nível da EDF do emissor; Q: a híbrida deslocada pelo prêmio de mercado. '
-                   'Spread = ℓ (o que o default não explica, por indexador e faixa de duration) + crédito (LGD × hazard Q). Spreads efetivos ao ano, em bps.')
-        if CAL.get('kappa_no_limite'):
-            st.warning(f'κ está no limite da restrição (κ = {fmt.num(CAL["kappa"])}; sem a restrição seria {fmt.num(CAL["kappa_sem_restricao"])}): a perda esperada em P já supera o spread de boa parte dos papéis. '
-                       'Nesta data Q é igual a P e a decomposição não separa prêmio de risco.')
+        st.caption(f'Data-base {dc}. Curva: {CAL["fonte_curva"]}. Debêntures: {CAL["fonte_debentures"]}. Q implícita no mercado: N⁻¹(Q) = α + β·N⁻¹(P efetiva), com α = {fmt.num(CAL["alpha"])} e '
+                   f'β = {fmt.num(CAL["beta"])}; erro (RMSE do log-spread) {fmt.num(CAL["erro_log"])}, {CAL["n_papeis"]} papéis de {CAL["n_emissores"]} emissores. '
+                   'Spread = ℓ (o que o default não explica) + crédito (LGD × hazard Q). Spreads efetivos ao ano, em bps.')
+        st.markdown('**Usos.** P do modelo: capital, provisão (Res. CMN 4.966), RAROC e limites. Q implícita: marcação a mercado e CVA. Gap Q − P por emissor: sinal de divergência entre mercado e modelo.')
+        um_ = CC[CC['T'] == 1]
+        if um_.q_menor_p.any():
+            st.warning(f'Q(1 ano) < P(1 ano) em {int(um_.q_menor_p.sum())} de {len(um_)} companhias: o mercado precifica menos risco de default do que o modelo. '
+                       f'A forma κ, que não admite isso, fica em κ = {fmt.num(CAL["comparacao_kappa"]["kappa"])} (erro {fmt.num(CAL["comparacao_kappa"]["erro_log"])}).')
         nomes = CC.drop_duplicates('cnpj').sort_values('empresa'); rot_ = {c: f'{e} ({t})' for c, e, t in zip(nomes.cnpj, nomes.empresa, nomes.ticker)}
         com_deb = DB.cnpj_kmv.dropna().value_counts()
         cnpj = st.selectbox('Emissor', list(rot_), index=list(rot_).index(com_deb.index[0]) if len(com_deb) and com_deb.index[0] in rot_ else 0, format_func=rot_.get, key='cc_emissor')
         g = CC[CC.cnpj == cnpj].sort_values('T'); db_ = DB[(DB.cnpj_kmv == cnpj) & DB.spread_mercado_bps.notna()]
         aviso = '; '.join(sorted({x for f in g['flags'] for x in f.split('; ') if x}))
         st.write(f'Grau **{g.grau.iloc[0]}**' + (f' · {aviso}' if aviso else ''))
+        if g.suporte.iloc[0] != 'nenhum':
+            st.info(f'Este emissor usa suporte de grupo **{g.suporte.iloc[0]}** de {g.ticker_ctl.iloc[0]}: a P efetiva ' +
+                    ('é a curva do controlador.' if g.suporte.iloc[0] == 'forte' else 'é a média, em probit, entre a do emissor e a do controlador.'))
         c1, c2 = st.columns(2)
         with c1:
             f1 = go.Figure()
-            for col, nome, estilo in (('cpd_p_hibrida', 'P: híbrida', 'solid'), ('cpd_q', 'Q', 'dot'), ('cpd_p_merton', 'P: Merton (diagnóstico)', 'dash')):
+            for col, nome, estilo in (('cpd_q', 'Q implícita', 'solid'), ('cpd_p_efetiva', 'P efetiva', 'solid'), ('cpd_p_merton', 'P: Merton (diagnóstico)', 'dash'), ('cpd_q_kappa', 'Q: forma κ', 'dot')):
                 f1.add_scatter(x=g['T'], y=g[col], mode='lines+markers', name=nome, line=dict(dash=estilo), hovertemplate=f'{nome}<br>%{{x}} anos: %{{y:.3%}}<extra></extra>')
             graf(f1.update_layout(title='PD acumulada por prazo', xaxis_title='Prazo (anos)', yaxis=dict(tickformat='.1%'), legend=dict(orientation='h', y=-0.25)))
         with c2:
@@ -582,8 +587,8 @@ with tabs[9]:
                 if len(p_): f2.add_scatter(x=p_.duration_anos, y=p_.spread_mercado_bps, mode='markers', name=nome, marker=dict(symbol=simbolo, size=9), customdata=p_[['papel', 'especie', 'indexador']].values,
                                            hovertemplate='%{customdata[0]} (%{customdata[1]}, %{customdata[2]})<br>duration %{x:.2f}: %{y:.0f} bps<extra></extra>')
             graf(f2.update_layout(title='Parcela de crédito por senioridade e spread de mercado', xaxis_title='Prazo ou duration (anos)', yaxis_title='bps', legend=dict(orientation='h', y=-0.25)))
-        st.dataframe(pd.DataFrame({'Prazo (anos)': [fmt.num(t) for t in g['T']], 'CPD P híbrida': g.cpd_p_hibrida.map(fmt.pct).values, 'CPD P migração': g.cpd_p_migracao.map(fmt.pct).values, 'CPD P Merton': g.cpd_p_merton.map(fmt.pct).values,
-                                   'CPD Q': g.cpd_q.map(fmt.pct).values, 'Hazard P': g.hazard_p.map(fmt.pct).values, 'Hazard Q': g.hazard_q.map(fmt.pct).values}), hide_index=True, width='stretch')
+        st.dataframe(pd.DataFrame({'Prazo (anos)': [fmt.num(t) for t in g['T']], 'CPD Q': g.cpd_q.map(fmt.pct).values, 'CPD P efetiva': g.cpd_p_efetiva.map(fmt.pct).values, 'CPD P própria': g.cpd_p_hibrida.map(fmt.pct).values, 'CPD P migração': g.cpd_p_migracao.map(fmt.pct).values, 'CPD P Merton': g.cpd_p_merton.map(fmt.pct).values,
+                                   'Gap Q − P (bps)': g.gap_pq_bps.map(fmt.num).values, 'Hazard P': g.hazard_p.map(fmt.pct).values, 'Hazard Q': g.hazard_q.map(fmt.pct).values}), hide_index=True, width='stretch')
         dd = db_[db_.spread_modelo_bps.notna()].sort_values(['incentivada', 'duration_anos'])
         if len(dd):
             f3 = go.Figure()
@@ -591,6 +596,21 @@ with tabs[9]:
                 f3.add_bar(x=dd.papel, y=dd[col], name=nome, hovertemplate=f'{nome}<br>%{{x}}: %{{y:.0f}} bps<extra></extra>')
             f3.add_scatter(x=dd.papel, y=dd.spread_mercado_bps, mode='markers', name='Mercado', marker=dict(symbol='line-ew-open', size=16, line=dict(width=2)), hovertemplate='Mercado<br>%{x}: %{y:.0f} bps<extra></extra>')
             graf(f3.update_layout(title='Decomposição do spread por papel', barmode='relative', yaxis_title='bps', legend=dict(orientation='h', y=-0.3)))
+        st.markdown('**Gap Q − P por emissor** (spread quirografário com Q menos com P; negativo = mercado mais otimista que o modelo)')
+        h_ = st.columns(5)
+        T0 = h_[0].selectbox('Prazo (anos)', sorted(CC['T'].unique()), index=sorted(CC['T'].unique()).index(3.0), key='gap_t')
+        G_ = CC[CC['T'] == T0]
+        gs_ = h_[1].multiselect('Setor', sorted(G_.setor.dropna().unique()), key='gap_setor'); gg_ = h_[2].multiselect('Grau do emissor', sorted(G_.grau.unique()), key='gap_grau')
+        gsup = h_[3].multiselect('Suporte de grupo', sorted(G_.suporte.unique()), key='gap_suporte'); so_deb = h_[4].checkbox('Só com debênture', value=True, key='gap_deb')
+        for col, sel in (('setor', gs_), ('grau', gg_), ('suporte', gsup)):
+            if sel: G_ = G_[G_[col].isin(sel)]
+        n_ = DB[DB.residuo_bps.notna()].groupby('cnpj_kmv').agg(papeis=('papel', 'size'), residuo=('residuo_bps', 'mean'))
+        G_ = G_.join(n_, on='cnpj')
+        if so_deb: G_ = G_[G_.papeis.notna()]
+        G_ = G_.sort_values('gap_pq_bps')
+        st.dataframe(pd.DataFrame({'Ticker': G_.ticker, 'Empresa': G_.empresa, 'Grau': G_.grau, 'Suporte': G_.suporte, 'PD P': G_.cpd_p_efetiva.map(fmt.pct), 'PD Q': G_.cpd_q.map(fmt.pct),
+                                   'Gap Q − P (bps)': G_.gap_pq_bps, 'Papéis': G_.papeis, 'Resíduo médio (bps)': G_.residuo})
+                     .style.format({'Gap Q − P (bps)': '{:+.0f}', 'Papéis': '{:.0f}', 'Resíduo médio (bps)': '{:+.0f}'}, decimal=',', thousands='.', na_rep=''), hide_index=True, width='stretch')
         st.markdown('**Rico e barato** (resíduo = spread de mercado − spread do modelo; positivo = barato)')
         T_ = DB[DB.residuo_bps.notna()]
         f_ = st.columns(5)

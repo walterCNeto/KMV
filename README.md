@@ -118,11 +118,11 @@ A rodada diária (`kmv.py` e `run_all.py`) traz as colunas `EDF` (modelo A), `ED
 
 ## Curvas de crédito por emissor (sob demanda)
 
-`python run_aplicacoes.py [data-base]` (não faz parte do `run_all.py` diário). Usa o resultado do KMV da data-base, baixa a ETTJ e as taxas de debêntures da ANBIMA e o cadastro do SND (cache em `raw/curvas/` e `raw/debentures/`) e grava em `saida/historico/`:
+`python run_aplicacoes.py [data-base]` (a calibragem não faz parte do `run_all.py` diário, que só acumula o histórico da ANBIMA em `anbima_debentures.parquet` e `anbima_ettj.parquet`). Usa o resultado do KMV da data-base, baixa a ETTJ e as taxas de debêntures da ANBIMA e o cadastro do SND (cache em `raw/curvas/` e `raw/debentures/`) e grava em `saida/historico/`:
 
-- `curvas_credito_<data>.parquet`: PD acumulada em P (híbrida, com o fator do emissor; migração; Merton como diagnóstico), em Q, hazards, parcela de crédito por senioridade e ℓ por indexador (contínuos, decimais);
+- `curvas_credito_<data>.parquet`: PD acumulada em P (híbrida própria e efetiva com suporte de grupo; migração; Merton como diagnóstico), em Q (implícita e forma κ), hazards, parcela de crédito por senioridade, gap Q − P e ℓ por indexador (contínuos, decimais);
 - `debentures_spread_<data>.csv`: spread de mercado = ℓ + crédito + resíduo, por papel (efetivo ao ano, bps);
 - `diagnostico_intra_emissor_<data>.csv`, `estabilidade_spread.csv` e `estabilidade_fora_amostra.csv`;
 - `curvas_comparacao_<data>.csv` e `curvas_credito_<data>_validacao.txt`.
 
-Curva de produção (híbrida): CPD(T) = 1 − (1 − CPD_migração(T))^f, com f tal que CPD(1) = EDF. LGD por senioridade em `src/aplicacoes/lgd.csv`; correções de emissor em `src/aplicacoes/emissores_override.csv`; κ e ℓ em `src/aplicacoes/calibragem_spread.json`. A ANBIMA só mantém cerca de 5 dias úteis de taxas no acesso público: a série de estabilidade cresce a cada rodada. Na aba **Curvas de crédito** do app.
+Curva de produção em P (híbrida): CPD(T) = 1 − (1 − CPD_migração(T))^f, com f tal que CPD(1) = EDF. Q implícita no mercado: N⁻¹(Q) = α + β·N⁻¹(P efetiva), com α e β estimados nas debêntures junto com ℓ ≥ 0. LGD por senioridade em `src/aplicacoes/lgd.csv`; suporte de grupo em `src/aplicacoes/grupos.csv`; correções de emissor em `src/aplicacoes/emissores_override.csv`; α, β e ℓ em `src/aplicacoes/calibragem_spread.json`. A ANBIMA só mantém cerca de 5 dias úteis no acesso público: a série cresce com a rodada diária. Na aba **Curvas de crédito** do app.

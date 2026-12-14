@@ -9,7 +9,10 @@ cresce com √T e a PD de "ativo abaixo da dívida em T" para de subir depois de
 não é monótona até o valor de 1 ano (a' < 0 ou 0 < a' < b), usa hazard constante (flag 'curta invertida'); acima, o máximo acumulado (flag 'platô').
 
 Migração pura: CPD(T) = exp(T·G*)[grau, D], com o gerador ajustado linha a linha à pd_grau (gerador_ancorado).
-Q: CPD_Q(T) = N(N⁻¹(CPD_híbrida(T)) + κ·(μ − r)/σ·√T). Hazard médio h(T) = −ln(1 − CPD)/T; parcela de crédito do spread = LGD·h_Q(T) (contínua)."""
+Suporte de grupo (grupos.csv): P efetiva do emissor é a do controlador (forte), a média em probit entre emissor e controlador (moderado) ou a própria (nenhum).
+
+Q implícita no mercado: N⁻¹(CQDF(T)) = α + β·N⁻¹(CPD_P,efetiva(T)) + κ·(μ − r)/σ·√T. Na forma principal κ = 0 e (α, β) saem das debêntures; a forma κ é α = 0, β = 1.
+Hazard médio h(T) = −ln(1 − CPD)/T; parcela de crédito do spread = LGD·h_Q(T) (contínua)."""
 import os, sys
 import numpy as np, pandas as pd
 from scipy.linalg import expm
@@ -22,6 +25,8 @@ import kmv_painel as kp, literatura as lt, matrizes as mz, migracao as mg
 
 VERTICES = np.array([0.25, 0.5, 1, 2, 3, 5, 7, 10], float)
 EPS = 1e-12
+GRUPOS = os.path.join(AQUI, 'grupos.csv')
+PESO_SUPORTE = {'forte': 1.0, 'moderado': 0.5, 'nenhum': 0.0}      # peso do controlador no probit
 
 def carrega_lgd(path=os.path.join(AQUI, 'lgd.csv')):
     d = pd.read_csv(path); assert d.lgd.between(0, 1, inclusive='neither').all()
@@ -36,6 +41,38 @@ def emissores(R, data_base, eventos=None, escala=None):
     E['em_default'] = kp.em_episodio(E.cnpj, [data_base] * len(E), kp.episodios_abertos(eventos)) if eventos else False
     E['grau_edf'] = E.grau
     E.loc[E.em_default, 'grau'] = 'D'
+    return E
+
+def carrega_grupos(path=GRUPOS):
+    g = pd.read_csv(path, dtype=str)
+    assert g.suporte.isin(list(PESO_SUPORTE)).all(), 'grupos.csv: suporte deve ser forte, moderado ou nenhum'
+    return g
+
+def efetivos(E, grupos=None, escala=None):
+    """Emissores com o suporte de grupo. Uma linha por companhia do KMV, mais as emissoras fora do KMV com suporte forte (copiam o controlador). Colunas *_c: controlador; w: peso dele.
+    grau, em_default e EDF_ef passam a ser os efetivos; EDF, grau_edf e mu continuam os próprios."""
+    escala = mg.carrega_escala() if escala is None else escala
+    raiz = lambda s: s.fillna('').str.replace(r'\D', '', regex=True).str[:8]
+    E = E.reset_index(drop=True).copy(); E['suporte'] = 'nenhum'; E['ticker_ctl'] = ''; i_ctl = np.arange(len(E))
+    pos = {r: i for i, r in enumerate(raiz(E.cnpj))}
+    if grupos is not None:
+        g = grupos[grupos.suporte != 'nenhum']; extras = []
+        for x, re_, rc in zip(g.itertuples(), raiz(g.cnpj_emissor), raiz(g.cnpj_controlador)):
+            if rc not in pos: continue
+            if re_ not in pos:
+                if x.suporte != 'forte': continue      # sem curva própria, não há o que ponderar
+                nova = E.iloc[pos[rc]].copy(); nova['cnpj'] = x.cnpj_emissor; nova['empresa'] = getattr(x, 'emissor', x.cnpj_emissor); extras.append(nova); pos[re_] = len(E) + len(extras) - 1
+        if extras: E = pd.concat([E, pd.DataFrame(extras)], ignore_index=True).infer_objects(); i_ctl = np.arange(len(E))
+        for re_, rc, sup in zip(raiz(g.cnpj_emissor), raiz(g.cnpj_controlador), g.suporte):
+            if re_ in pos and rc in pos:
+                i = pos[re_]; i_ctl[i] = pos[rc]; E.loc[i, 'suporte'] = sup; E.loc[i, 'ticker_ctl'] = E.ticker[pos[rc]]
+    E['w'] = E.suporte.map(PESO_SUPORTE).astype(float)
+    for c in ('EDF', 'grau_edf', 'mu', 'sigma'): E[c + '_c'] = E[c].values[i_ctl]
+    probit = lambda p: norm.ppf(np.clip(p.values.astype(float), EPS, 1 - EPS))
+    E['EDF_ef'] = np.where(E.w == 0, E.EDF, norm.cdf((1 - E.w) * probit(E.EDF) + E.w * probit(E.EDF_c)))
+    d = E.em_default.values.astype(bool); dc = d[i_ctl]
+    E['em_default'] = np.where(E.w == 1, dc, np.where(E.w > 0, d | dc, d))
+    E['grau'] = np.where(E.em_default, 'D', mg.edf_para_grau(E.EDF_ef.values, escala))
     return E
 
 def _ab(E):
@@ -66,13 +103,15 @@ def cpd_merton_bruta(E, T):
     return norm.cdf(-(a[:, None] / np.sqrt(t) + b[:, None] * np.sqrt(t)))
 
 def premio_mercado(E, r):
-    """(μ − r)/σ, com μ e r contínuos; β_V ≥ 0 no KMV, então é não negativo (truncado em 0 por segurança)."""
-    return np.maximum((E.mu.values - r) / E.sigma.values, 0.0)
+    """(μ − r)/σ, com μ e r contínuos; β_V ≥ 0 no KMV, então é não negativo (truncado em 0 por segurança). Com suporte de grupo, média com o controlador pelo peso w."""
+    p = np.maximum((E.mu.values - r) / E.sigma.values, 0.0)
+    if 'w' not in E: return p
+    return (1 - E.w.values) * p + E.w.values * np.maximum((E.mu_c.values - r) / E.sigma_c.values, 0.0)
 
-def cpd_q(z, E, T, r, kappa):
-    """CPD neutra ao risco a partir de z = N⁻¹(CPD_P) (companhia × prazo)."""
+def cpd_q(z, E, T, r, kappa=0.0, alpha=0.0, beta=1.0):
+    """CPD neutra ao risco a partir de z = N⁻¹(CPD_P) (companhia × prazo): N(α + β·z + κ·prêmio·√T)."""
     k = np.broadcast_to(np.asarray(kappa, float), len(E))
-    return norm.cdf(z + (k * premio_mercado(E, r))[:, None] * np.sqrt(np.asarray(T, float)))
+    return norm.cdf(alpha + beta * z + (k * premio_mercado(E, r))[:, None] * np.sqrt(np.asarray(T, float)))
 
 def hazard(cpd, T): return -np.log1p(-np.clip(cpd, 0, 1 - EPS)) / T
 def spread(q, lgd, T):
@@ -128,16 +167,36 @@ def z_hibrida(Gs, rot):
 
 def z_merton(E, T): return z_p(E, T)[0]
 
-def estrutura(E, Gs, rot, r, kappa, lgd, T=VERTICES):
-    """Formato longo (uma linha por companhia × prazo). kappa: escalar ou array por companhia. spread_<espécie> = parcela de crédito (sem ℓ)."""
+def z_efetiva(Gs, rot):
+    """Função (E, T) -> N⁻¹(CPD_P efetiva): (1 − w)·z do emissor + w·z do controlador (sem as colunas de grupo, a própria)."""
+    z = z_hibrida(Gs, rot)
+    def f(E, T):
+        proprio = z(E, T)
+        if 'w' not in E or not (E.w > 0).any(): return proprio
+        ctl = z(E.assign(EDF=E.EDF_c, grau_edf=E.grau_edf_c), T)
+        w = E.w.values[:, None]
+        return np.where(w == 0, proprio, (1 - w) * proprio + w * ctl)
+    return f
+
+def estrutura(E, Gs, rot, r, lgd, alpha=0.0, beta=1.0, kappa=0.0, T=VERTICES):
+    """Formato longo (uma linha por companhia × prazo). cpd_q: Q implícita (α, β); cpd_q_kappa: forma κ, para comparação. spread_<espécie> = parcela de crédito em Q (sem ℓ);
+    gap_pq_bps = spread quirografário em Q menos em P, efetivo ao ano."""
     T = np.asarray(T, float); zm, curta, plato = z_p(E, T); H, fator = hibrida(E, Gs, rot, T); n, m = len(E), len(T); rep = lambda c: np.repeat(E[c].values, m)
-    q = cpd_q(norm.ppf(np.clip(H, 1e-300, 1 - EPS)), E, T, r, kappa)
-    D = pd.DataFrame(dict(cnpj=rep('cnpj'), empresa=rep('empresa'), ticker=rep('ticker'), grau=rep('grau'), T=np.tile(T, n), fator=np.repeat(fator, m), cpd_p_hibrida=H.ravel(),
-                          cpd_p_migracao=cpd_migracao(Gs, rot, E.grau, T).ravel(), cpd_p_merton=norm.cdf(zm).ravel(), cpd_merton_bruta=cpd_merton_bruta(E, T).ravel(), cpd_q=q.ravel()))
-    D['hazard_p'] = hazard(D.cpd_p_hibrida, D['T']); D['hazard_q'] = hazard(D.cpd_q, D['T'])
+    ze = z_efetiva(Gs, rot)(E, T); Pe = norm.cdf(ze); q = cpd_q(ze, E, T, r, alpha=alpha, beta=beta)
+    D = pd.DataFrame(dict(cnpj=rep('cnpj'), empresa=rep('empresa'), ticker=rep('ticker'), setor=rep('setor'), grau=rep('grau'), T=np.tile(T, n), fator=np.repeat(fator, m), cpd_p_hibrida=H.ravel(), cpd_p_efetiva=Pe.ravel(),
+                          cpd_p_migracao=cpd_migracao(Gs, rot, E.grau, T).ravel(), cpd_p_merton=norm.cdf(zm).ravel(), cpd_merton_bruta=cpd_merton_bruta(E, T).ravel(), cpd_q=q.ravel(),
+                          cpd_q_kappa=cpd_q(ze, E, T, r, kappa).ravel()))
+    for c in ('suporte', 'ticker_ctl'):
+        D[c] = rep(c) if c in E else ('nenhum' if c == 'suporte' else '')
+    D['hazard_p'] = hazard(D.cpd_p_efetiva, D['T']); D['hazard_q'] = hazard(D.cpd_q, D['T'])
     for esp, l in lgd.items(): D[f'spread_{esp}'] = spread(D.cpd_q, l, D['T'])
+    L = lgd['quirografaria']
+    D['gap_pq_bps'] = (np.expm1(D.spread_quirografaria) - np.expm1(L * D.hazard_p)) * 1e4
+    q1 = cpd_q(z_efetiva(Gs, rot)(E, [1.0]), E, [1.0], r, alpha=alpha, beta=beta)[:, 0]; p1 = norm.cdf(z_efetiva(Gs, rot)(E, [1.0])[:, 0])
+    D['q_menor_p'] = np.repeat(q1 < p1, m)
     f = np.where(curta, 'Merton: curta invertida', np.where(plato, 'Merton: platô', ''))
-    D['flags'] = ['; '.join(x for x in (a, 'episódio de default em curso' if d else '') if x) for a, d in zip(f.ravel(), rep('em_default'))]
+    D['flags'] = ['; '.join(x for x in (a, 'episódio de default em curso' if d else '', 'suporte de grupo' if sup != 'nenhum' else '', 'Q(1) < P(1)' if o else '') if x)
+                  for a, d, sup, o in zip(f.ravel(), rep('em_default'), D.suporte, D.q_menor_p)]
     return D
 
 def spread_cds(prazo, vertices, q, r, lgd):

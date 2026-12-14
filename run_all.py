@@ -188,6 +188,9 @@ json.dump(dict(data=ult, cdi_pct=float(cdi['valor']), data_cdi=cdi['data'], r_co
                lista_falha_download=sorted(sem_preco), lista_recuperados_historico=sorted(recuperados)),
           open(os.path.join(HIST, f'params_{ult}.json'), 'w'))
 print('histórico:', ult)
+# 5a0) Histórico das debêntures e da ETTJ da ANBIMA (src/aplicacoes/historico.py): a ANBIMA só mantém ~5 dias públicos; só baixa e acumula, sem calibrar; falha não interrompe
+r = subprocess.run([sys.executable, os.path.join(BASE, 'src', 'aplicacoes', 'historico.py'), BASE])
+if r.returncode != 0: print('AVISO: histórico ANBIMA falhou (código', r.returncode, '); o restante da rodada está salvo.')
 # 5a) Escores contábeis (src/escores.py): corte atual saida/historico/escores_<data-base>.csv e painel saida/historico/escores_painel.parquet; só depois das verificações de qualidade
 r = subprocess.run([sys.executable, os.path.join(BASE, 'src', 'escores.py'), BASE, ult])
 if r.returncode != 0: print('AVISO: cálculo dos escores contábeis falhou (código', r.returncode, '); o restante da rodada está salvo.')

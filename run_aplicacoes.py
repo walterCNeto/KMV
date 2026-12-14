@@ -1,21 +1,20 @@
-"""Curvas de crédito por emissor (P, Q e spread), sob demanda: não faz parte do run_all diário. Uso: python run_aplicacoes.py [data-base AAAA-MM-DD] (padrão: último resultado_).
-Lê saida/historico/ (resultado_, params_, kmv_painel, eventos_credito) e src/escala_mestra.csv; baixa curva e debêntures para raw/. Grava em saida/historico/:
-curvas_credito_<data>.parquet (parcela de crédito e ℓ contínuos, em decimal), debentures_spread_<data>.csv (spreads efetivos anuais, em bps), curvas_comparacao_<data>.csv,
-diagnostico_intra_emissor_<data>.csv, estabilidade_spread.csv, estabilidade_fora_amostra.csv, curvas_credito_<data>_validacao.txt; e src/aplicacoes/calibragem_spread.json."""
+"""Curvas de crédito por emissor (P, Q e spread), sob demanda: não faz parte do run_all diário (que só acumula o histórico da ANBIMA). Uso: python run_aplicacoes.py [data-base AAAA-MM-DD]
+(padrão: último resultado_). Lê saida/historico/ (resultado_, params_, kmv_painel, eventos_credito), src/escala_mestra.csv e src/aplicacoes/grupos.csv; baixa curva e debêntures para raw/.
+Grava em saida/historico/: curvas_credito_<data>.parquet (parcela de crédito e ℓ contínuos, em decimal), debentures_spread_<data>.csv (spreads efetivos anuais, em bps),
+curvas_comparacao_<data>.csv, diagnostico_intra_emissor_<data>.csv, estabilidade_spread.csv, estabilidade_fora_amostra.csv, curvas_credito_<data>_validacao.txt; e
+src/aplicacoes/calibragem_spread.json."""
 import glob, json, os, sys
 import numpy as np, pandas as pd
+from scipy.stats import norm
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(BASE, 'src'))
-from aplicacoes import calibra_spread as cal, curvas as cv, debentures as db, diagnostico as dg, estabilidade as est, juros
+from aplicacoes import calibra_spread as cal, curvas as cv, debentures as db, diagnostico as dg, estabilidade as est, historico, juros
 
 HIST = os.path.join(BASE, 'saida', 'historico')
 INDEXADORES = ('DI', 'IPCA', 'PRE')
-# Parcela do spread explicada por default na literatura (rating americano; sem correspondência direta com a escala mestra)
-HUANG_HUANG = 'Huang e Huang (versão de trabalho de 2002, Tabela 2, 4 anos): Aaa 2,1%, Aa 9,2%, A 10,3%, Baa 20,3%, Ba 53,9%, B 94,8%; 10 anos: Baa 29,1%, B 82,5%'
-LONGSTAFF = 'Longstaff, Mithal e Neis (2005), pelo resumo do CFA Digest: parcela de default média de 50% a pelo menos 83%, conforme rating e curva livre de risco'
-
-def setor_curto(s): return str(s).replace('Emp. Adm. Part. - ', '').strip()
+FORMAS = (('p', 'Q = P'), ('kappa', 'κ'), ('alpha', 'β = 1, α livre'), ('q', 'Q implícita (α, β)'))
+LGD_SENSIBILIDADE = (0.45, 0.60, 0.70)
 
 def monta_saida(x, data, curva, lgd):
     """Colunas do CSV das debêntures, hazard implícito (bootstrap do cap. 10) e flags."""
@@ -27,127 +26,116 @@ def monta_saida(x, data, curva, lgd):
     x['na_estimacao'] = cal.na_estimacao(x)
     x['flags'] = ['; '.join(f for f, v in (('incentivada', l.incentivada), ('emissor em default', l.em_default), ('sem emissor no KMV', pd.isna(l.cnpj_kmv)), ('sem spread', pd.isna(l.spread_mercado)),
                                            ('spread não positivo', l.spread_mercado <= 0), ('curva no 1º vértice', l.duration_anos < juros.T_MIN), (curva.flag, bool(curva.flag)),
+                                           ('suporte de grupo', l.suporte in ('forte', 'moderado')), ('Q(1) < P(1)', l.q1_menor_p1),
                                            ('spread de emissão (SND)', l.indexador == 'emissão')) if v) for l in x.itertuples()]
     x.insert(0, 'data', data)
-    return x[['data', 'papel', 'emissor', 'cnpj_emissor', 'cnpj_kmv', 'ticker', 'empresa', 'setor', 'grau', 'em_default', 'especie', 'incentivada', 'amortizacao', 'resgate_antecipado', 'indexador',
-              'indice', 'taxa_indicativa', 'duration_anos', 'faixa', 'vencimento', 'spread_mercado_bps', 'l_bps', 'credito_bps', 'spread_modelo_bps', 'residuo_bps', 'hazard_q_implicito',
-              'hazard_mercado_cds', 'na_estimacao', 'flags']]
+    return x[['data', 'papel', 'emissor', 'cnpj_emissor', 'cnpj_kmv', 'ticker', 'empresa', 'setor', 'grau', 'em_default', 'suporte', 'ticker_ctl', 'especie', 'incentivada', 'amortizacao',
+              'resgate_antecipado', 'indexador', 'indice', 'taxa_indicativa', 'duration_anos', 'faixa', 'vencimento', 'spread_mercado_bps', 'l_bps', 'credito_bps', 'spread_modelo_bps', 'residuo_bps',
+              'credito_p_bps', 'spread_modelo_p_bps', 'gap_pq_bps', 'q1_menor_p1', 'hazard_q_implicito', 'hazard_mercado_cds', 'na_estimacao', 'flags']]
 
-def fracao_default(d):
-    """Por grau, nos papéis da estimação: média de crédito/modelo (parcela do modelo) e razão das médias crédito/mercado."""
-    x = d[d.na_estimacao]; g = x.assign(parcela=x.credito_bps / x.spread_modelo_bps).groupby('grau')
-    T = pd.DataFrame(dict(n=g.size(), mercado_bps=g.spread_mercado_bps.mean(), credito_bps=g.credito_bps.mean(), l_bps=g.l_bps.mean(), parcela_default=g.parcela.mean()))
-    T['credito_sobre_mercado'] = T.credito_bps / T.mercado_bps
-    T.loc['Total'] = [len(x), x.spread_mercado_bps.mean(), x.credito_bps.mean(), x.l_bps.mean(), (x.credito_bps / x.spread_modelo_bps).mean(), x.credito_bps.mean() / x.spread_mercado_bps.mean()]
-    return T
+def roda_forma(d, E, r, lgd, z, forma):
+    C = cal.estima(d, E, r, lgd, z, forma=forma); x = cal.aplica(d, E, r, lgd, z, C); x['na_estimacao'] = cal.na_estimacao(x)
+    return C, x
+
+def l_resumo(tab): return {f'ℓ {t["indexador"]} {t["faixa"]}': 1e4 * t['l'] for t in tab}
 
 def main(data=None):
     data = data or sorted(glob.glob(os.path.join(HIST, 'resultado_????-??-??.csv')))[-1][-14:-4]
     R = pd.read_csv(os.path.join(HIST, f'resultado_{data}.csv'), dtype={'cnpj': str})
     P = json.load(open(os.path.join(HIST, f'params_{data}.json'), encoding='utf-8'))
     r, lgd = P['r_continuo'], cv.carrega_lgd()
-    E = cv.emissores(R, data, os.path.join(HIST, 'eventos_credito.csv'))
+    E0 = cv.emissores(R, data, os.path.join(HIST, 'eventos_credito.csv'))
+    G = cv.carrega_grupos(); Es = {'sem suporte': cv.efetivos(E0), 'com suporte': cv.efetivos(E0, G)}; E = Es['com suporte']
+    historico.atualiza(BASE)
     curva = juros.carrega_curva(BASE, data, P['cdi_pct'])
     taxas, snd, fonte_deb = db.baixa_dados(BASE, data)
-    Gs, rot = cv.gerador_do_painel(BASE); zh = cv.z_hibrida(Gs, rot)
-    d = db.monta(taxas, snd, curva, E)
-    L = []; p = L.append
-    pd.set_option('display.width', 250)
-
-    # ------------------------------------------------ passos: I1 publicado -> correções -> híbrida -> híbrida com ℓ
-    curva0 = juros.ettj_anbima(data, os.path.join(BASE, 'raw', 'curvas'), t_min=0.0) if not curva.flag else curva
-    d0 = db.monta(taxas, snd, curva0, E, override=None)
-    passos = {}
-    for nome, base_, z, com_l in (('I1 (Merton, sem ℓ)', d0, cv.z_merton, False), ('+ correções', d, cv.z_merton, False), ('+ curva híbrida', d, zh, False), ('+ ℓ (final)', d, zh, True)):
-        C_ = cal.estima(base_, E, r, lgd, z, com_l=com_l, por_grau=False); x = cal.aplica(base_, E, r, lgd, z, C_); x['na_estimacao'] = cal.na_estimacao(x); passos[nome] = (x, C_)
-    C = cal.estima(d, E, r, lgd, zh)
-    x = monta_saida(cal.aplica(d, E, r, lgd, zh, C), data, curva, lgd)
-    x.to_csv(os.path.join(HIST, f'debentures_spread_{data}.csv'), index=False)
+    Gs, rot = cv.gerador_do_painel(BASE); z = cv.z_efetiva(Gs, rot)
+    ds = {k: db.monta(taxas, snd, curva, e) for k, e in Es.items()}; d = ds['com suporte']
+    res = {(k, f): roda_forma(ds[k], Es[k], r, lgd, z, f) for k in Es for f, _ in FORMAS}
+    C, xa = res['com suporte', 'q']
+    x = monta_saida(xa, data, curva, lgd); x.to_csv(os.path.join(HIST, f'debentures_spread_{data}.csv'), index=False)
 
     # ------------------------------------------------ curvas por emissor
-    S = cv.estrutura(E, Gs, rot, r, C['kappa'], lgd); S.insert(0, 'data', data)
+    Ck = res['com suporte', 'kappa'][0]
+    S = cv.estrutura(E, Gs, rot, r, lgd, C['alpha'], C['beta'], Ck['kappa']); S.insert(0, 'data', data)
     fx = cal.faixa(S['T'])
     for g in INDEXADORES: S[f'l_{g.lower()}'] = cal.l_dos_papeis(C['l'], [g] * len(S), fx)
     S.to_parquet(os.path.join(HIST, f'curvas_credito_{data}.parquet'), index=False)
     comp = cv.comparacao(S, rot); comp.to_csv(os.path.join(HIST, f'curvas_comparacao_{data}.csv'), index=False)
 
     # ------------------------------------------------ relatório
+    L = []; p = L.append; pd.set_option('display.width', 250); tab = lambda T: p(pd.DataFrame(T).round(3).to_string(index=False))
     p(f'Curvas de crédito, data-base {data}'); p(f'Curva: {curva.fonte} {curva.flag}'); p(f'Debêntures: {fonte_deb}')
-    p(f'Emissores KMV: {len(E)} ({int(E.em_default.sum())} em episódio de default). Debêntures: {len(x)}; com taxa {int(x.taxa_indicativa.notna().sum())}; na estimação {C["n_papeis"]} ({C["n_emissores"]} emissores)')
+    p(f'Emissores: {len(E)} ({int(E.em_default.sum())} em default). Debêntures: {len(x)}; na estimação {C["n_papeis"]} ({C["n_emissores"]} emissores)')
 
-    p('\n== 1. Diagnóstico intra-emissor (emissores com 3 papéis ou mais, na estimação) ==')
-    x0, xc = passos['I1 (Merton, sem ℓ)'][0], passos['+ correções'][0]
-    troca = d0[['papel', 'ticker']].merge(d[['papel', 'ticker']], on='papel', suffixes=('_antes', '_depois')); troca = troca[troca.ticker_antes.fillna('') != troca.ticker_depois.fillna('')]
-    p(f'Erro 1 (casamento): {len(troca)} papéis mudam de emissor: ' + ', '.join(f'{a} {b}->{c}' for a, b, c in troca.itertuples(index=False)))
-    m = d0[['papel', 'spread_mercado', 'duration_anos', 'indexador']].merge(d[['papel', 'spread_mercado']], on='papel', suffixes=('_antes', '_depois'))
-    m = m[(m.spread_mercado_antes - m.spread_mercado_depois).abs() > 1e-6]
-    for i, g in m.groupby('indexador'):
-        p(f'Erro 2 (curva abaixo do 1º vértice): {i}: {len(g)} papéis, spread de mercado mediano {1e4 * g.spread_mercado_antes.median():.3f} -> {1e4 * g.spread_mercado_depois.median():.3f} bps')
-    comuns = set(dg.amostra_intra(x0).papel) & set(dg.amostra_intra(xc).papel) & set(dg.amostra_intra(passos['+ ℓ (final)'][0]).papel)
-    p('Dispersão do resíduo dentro do emissor (mesmos papéis):')
-    for nome, (xx, _) in passos.items():
-        s = dg.dispersao(xx, comuns); p(f'  {nome}: {s["dispersao_bps"]:.3f} bps (mediana do desvio absoluto {s["mediana_abs_bps"]:.3f}), n {s["n"]}, {s["emissores"]} emissores')
-    diag = []
-    for nome in ('I1 (Merton, sem ℓ)', '+ correções', '+ ℓ (final)'):
-        t = dg.regressao(passos[nome][0]); t.insert(0, 'passo', nome); diag.append(t)
-        p(f'Regressão intra-emissor do resíduo (bps), {nome}:'); p(t.drop(columns='passo').round(3).to_string(index=False))
-    pd.concat(diag).to_csv(os.path.join(HIST, f'diagnostico_intra_emissor_{data}.csv'), index=False)
-
-    p('\n== 2-3. κ e ℓ ==')
-    p(f'κ = {C["kappa"]:.3f}{" (NO LIMITE)" if C["kappa_no_limite"] else ""}')
-    for titulo, tab in (('ℓ (bps, contínuo), não incentivadas', C['l']), ('ℓ das incentivadas', C['l_incentivada'])):
-        p(titulo + ':'); p(pd.DataFrame(tab).assign(l=lambda t: (1e4 * t.l).round(3)).to_string(index=False))
-    for g, v in C['kappa_por_grau'].items(): p(f'  κ por grau, ℓ fixo: {g}: {v["kappa"]:.3f}{"" if v["proprio"] else " (global)"}, RMSE log {v["erro_log"]:.3f}, {v["n_papeis"]} papéis')
-
-    k_livre, livre = cal.sem_restricao(d, E, r, lgd, zh, C['kappa'])
-    p(f'Sensibilidade às restrições: κ sem restrição de sinal = {k_livre:.3f}; s − crédito (ℓ sem restrição), mediana por grupo:')
-    p(livre.round(3).to_string(index=False))
-
-    p('\n== 4. Métricas ==')
+    p('\n== 1. Suporte de grupo ==')
+    ap = G[G.suporte != 'nenhum']; p(ap[['emissor', 'controlador', 'suporte']].to_string(index=False)); p(f'Candidatos para revisão em src/aplicacoes/grupos.csv (suporte = nenhum): {int((G.suporte == "nenhum").sum())}')
+    forte = cv.efetivos(E0, G.assign(suporte=G.suporte.replace('moderado', 'forte'))); df_ = db.monta(taxas, snd, curva, forte)
+    variantes = [('sem suporte', res['sem suporte', 'q']), ('com suporte', res['com suporte', 'q']), ('Simpar forte', roda_forma(df_, forte, r, lgd, z, 'q'))]
+    alvo = E0[E0.cnpj.str.replace(r'\D', '', regex=True).str[:8].isin(ap.cnpj_emissor.str[:8])]
     linhas = []
-    for nome, (xx, C_) in passos.items():
-        linhas.append(dict(passo=nome, kappa=C_['kappa'], **cal.metricas(xx[cal.na_estimacao(xx)])))
-    p('Não incentivadas (estimação):'); p(pd.DataFrame(linhas).round(3).to_string(index=False))
-    inc = lambda xx: xx[xx.incentivada.fillna(False).astype(bool) & ~xx.em_default.fillna(False).astype(bool) & cal.amostra(xx)]
-    p('Incentivadas:'); p(pd.DataFrame([dict(passo=n_, **cal.metricas(inc(xx))) for n_, (xx, _) in passos.items()]).round(3).to_string(index=False))
-    p('Por setor, modelo final (5 papéis ou mais):')
+    for e in alvo.itertuples():
+        for nome, (C_, y) in variantes:
+            u = y[cal.elegivel(y) & (y.cnpj_kmv == e.cnpj)]
+            if not len(u): continue
+            ee = (forte if nome == 'Simpar forte' else Es[nome]).set_index('cnpj').loc[e.cnpj]
+            linhas.append(dict(ticker=e.ticker, variante=nome, papeis=len(u), pd1_efetiva_pct=100 * ee.EDF_ef, mercado_bps=u.spread_mercado_bps.mean(), modelo_p_bps=u.spread_modelo_p_bps.mean(),
+                               modelo_q_bps=u.spread_modelo_bps.mean(), residuo_medio_bps=u.residuo_bps.mean(), residuo_abs_medio_bps=u.residuo_bps.abs().mean()))
+    p('Efeito nos resíduos (média dos papéis elegíveis, Q implícita reestimada em cada variante):'); tab(linhas)
+
+    p('\n== 2. α, β, ℓ e métricas (não incentivadas) ==')
+    linhas = []
+    for f, nome in FORMAS:
+        for k in Es:
+            C_, y = res[k, f]
+            linhas.append(dict(forma=nome, grupo=k, alpha=C_['alpha'], beta=C_['beta'], kappa=C_['kappa'], limite=C_['no_limite'], **cal.metricas(y[y.na_estimacao])))
+    tab(linhas)
+    p('Incentivadas (mesmo Q, ℓ próprio):')
+    inc = lambda y: y[y.incentivada.astype(bool) & ~y.em_default.astype(bool) & cal.amostra(y)]
+    tab([dict(forma=nome, grupo=k, **cal.metricas(inc(res[k, f][1]))) for f, nome in FORMAS for k in Es])
+    for titulo, t_ in (('ℓ (bps, contínuo), Q implícita com suporte, não incentivadas', C['l']), ('ℓ das incentivadas', C['l_incentivada'])):
+        p(titulo + ':'); tab(pd.DataFrame(t_).assign(l=lambda t: 1e4 * t.l))
+    p('ℓ (bps) por forma, com suporte, todas as faixas do indexador:')
+    tab([dict(forma=nome, **{k: v for k, v in l_resumo(res['com suporte', f][0]['l']).items() if k.endswith('todas')}) for f, nome in FORMAS])
+
+    p('\n== 3. Sensibilidade da LGD quirografária (com suporte) ==')
+    linhas = []
+    for v in LGD_SENSIBILIDADE:
+        lg = dict(lgd, quirografaria=v); Ci, y = roda_forma(d, E, r, lg, z, 'q'); Ki, yk = roda_forma(d, E, r, lg, z, 'kappa'); u = y[y.na_estimacao]; m = cal.metricas(u)
+        linhas.append(dict(lgd=v, alpha=Ci['alpha'], beta=Ci['beta'], **{k: w for k, w in l_resumo(Ci['l']).items() if k.endswith('todas')}, credito_medio_bps=u.credito_bps.mean(),
+                           rmse_log=m['rmse_log'], rmse_bps=m['rmse_bps'], spearman=m['spearman'], kappa=Ki['kappa'], rmse_log_kappa=cal.metricas(yk[yk.na_estimacao])['rmse_log']))
+    tab(linhas)
+
+    p('\n== 4. Emissores com Q(1) < P(1) ==')
+    if C['beta'] != 1:
+        corte = 100 * norm.cdf(C['alpha'] / (1 - C['beta']))
+        p(f'Com α = {C["alpha"]:.3f} e β = {C["beta"]:.3f}, Q < P quando a PD efetiva de 1 ano está {"acima" if C["beta"] < 1 else "abaixo"} de {corte:.3f}%')
+    um = S[S['T'] == 1][['cnpj', 'ticker', 'empresa', 'grau', 'cpd_p_efetiva', 'cpd_q', 'q_menor_p']]
+    n_pap = xa[cal.amostra(xa)].groupby('cnpj_kmv').size()
+    q_ = um[um.q_menor_p].assign(papeis=um.cnpj.map(n_pap).fillna(0).astype(int), pd1_p_pct=100 * um.cpd_p_efetiva, pd1_q_pct=100 * um.cpd_q)
+    p(f'{len(q_)} das {len(um)} companhias; {int((q_.papeis > 0).sum())} com debênture (lista abaixo)')
+    tab(q_[q_.papeis > 0].sort_values('pd1_p_pct', ascending=False)[['ticker', 'grau', 'papeis', 'pd1_p_pct', 'pd1_q_pct']])
+    p('gap P–Q (bps; spread do modelo com Q − com P) por grau, na estimação:')
     u = x[x.na_estimacao]
-    p(pd.DataFrame([dict(setor=s, **cal.metricas(g)) for s, g in u.groupby(u.setor.map(setor_curto)) if len(g) >= 5]).sort_values('n', ascending=False).round(3).to_string(index=False))
+    p(u.groupby('grau').gap_pq_bps.agg(['size', 'median', 'mean']).reindex([g for g in rot if g in set(u.grau)]).round(3).to_string())
 
-    p('\n== Fração do spread explicada por default, por grau ==')
-    fr = fracao_default(x); p(fr.reindex([g for g in rot if g in fr.index] + ['Total']).round(3).to_string()); p(HUANG_HUANG); p(LONGSTAFF)
+    p('\n== 5. Resíduos (Q implícita com suporte) ==')
+    ver = ['papel', 'ticker', 'grau', 'suporte', 'indexador', 'duration_anos', 'spread_mercado_bps', 'l_bps', 'credito_bps', 'residuo_bps']
+    p('10 mais baratos:'); tab(u.nlargest(10, 'residuo_bps')[ver]); p('10 mais ricos:'); tab(u.nsmallest(10, 'residuo_bps')[ver])
+    reg = dg.regressao(xa); reg.to_csv(os.path.join(HIST, f'diagnostico_intra_emissor_{data}.csv'), index=False)
+    p('Regressão intra-emissor do resíduo (bps):'); tab(reg)
 
-    p('\n== 5. Estabilidade ==')
-    fim = pd.Timestamp(data) + pd.offsets.BDay(3)
-    serie, fora = est.roda(BASE, E, snd, r, lgd, zh, fim)
-    serie = est.acumula(serie, os.path.join(HIST, 'estabilidade_spread.csv'), ['data']); serie.to_csv(os.path.join(HIST, 'estabilidade_spread.csv'), index=False)
-    fora = est.acumula(fora, os.path.join(HIST, 'estabilidade_fora_amostra.csv'), ['calibrado', 'medido']); fora.to_csv(os.path.join(HIST, 'estabilidade_fora_amostra.csv'), index=False)
-    p(f'{len(serie)} dias (a ANBIMA só mantém cerca de 5 no acesso público; insumos do emissor fixos em {data})')
+    p('\n== 6. Estabilidade ==')
+    serie, fora = est.roda(BASE, E, snd, r, lgd, z, log=p)
+    serie.to_csv(os.path.join(HIST, 'estabilidade_spread.csv'), index=False); fora.to_csv(os.path.join(HIST, 'estabilidade_fora_amostra.csv'), index=False)
     p(serie.round(3).T.to_string(header=False))
-    p('Fora da amostra (média por horizonte h; "dentro" = calibrado no próprio dia):')
-    p(fora.groupby('h')[['rmse_log', 'rmse_log_dentro', 'rmse_bps', 'rmse_bps_dentro']].mean().assign(pares=fora.groupby('h').size()).round(3).to_string())
-    p('Pares com h = 5:'); p(fora[fora.h == 5].round(3).to_string(index=False) if (fora.h == 5).any() else '  nenhum')
-
-    p('\n== 6. Resíduos (modelo final) ==')
-    ver = ['papel', 'ticker', 'grau', 'especie', 'indexador', 'duration_anos', 'spread_mercado_bps', 'l_bps', 'credito_bps', 'residuo_bps']
-    p('10 mais baratos:'); p(u.nlargest(10, 'residuo_bps')[ver].round(3).to_string(index=False))
-    p('10 mais ricos:'); p(u.nsmallest(10, 'residuo_bps')[ver].round(3).to_string(index=False))
+    if len(fora): p('Fora da amostra (média por horizonte; "dentro" = calibrado no próprio dia):'); p(fora.groupby('h')[['rmse_log', 'rmse_log_dentro', 'rmse_bps', 'rmse_bps_dentro']].mean().assign(pares=fora.groupby('h').size()).round(3).to_string())
 
     p('\n== Curvas ==')
-    p(f'fator do emissor (híbrida): mediana {S[S["T"] == 1].fator.median():.3f}, p5 {S[S["T"] == 1].fator.quantile(.05):.3f}, p95 {S[S["T"] == 1].fator.quantile(.95):.3f}')
-    p(f'Q >= P em todas as linhas: {bool((S.cpd_q >= S.cpd_p_hibrida - 1e-12).all())}; Merton: curta invertida {S[S["flags"].str.contains("curta")].cnpj.nunique()}, platô {S[S["flags"].str.contains("platô")].cnpj.nunique()} companhias')
-    p('Mediana de CPD_P (%) por grau e prazo:')
-    w = comp.pivot(index='grau', columns='T', values=['hibrida', 'migracao', 'merton']).reindex([g for g in rot if g in set(comp.grau)])
-    p((100 * w).round(3).to_string())
-    dif = []
-    for _, g in S.groupby('cnpj'):
-        g = g.sort_values('T')
-        if g.cpd_q.iloc[-1] < 0.99: dif.append((float(g[g['T'] == 5].spread_quirografaria.iloc[0]) * 1e4, cv.spread_cds(5, g['T'].values, g.cpd_q.values, r, lgd['quirografaria']) * 1e4))
-    dif = np.array(dif); ok = dif[:, 0] > 1
-    p(f'Cap. 10, crédito de 5 anos quirografário, LGD·h_Q × CDS par: razão mediana {np.median(dif[ok, 1] / dif[ok, 0]):.3f} (n {int(ok.sum())})')
+    p(f'Q >= P: {100 * (S.cpd_q >= S.cpd_p_efetiva - 1e-12).mean():.3f}% das linhas; Q crescente no prazo em todas as companhias: {bool(S.sort_values("T").groupby("cnpj").cpd_q.apply(lambda v: v.is_monotonic_increasing).all())}')
 
     final = cal.metricas(u)
-    resumo = dict(data=data, fonte_curva=curva.fonte, flag_curva=curva.flag, fonte_debentures=fonte_deb, **C, metricas=final, kappa_sem_restricao=k_livre)
+    resumo = dict(data=data, fonte_curva=curva.fonte, flag_curva=curva.flag, fonte_debentures=fonte_deb, **C, metricas=final, comparacao_kappa=dict(kappa=Ck['kappa'], erro_log=Ck['erro_log'], no_limite=Ck['no_limite']))
     with open(os.path.join(BASE, 'src', 'aplicacoes', 'calibragem_spread.json'), 'w', encoding='utf-8') as f: json.dump(resumo, f, ensure_ascii=False, indent=1)
     txt = '\n'.join(L)
     with open(os.path.join(HIST, f'curvas_credito_{data}_validacao.txt'), 'w', encoding='utf-8') as f: f.write(txt + '\n')

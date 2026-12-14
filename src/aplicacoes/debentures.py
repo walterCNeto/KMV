@@ -83,7 +83,8 @@ def monta(taxas, snd, curva, E, override=OVERRIDE):
     d['emissor'] = d.emissor.fillna(d.nome); d['incentivada'] = d.incentivada.fillna(False).astype(bool)
     d['spread_mercado'] = [spread_credito(i, t, T, curva) for i, t, T in zip(d.indexador, d.taxa_indicativa, d.duration_anos)]
     raiz = lambda s: s.fillna('').str.replace(r'\D', '', regex=True).str[:8]
-    k = E.assign(raiz=raiz(E.cnpj)).drop_duplicates('raiz')[['raiz', 'cnpj', 'ticker', 'empresa', 'setor', 'grau', 'em_default']].rename(columns={'cnpj': 'cnpj_kmv'})
+    extra = [c for c in ('suporte', 'ticker_ctl') if c in E]      # suporte de grupo (curvas.efetivos)
+    k = E.assign(raiz=raiz(E.cnpj)).drop_duplicates('raiz')[['raiz', 'cnpj', 'ticker', 'empresa', 'setor', 'grau', 'em_default'] + extra].rename(columns={'cnpj': 'cnpj_kmv'})
     d['raiz'] = raiz(d.cnpj_emissor)
     d = d.merge(k[k.raiz.str.len() == 8], on='raiz', how='left').drop(columns=['raiz', 'nome'])
     d['em_default'] = d.em_default.fillna(False).astype(bool)

@@ -40,8 +40,11 @@ def ettj_anbima(data, cache, t_min=T_MIN):
     d = pd.Timestamp(data)
     arq = baixa(URL_ANBIMA, os.path.join(cache, f'ettj_{d:%Y-%m-%d}.csv'), dict(Idioma='PT', Dt_Ref=f'{d:%d/%m/%Y}', saida='csv'), lambda b: b'PREFIXADOS;' in b)
     pre, ipca = le_ettj(open(arq, encoding='latin-1').read())
+    return curva_de_params(pre, ipca, d, t_min)
+
+def curva_de_params(pre, ipca, data, t_min=T_MIN):
     corta = lambda T: np.maximum(np.asarray(T, float), t_min)
-    return Curva(lambda T: svensson(pre, corta(T)), lambda T: svensson(ipca, corta(T)), f'ETTJ ANBIMA de {d:%d/%m/%Y}')
+    return Curva(lambda T: svensson(pre, corta(T)), lambda T: svensson(ipca, corta(T)), f'ETTJ ANBIMA de {pd.Timestamp(data):%d/%m/%Y}')
 
 def le_b3(html):
     """Tabela DI x pré: dias corridos e taxa base 252 (% a.a.) -> (prazos em anos, taxas decimais)."""

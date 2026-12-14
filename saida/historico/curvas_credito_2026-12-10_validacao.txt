@@ -1,189 +1,237 @@
 Curvas de crédito, data-base 2026-12-10
 Curva: ETTJ ANBIMA de 10/12/2026 
 Debêntures: ANBIMA mercado secundário de 10/12/2026 + SND
-Emissores KMV: 255 (14 em episódio de default). Debêntures: 1250; com taxa 1199; na estimação 293 (69 emissores)
+Emissores: 255 (14 em default). Debêntures: 1250; na estimação 293 (69 emissores)
 
-== 1. Diagnóstico intra-emissor (emissores com 3 papéis ou mais, na estimação) ==
-Erro 1 (casamento): 2 papéis mudam de emissor: JSMLA5 JSLG3->SIMH3, JSMLB5 JSLG3->SIMH3
-Erro 2 (curva abaixo do 1º vértice): IPCA+: 7 papéis, spread de mercado mediano 217.833 -> 129.722 bps
-Dispersão do resíduo dentro do emissor (mesmos papéis):
-  I1 (Merton, sem ℓ): 77.122 bps (mediana do desvio absoluto 20.506), n 248, 38 emissores
-  + correções: 77.167 bps (mediana do desvio absoluto 20.507), n 248, 38 emissores
-  + curva híbrida: 64.610 bps (mediana do desvio absoluto 12.174), n 248, 38 emissores
-  + ℓ (final): 63.643 bps (mediana do desvio absoluto 12.231), n 248, 38 emissores
-Regressão intra-emissor do resíduo (bps), I1 (Merton, sem ℓ):
-          variavel    coef  erro_padrao      t
-   duration (anos)  27.114        7.967  3.403
-             IPCA+ 147.808       81.733  1.808
-         flutuante  75.235       54.921  1.370
-          amortiza  -0.692        6.643 -0.104
-resgate antecipado -21.108       29.374 -0.719
-Regressão intra-emissor do resíduo (bps), + correções:
-          variavel    coef  erro_padrao      t
-   duration (anos)  25.856        7.884  3.280
-             IPCA+ 137.145       79.416  1.727
-         flutuante  74.549       57.550  1.295
-          amortiza  -0.313        6.534 -0.048
-resgate antecipado -21.105       28.357 -0.744
-Regressão intra-emissor do resíduo (bps), + ℓ (final):
-          variavel    coef  erro_padrao     t
-   duration (anos)  16.914        7.151 2.365
-             IPCA+ 112.601       72.885 1.545
-         flutuante  51.389       55.462 0.927
-          amortiza   2.176        5.344 0.407
-resgate antecipado  10.096       10.007 1.009
+== 1. Suporte de grupo ==
+                                                        emissor controlador  suporte
+COMPANHIA ESTADUAL DE DISTRIBUICAO DE ENERGIA ELETRICA - CEEE D       EQTL3    forte
+                                                        JSL S.A       SIMH3 moderado
+                                       MOVIDA PARTICIPACOES S/A       SIMH3 moderado
+        VAMOS LOCACAO DE CAMINHOES MAQUINAS E EQUIPAMENTOS S.A.       SIMH3 moderado
+Candidatos para revisão em src/aplicacoes/grupos.csv (suporte = nenhum): 60
+Efeito nos resíduos (média dos papéis elegíveis, Q implícita reestimada em cada variante):
+ticker     variante  papeis  pd1_efetiva_pct  mercado_bps  modelo_p_bps  modelo_q_bps  residuo_medio_bps  residuo_abs_medio_bps
+ CEED3  sem suporte      10            7.733       76.252       443.060       257.670           -181.418                181.418
+ CEED3  com suporte      10            1.813       76.252       220.928       126.666            -50.415                 50.415
+ CEED3 Simpar forte      10            1.813       76.252       221.236       123.900            -47.649                 47.649
+ MOVI3  sem suporte       8            8.011      309.273       634.517       287.036             22.238                114.035
+ MOVI3  com suporte       8            8.174      309.273       650.365       294.992             14.282                 98.997
+ MOVI3 Simpar forte       8            8.340      309.273       662.873       295.483             13.790                101.020
+ VAMO3  sem suporte       9            6.116      454.069       439.187       234.080            219.988                232.409
+ VAMO3  com suporte       9            7.162      454.069       508.758       302.839            151.229                176.870
+ VAMO3 Simpar forte       9            8.340      454.069       586.899       355.547             98.522                136.602
+ JSLG3  sem suporte       1            5.680      267.240       447.812       212.235             55.005                 55.005
+ JSLG3  com suporte       1            6.912      267.240       550.986       276.402             -9.162                  9.162
+ JSLG3 Simpar forte       1            8.340      267.240       671.069       351.391            -84.151                 84.151
 
-== 2-3. κ e ℓ ==
-κ = 0.000 (NO LIMITE)
-ℓ (bps, contínuo), não incentivadas:
+== 2. α, β, ℓ e métricas (não incentivadas) ==
+             forma       grupo  alpha  beta  kappa  limite   n  emissores  rmse_log  rmse_bps  erro_abs_medio_bps  spearman  spearman_entre  spearman_dentro
+             Q = P sem suporte  0.000 1.000    0.0   False 293         69     0.648   123.694              80.411     0.657           0.665           -0.030
+             Q = P com suporte  0.000 1.000    0.0   False 293         69     0.625   117.791              77.429     0.674           0.683           -0.009
+                 κ sem suporte  0.000 1.000    0.0    True 293         69     0.648   123.694              80.411     0.657           0.665           -0.030
+                 κ com suporte  0.000 1.000    0.0    True 293         69     0.625   117.791              77.429     0.674           0.683           -0.009
+    β = 1, α livre sem suporte -0.401 1.000    0.0   False 293         69     0.500   105.371              59.220     0.672           0.653            0.259
+    β = 1, α livre com suporte -0.387 1.000    0.0   False 293         69     0.478   100.739              56.375     0.691           0.668            0.267
+Q implícita (α, β) sem suporte -0.220 1.129    0.0   False 293         69     0.498   104.073              58.479     0.671           0.642            0.292
+Q implícita (α, β) com suporte  0.104 1.349    0.0   False 293         69     0.470    94.948              53.527     0.683           0.642            0.371
+Incentivadas (mesmo Q, ℓ próprio):
+             forma       grupo   n  emissores  rmse_log  rmse_bps  erro_abs_medio_bps  spearman  spearman_entre  spearman_dentro
+             Q = P sem suporte 179         29     1.011    89.421              57.163     0.554           0.507            0.384
+             Q = P com suporte 179         29     0.974    68.913              50.424     0.566           0.521            0.513
+                 κ sem suporte 179         29     1.011    89.421              57.163     0.554           0.507            0.384
+                 κ com suporte 179         29     0.974    68.913              50.424     0.566           0.521            0.513
+    β = 1, α livre sem suporte 179         29     0.869    54.188              37.222     0.577           0.478            0.455
+    β = 1, α livre com suporte 179         29     0.844    47.157              33.688     0.593           0.487            0.585
+Q implícita (α, β) sem suporte 179         29     0.876    57.015              38.539     0.578           0.479            0.457
+Q implícita (α, β) com suporte 179         29     0.858    50.501              38.038     0.588           0.499            0.575
+ℓ (bps, contínuo), Q implícita com suporte, não incentivadas:
 indexador faixa      l   n  agregado
-       DI todas 16.629 278     False
-       DI   < 1 16.592  25     False
-       DI   1-3 18.312 151     False
-       DI   3-5 13.347 101     False
-       DI   > 5 16.629   1      True
-     IPCA todas 30.431  15     False
-     IPCA   1-3 30.431   4      True
-     IPCA   3-5 30.862  11     False
+       DI todas 57.757 278     False
+       DI   < 1 62.277  25     False
+       DI   1-3 58.209 151     False
+       DI   3-5 55.749 101     False
+       DI   > 5 57.757   1      True
+     IPCA todas 87.221  15     False
+     IPCA   1-3 87.221   4      True
+     IPCA   3-5 86.064  11     False
 ℓ das incentivadas:
-indexador faixa      l   n  agregado
-     IPCA todas  0.000 166     False
-     IPCA   < 1 61.845   5     False
-     IPCA   1-3  0.021  37     False
-     IPCA   3-5  0.000  45     False
-     IPCA   > 5  0.000  79     False
-      PRE todas  0.000  13     False
-      PRE   1-3  0.000   6     False
-      PRE   3-5  0.000   7     False
-  κ por grau, ℓ fixo: G1: 0.000 (global), RMSE log 0.791, 4 papéis
-  κ por grau, ℓ fixo: G2: 4.921, RMSE log 0.269, 7 papéis
-  κ por grau, ℓ fixo: G3: 0.415, RMSE log 0.322, 20 papéis
-  κ por grau, ℓ fixo: G4: 0.443, RMSE log 0.406, 42 papéis
-  κ por grau, ℓ fixo: G5: 0.000, RMSE log 0.491, 50 papéis
-  κ por grau, ℓ fixo: G6: 0.000, RMSE log 0.761, 45 papéis
-  κ por grau, ℓ fixo: G7: 0.000, RMSE log 0.940, 29 papéis
-  κ por grau, ℓ fixo: G8: 0.000, RMSE log 0.476, 71 papéis
-  κ por grau, ℓ fixo: G9: 0.000, RMSE log 0.924, 25 papéis
-Sensibilidade às restrições: κ sem restrição de sinal = -1.877; s − crédito (ℓ sem restrição), mediana por grupo:
- incentivada indexador   n  mediana_bps  frac_negativa
-       False        DI 278      -16.787          0.594
-       False      IPCA  15       32.037          0.133
-        True      IPCA 166       -9.042          0.578
-        True       PRE  13      -22.880          0.846
+indexador faixa       l   n  agregado
+     IPCA todas  25.854 166     False
+     IPCA   < 1 111.090   5     False
+     IPCA   1-3  33.181  37     False
+     IPCA   3-5  20.438  45     False
+     IPCA   > 5  18.720  79     False
+      PRE todas  10.004  13     False
+      PRE   1-3   1.918   6     False
+      PRE   3-5  17.342   7     False
+ℓ (bps) por forma, com suporte, todas as faixas do indexador:
+             forma  ℓ DI todas  ℓ IPCA todas
+             Q = P      16.528        28.808
+                 κ      16.528        28.808
+    β = 1, α livre      49.821        90.390
+Q implícita (α, β)      57.757        87.221
 
-== 4. Métricas ==
-Não incentivadas (estimação):
-             passo  kappa   n  emissores  rmse_log  rmse_bps  erro_abs_medio_bps  spearman  spearman_entre  spearman_dentro
-I1 (Merton, sem ℓ)  0.764 293         69     1.626   131.853              94.897     0.593           0.582           -0.374
-       + correções  0.764 293         69     1.626   131.860              94.899     0.593           0.584           -0.371
-   + curva híbrida  0.000 293         69     0.714   119.820              76.288     0.655           0.665           -0.039
-       + ℓ (final)  0.000 293         69     0.648   123.694              80.411     0.657           0.665           -0.030
-Incentivadas:
-             passo   n  emissores  rmse_log  rmse_bps  erro_abs_medio_bps  spearman  spearman_entre  spearman_dentro
-I1 (Merton, sem ℓ) 179         29     1.630    65.939              47.555     0.352           0.662           -0.482
-       + correções 179         29     1.615    63.963              46.629     0.367           0.618           -0.473
-   + curva híbrida 179         29     1.019    90.324              57.389     0.533           0.535            0.202
-       + ℓ (final) 179         29     1.011    89.421              57.163     0.554           0.507            0.384
-Por setor, modelo final (5 papéis ou mais):
-                                   setor  n  emissores  rmse_log  rmse_bps  erro_abs_medio_bps  spearman  spearman_entre  spearman_dentro
-         Serviços Transporte e Logística 55          8     0.672   195.044             134.311     0.698           0.690           -0.482
-                        Energia Elétrica 52         13     0.775   120.581              73.476     0.625           0.632            0.447
-                        Serviços Médicos 32          4     0.460    68.946              48.664     0.810           0.800            0.063
-            Saneamento, Serv. Água e Gás 31          6     0.536    67.912              34.504     0.389           0.371            0.272
-             Comércio (Atacado e Varejo) 20          5     0.558    59.114              46.922     0.576           0.600           -0.370
-                                Educação 14          4     1.067   185.947             180.007     0.345           0.400            0.292
-     Agricultura (Açúcar, Álcool e Cana) 12          2     0.318    73.319              64.690    -0.545             NaN           -0.827
-Máquinas, Equipamentos, Veículos e Peças 12          3     0.280    56.973              38.146     0.811           1.000           -0.280
-                      Brinquedos e Lazer 10          1     0.973   134.368             133.853     0.976             NaN            0.976
-                 Metalurgia e Siderurgia 10          3     0.345    63.259              45.199     0.479           0.500            0.964
-   Const. Civil, Mat. Const. e Decoração  7          2     0.349    25.966              23.136     0.607             NaN            0.607
-                  Farmacêutico e Higiene  7          2     0.470    39.263              37.010     0.571             NaN            0.314
-                Petroquímicos e Borracha  7          1     0.956   117.188             115.352    -0.214             NaN           -0.214
-                          Petróleo e Gás  5          2     0.386    45.234              44.178    -0.800             NaN           -0.100
-                      Têxtil e Vestuário  5          3     0.632   127.918             104.501     0.400           0.500            1.000
+== 3. Sensibilidade da LGD quirografária (com suporte) ==
+ lgd  alpha  beta  ℓ DI todas  ℓ IPCA todas  credito_medio_bps  rmse_log  rmse_bps  spearman  kappa  rmse_log_kappa
+0.45  0.388 1.410      57.212        86.576             65.887     0.462    92.721     0.692    0.0           0.500
+0.60  0.198 1.367      57.467        86.814             65.156     0.467    94.104     0.687    0.0           0.569
+0.70  0.104 1.349      57.757        87.221             64.695     0.470    94.948     0.683    0.0           0.625
 
-== Fração do spread explicada por default, por grau ==
-           n  mercado_bps  credito_bps   l_bps  parcela_default  credito_sobre_mercado
-grau                                                                                  
-G1       4.0       59.488        9.967  17.102            0.358                  0.168
-G2       7.0      101.586       22.755  16.233            0.570                  0.224
-G3      20.0       49.625       25.110  16.456            0.590                  0.506
-G4      42.0       91.804       53.410  17.380            0.756                  0.582
-G5      50.0       85.861       95.181  15.516            0.850                  1.109
-G6      45.0       93.247      137.964  17.192            0.883                  1.480
-G7      29.0      129.576      218.946  16.732            0.924                  1.690
-G8      71.0      205.367      228.570  18.259            0.923                  1.113
-G9      25.0      376.823      462.502  20.908            0.954                  1.227
-Total  293.0      143.501      164.002  17.389            0.844                  1.143
-Huang e Huang (versão de trabalho de 2002, Tabela 2, 4 anos): Aaa 2,1%, Aa 9,2%, A 10,3%, Baa 20,3%, Ba 53,9%, B 94,8%; 10 anos: Baa 29,1%, B 82,5%
-Longstaff, Mithal e Neis (2005), pelo resumo do CFA Digest: parcela de default média de 50% a pelo menos 83%, conforme rating e curva livre de risco
+== 4. Emissores com Q(1) < P(1) ==
+Com α = 0.104 e β = 1.349, Q < P quando a PD efetiva de 1 ano está abaixo de 38.328%
+255 das 255 companhias; 81 com debênture (lista abaixo)
+ticker grau  papeis  pd1_p_pct  pd1_q_pct
+ SIMH3   G9       3      8.340      3.907
+ MOVI3   G9       8      8.174      3.784
+ VAMO3   G9       9      7.162      3.066
+ JSLG3   G9       1      6.912      2.896
+ CVCB3   G9       1      6.470      2.605
+ ANIM3   G8       3      5.540      2.030
+ DASA3   G8       6      5.263      1.868
+ RIAA3   G8       1      5.101      1.776
+ PGMN3   G8       1      5.056      1.751
+ CSAN3   G8      11      4.888      1.658
+ ARML3   G8       5      4.809      1.614
+ RAPT4   G8       5      4.015      1.204
+ AZZA3   G8       3      3.941      1.168
+ COGN3   G8       3      3.904      1.150
+ CSED3   G8       2      3.880      1.139
+ RENT3   G8      21      3.650      1.030
+ NATU3   G8       1      3.569      0.993
+ ASAI3   G8       8      3.537      0.979
+ DXCO3   G7       1      3.268      0.860
+ JALL3   G7       6      3.112      0.794
+ YDUQ3   G7       6      3.107      0.791
+ CAML3   G7       2      2.911      0.711
+ MEAL3   G7       1      2.851      0.687
+ BRAV3   G7       9      2.742      0.644
+ USIM5   G7       4      2.448      0.534
+ LOGG3   G7       1      2.339      0.496
+ TTEN3   G7       1      2.322      0.490
+ SMFT3   G7      10      2.144      0.429
+ SMTO3   G7       3      2.098      0.414
+ AURE3   G7       2      2.068      0.405
+ JHSF3   G7       2      2.067      0.404
+ PASS3   G6       3      1.965      0.371
+ EQTL3   G6       1      1.813      0.325
+ CEED3   G6      10      1.813      0.325
+ MYPK3   G6       5      1.780      0.315
+ MATD3   G6       2      1.750      0.306
+ENGI11   G6      21      1.646      0.277
+ TUPY3   G6       3      1.599      0.264
+ ENMT3   G6      21      1.542      0.248
+ VIVA3   G6       1      1.540      0.248
+ VLID3   G6       2      1.516      0.241
+ OPCT3   G6       3      1.503      0.238
+ COCE5   G6       3      1.375      0.205
+ MOTV3   G6       4      1.356      0.200
+SAPR11   G6       7      1.297      0.186
+ RADL3   G6       5      1.290      0.184
+ HBSA3   G5       4      1.239      0.172
+ RECV3   G5       6      1.204      0.164
+ RAIL3   G5      10      1.151      0.152
+ RDOR3   G5      18      1.150      0.152
+ CASN3   G5       5      1.090      0.139
+ ALPA4   G5       1      1.073      0.135
+ FRAS3   G5       2      0.992      0.119
+ HYPE3   G5       6      0.987      0.118
+ FIQE3   G5       2      0.906      0.102
+ ORVR3   G5       1      0.874      0.096
+ AXIA3   G5      16      0.829      0.088
+ALUP11   G5       1      0.766      0.077
+ FLRY3   G5       6      0.759      0.076
+ MULT3   G5       5      0.754      0.075
+ PETR4   G5       6      0.754      0.075
+ TOTS3   G4       2      0.743      0.073
+ UNIP6   G4       7      0.726      0.070
+ DESK3   G4       3      0.723      0.070
+ CSMG3   G4      13      0.697      0.066
+ SBSP3   G4      19      0.692      0.065
+ SUZB3   G4       7      0.682      0.063
+ ENEV3   G4      18      0.655      0.059
+ VALE3   G4       7      0.618      0.053
+KLBN11   G4       2      0.596      0.050
+ VBBR3   G4       6      0.587      0.049
+ EGIE3   G4      16      0.533      0.042
+ TIMS3   G4       1      0.410      0.027
+ GGBR4   G3       3      0.335      0.019
+ VIVT3   G3       1      0.246      0.011
+ ISAE4   G3      23      0.240      0.011
+TAEE11   G3      22      0.218      0.009
+ CEEB3   G2      10      0.175      0.006
+ MILS3   G2       6      0.128      0.004
+ EKTR4   G1       9      0.050      0.001
+ CGAS5   G1       9      0.050      0.001
+gap P–Q (bps; spread do modelo com Q − com P) por grau, na estimação:
+      size   median     mean
+grau                        
+G1       4   -9.281   -9.289
+G2       7  -19.234  -20.151
+G3      20  -22.765  -21.989
+G4      42  -42.763  -42.123
+G5      50  -68.432  -65.241
+G6      49  -96.462  -94.125
+G7      29 -123.028 -123.756
+G8      70 -127.576 -134.486
+G9      22 -249.732 -262.585
 
-== 5. Estabilidade ==
-6 dias (a ANBIMA só mantém cerca de 5 no acesso público; insumos do emissor fixos em 2026-12-10)
+== 5. Resíduos (Q implícita com suporte) ==
+10 mais baratos:
+ papel ticker grau  suporte indexador  duration_anos  spread_mercado_bps  l_bps  credito_bps  residuo_bps
+CVCB14  CVCB3   G9   nenhum       DI+          0.771             737.110 63.367      143.451      530.292
+ARML25  ARML3   G8   nenhum       DI+          4.010             649.610 56.494      105.394      487.722
+ARML15  ARML3   G8   nenhum       DI+          3.307             633.780 56.513      108.887      468.380
+ARML14  ARML3   G8   nenhum       DI+          3.027             594.570 56.521      110.362      427.686
+ARML26  ARML3   G8   nenhum       DI+          2.972             570.900 59.025      110.661      401.214
+MEAL14  MEAL3   G7   nenhum       DI+          1.675             496.320 58.882       86.263      351.175
+VAMO33  VAMO3   G9 moderado     IPCA+          2.964             664.387 89.850      256.476      318.061
+MOVI37  MOVI3   G9 moderado     IPCA+          3.155             699.232 89.134      312.211      297.887
+CAMLB1  CAML3   G7   nenhum       DI+          1.259             413.820 58.761       65.491      289.568
+CASN13  CASN3   G5   nenhum       DI+          0.863             345.630 62.504        5.292      277.834
+10 mais ricos:
+ papel ticker grau  suporte indexador  duration_anos  spread_mercado_bps  l_bps  credito_bps  residuo_bps
+DXCO13  DXCO3   G7   nenhum       DI+          3.298               74.56 56.974      191.380     -173.795
+YDUQA3  YDUQ3   G7   nenhum       DI+          3.422               80.19 56.919      181.460     -158.189
+YDUQA1  YDUQ3   G7   nenhum       DI+          3.397               82.77 56.914      180.572     -154.716
+MOVI34  MOVI3   G9 moderado       DI+          0.584              133.06 63.826      216.916     -147.682
+YDUQ18  YDUQ3   G7   nenhum       DI+          2.755               68.55 59.285      155.266     -146.001
+VAMO13  VAMO3   G9 moderado       DI+          1.255              181.62 59.764      237.239     -115.383
+YDUQA2  YDUQ3   G7   nenhum       DI+          2.393               84.84 59.187      138.444     -112.791
+MOVI27  MOVI3   G9 moderado       DI+          1.503              257.54 60.169      306.709     -109.339
+SMFTB5  SMFT3   G7   nenhum       DI+          4.101               85.16 56.547      114.931      -86.318
+YDUQA0  YDUQ3   G7   nenhum       DI+          1.614               72.54 58.935       95.332      -81.727
+Regressão intra-emissor do resíduo (bps):
+          variavel   coef  erro_padrao      t
+   duration (anos)  5.619        3.712  1.514
+             IPCA+ 55.583       43.557  1.276
+         flutuante 55.883       23.288  2.400
+          amortiza -0.914        3.738 -0.244
+resgate antecipado  9.203        2.238  4.112
+
+== 6. Estabilidade ==
+estabilidade: 6 dias no histórico (menos de 20: a série cresce com a rodada diária)
 data          2026-12-04  2026-12-07  2026-12-08  2026-12-09  2026-12-10  2026-12-11
 n_papeis             294         294         294         293         293         293
-kappa                0.0         0.0         0.0         0.0         0.0         0.0
-erro_log           0.639       0.641       0.642       0.643       0.642       0.642
-l_DI_todas        16.571      16.379      16.488      16.485      16.629      16.621
-l_DI_< 1          15.073      14.923       15.08       15.64      16.592       16.76
-l_DI_1-3          17.829      17.737      18.336      18.385      18.312      18.334
-l_DI_3-5           14.95      14.527      13.237      12.914      13.347      13.242
-l_DI_> 5          16.571      16.379      16.488      16.485      16.629      16.621
-l_IPCA_todas      30.756      29.865      28.619      30.328      30.431      30.405
-l_IPCA_1-3        30.756      29.865      28.619      30.328      30.431      30.405
-l_IPCA_3-5        31.042      30.757      29.479      30.678      30.862      30.749
-Fora da amostra (média por horizonte h; "dentro" = calibrado no próprio dia):
+alpha              0.001       0.031       0.075       0.096       0.104         0.1
+beta               1.265       1.289       1.322       1.341       1.349       1.345
+erro_log           0.471       0.472       0.473       0.468       0.466       0.467
+l_DI_todas        55.736      56.166       57.26      57.307      57.757      57.738
+l_DI_< 1          60.702      61.819      64.046      60.499      62.277      63.219
+l_DI_1-3          56.062      56.589       57.27      58.001      58.209      58.101
+l_DI_3-5           53.92      53.961      55.201      55.367      55.749      55.452
+l_DI_> 5          55.736      56.166       57.26      57.307      57.757      57.738
+l_IPCA_todas      85.716      84.901      84.018      86.666      87.221      87.152
+l_IPCA_1-3        85.716      84.901      84.018      86.666      87.221      87.152
+l_IPCA_3-5        84.251      84.207      83.305      85.423      86.064      85.991
+Fora da amostra (média por horizonte; "dentro" = calibrado no próprio dia):
    rmse_log  rmse_log_dentro  rmse_bps  rmse_bps_dentro  pares
 h                                                             
-1     0.647            0.647   123.757          123.782      5
-2     0.648            0.648   123.701          123.771      4
-3     0.648            0.648   123.612          123.706      3
-4     0.648            0.648   123.866          124.007      2
-5     0.648            0.647   124.197          124.320      1
-Pares com h = 5:
- calibrado     medido  h   n  rmse_log  rmse_bps  rmse_log_dentro  rmse_bps_dentro
-2026-12-04 2026-12-11  5 293     0.648   124.197            0.647           124.32
-
-== 6. Resíduos (modelo final) ==
-10 mais baratos:
- papel ticker grau       especie indexador  duration_anos  spread_mercado_bps  l_bps  credito_bps  residuo_bps
-ARML25  ARML3   G8 quirografaria       DI+          4.010             649.610 13.624      200.473      435.513
-ARML15  ARML3   G8 quirografaria       DI+          3.307             633.780 13.649      219.111      401.021
-ARML14  ARML3   G8 quirografaria       DI+          3.027             594.570 13.661      228.052      352.857
-ARML26  ARML3   G8 quirografaria       DI+          2.972             570.900 18.750      229.970      322.180
-CVCB14  CVCB3   G9     flutuante       DI+          0.771             737.110 17.306      421.602      298.202
-VAMO33  VAMO3   G9 quirografaria     IPCA+          2.964             664.387 31.516      340.780      292.091
-CASN13  CASN3   G5 garantia_real       DI+          0.863             345.630 16.684       47.422      281.523
-VAMO34  VAMO3   G9     flutuante     IPCA+          3.253             565.381 31.776      280.272      253.333
-MEAL14  MEAL3   G7 quirografaria       DI+          1.675             496.320 18.771      241.401      236.149
-MOVI37  MOVI3   G9 quirografaria     IPCA+          3.155             699.232 32.275      441.639      225.319
-10 mais ricos:
- papel ticker grau       especie indexador  duration_anos  spread_mercado_bps  l_bps  credito_bps  residuo_bps
-MOVI34  MOVI3   G9 quirografaria       DI+          0.584              133.06 17.657      633.423     -518.020
-MOVIA3  MOVI3   G9 quirografaria       DI+          0.226              171.74 17.692      654.278     -500.230
-CEED16  CEED3   G9 quirografaria       DI+          2.147               77.93 19.228      490.833     -432.131
-MVLVA3  MOVI3   G9 quirografaria       DI+          0.622              230.32 17.653      630.729     -418.062
-CEED18  CEED3   G9 quirografaria       DI+          2.641               71.62 19.166      456.844     -404.389
-MVLV19  MOVI3   G9     flutuante       DI+          0.306              217.61 17.527      554.983     -354.900
-MVLVA1  MOVI3   G9     flutuante       DI+          0.474              223.65 17.513      546.704     -340.567
-CEEDA0  CEED3   G9 quirografaria       DI+          3.473               86.59 13.901      407.808     -335.118
-MOVI27  MOVI3   G9 quirografaria       DI+          1.503              257.54 19.356      560.588     -322.404
-CEEDA1  CEED3   G9 quirografaria       DI+          3.783               92.69 13.880      392.054     -313.244
+1     0.473            0.473    95.384           95.296      5
+2     0.473            0.472    95.413           95.233      4
+3     0.471            0.471    95.473           95.236      3
+4     0.471            0.471    95.943           95.563      2
+5     0.472            0.471    96.660           96.178      1
 
 == Curvas ==
-fator do emissor (híbrida): mediana 1.037, p5 0.444, p95 1.944
-Q >= P em todas as linhas: True; Merton: curta invertida 33, platô 226 companhias
-Mediana de CPD_P (%) por grau e prazo:
-     hibrida                         migracao                         merton                        
-T       1.0     3.0     5.0     10.0     1.0     3.0     5.0     10.0   1.0     3.0     5.0     10.0
-grau                                                                                                
-G1     0.050   0.527   1.558   5.997    0.050   0.527   1.558   5.997  0.050   0.404   0.508   0.510
-G2     0.138   1.139   2.969   9.838    0.096   0.793   2.073   6.944  0.138   0.569   0.577   0.577
-G3     0.305   1.471   3.228   8.980    0.290   1.399   3.072   8.557  0.305   0.747   0.761   0.761
-G4     0.618   2.002   3.779   8.801    0.775   2.510   4.726  10.933  0.618   2.031   2.102   2.102
-G5     0.961   3.967   7.433  15.853    0.776   3.211   6.038  12.993  0.961   3.271   3.635   3.635
-G6     1.528   6.203  10.981  21.183    1.092   4.463   7.958  15.609  1.528   3.134   3.155   3.155
-G7     2.528   9.734  16.207  28.377    1.591   6.212  10.482  18.861  2.528   5.006   5.153   5.153
-G8     4.587   8.831  11.479  16.126    8.875  16.722  21.440  29.393  4.587   8.645   8.939   8.939
-G9     8.011  17.228  22.009  28.937    9.896  21.020  26.672  34.710  8.011  10.788  10.788  10.788
-Cap. 10, crédito de 5 anos quirografário, LGD·h_Q × CDS par: razão mediana 0.989 (n 255)
+Q >= P: 1.127% das linhas; Q crescente no prazo em todas as companhias: True

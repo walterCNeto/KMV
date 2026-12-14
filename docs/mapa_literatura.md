@@ -23,7 +23,7 @@ Pluto, K. e Tasche, D. (2005), *Estimating Probabilities of Default for Low Defa
 
 ## Curva de crédito por emissor: forma híbrida e platô do Merton (cap. 2, 3 e 10)
 
-Curva de produção em P: CPD(T) = 1 − (1 − CPD_mig,g(T))^f, com g o grau da EDF, CPD_mig,g(T) = exp(T·G*)[g, D] e f = ln(1 − EDF)/ln(1 − pd_g). Equivale a multiplicar o hazard do grau por f: CPD(1) = EDF, curva monótona e PD marginal positiva em todo prazo. Em Q: N(N⁻¹(CPD) + κ·(μ − r)/σ_V·√T).
+Curva de produção em P: CPD(T) = 1 − (1 − CPD_mig,g(T))^f, com g o grau da EDF, CPD_mig,g(T) = exp(T·G*)[g, D] e f = ln(1 − EDF)/ln(1 − pd_g). Equivale a multiplicar o hazard do grau por f: CPD(1) = EDF, curva monótona e PD marginal positiva em todo prazo. Em Q: ver abaixo.
 
 O Merton ancorado (cap. 2) fica como diagnóstico. Razão do platô: o ponto de default é fixo e a deriva do ativo (μ − σ²/2) é positiva, então a distância ao default cresce com √T e, depois de poucos anos, quase nenhum caminho novo termina abaixo da dívida; a PD acumulada para de subir e o spread longo vai a zero. Na data-base de 10/12/2026, 226 das 255 companhias têm platô. A migração não tem esse efeito porque o grau da empresa muda ao longo do tempo.
 
@@ -34,4 +34,28 @@ Decomposição (em taxa contínua): s_mercado = ℓ(indexador, faixa de duration
 - Huang, J.-Z. e Huang, M. (2012), *How Much of the Corporate-Treasury Yield Spread Is Due to Credit Risk?*, Review of Asset Pricing Studies 2(2). Na versão de trabalho de outubro de 2002 (Tabela 2, modelo de Longstaff e Schwartz calibrado às perdas históricas), a parcela do spread devida a crédito é, a 4 anos: Aaa 2,1%, Aa 9,2%, A 10,3%, Baa 20,3%, Ba 53,9%, B 94,8%; a 10 anos: 15,8%, 15,6%, 19,0%, 29,1%, 60,1%, 82,5%. Os números da versão publicada não foram conferidos.
 - Longstaff, F., Mithal, S. e Neis, E. (2005), *Corporate Yield Spreads: Default Risk or Liquidity?*, Journal of Finance 60(5). Usando prêmios de CDS, o default é a maior parte do spread. Pelo resumo do CFA Digest (fevereiro de 2006), a parcela média vai de 50% a pelo menos 83%, conforme o rating e a curva livre de risco. Os valores por rating do artigo não foram conferidos.
 
-No KMV (10/12/2026) a ordem é a mesma (a parcela cresce do grau bom para o ruim), mas o nível é muito mais alto e, de G5 a G9, o crédito calculado em P já supera o spread médio de mercado: κ fica em zero, no limite, e sem a restrição seria negativo. Por isso a fração explicada **não é comparável** às dos dois artigos e a decomposição não separa prêmio de risco. Hipóteses não testadas: PD do grau acima da que o mercado precifica para quem tem debênture líquida, LGD alta, EDF do emissor defasada em relação à informação do mercado.
+No KMV (10/12/2026, Q implícita), a razão entre o crédito médio e o spread médio de mercado cresce do grau bom para o ruim: G1 1,2%, G2 2,7%, G3 6,5%, G4 12,6%, G5 35,3%, G6 51,6%, G7 74,0%, G8 45,3%, G9 56,4%; no total, 45,1%. A ordem de grandeza nos graus altos é parecida com a de Huang e Huang para grau especulativo. A comparação é limitada: não há correspondência entre a escala mestra e os ratings, e o nível depende de ℓ e α, que são pouco separáveis.
+
+## Q implícita no mercado
+
+N⁻¹(CQDF(T)) = α + β·N⁻¹(CPD_P,efetiva(T)) + κ·(μ − r)/σ_V·√T. A forma principal faz κ = 0 e estima α e β nas debêntures, junto com ℓ ≥ 0; a forma κ é α = 0, β = 1. A ideia do deslocamento em probit é a do cap. 2 (PD neutra ao risco do Merton); a inclinação β livre é uma extensão do projeto, sem contrapartida no livro.
+
+Em 10/12/2026: α = 0,104 e β = 1,349. O mercado **não comprime** a escala da EDF: expande. Com esses valores, Q < P sempre que a PD de 1 ano está abaixo de 38,3%, isto é, em todas as 255 companhias. Sob a teoria, com prêmio de risco positivo, Q ≥ P; o resultado diz que a P do modelo está acima do que os preços comportam, que o mercado espera perder menos do que a LGD usada ou as duas coisas. A LGD não é identificada: trocar a LGD quirografária de 0,70 para 0,60 ou 0,45 muda sobretudo α (0,104; 0,198; 0,388) e quase nada em β, ℓ e no erro. Base documentada: 0,70.
+
+## Usos de P e de Q
+
+| Uso | Medida |
+|---|---|
+| Capital (caps. 7 e 12), provisão (Res. CMN 4.966), RAROC, limites | P do modelo |
+| Marcação a mercado e CVA | Q implícita |
+| Sinal por emissor | gap Q − P (`gap_pq_bps` = spread com Q − spread com P) |
+
+A P de capital e de provisão não é a Q: a Q embute o preço do dia. Com suporte de grupo, a P efetiva entra no lugar da própria.
+
+## Suporte de grupo
+
+`src/aplicacoes/grupos.csv` (cnpj_emissor, cnpj_controlador, suporte, fonte). Forte: curva do controlador; moderado: média em probit; nenhum: própria. Os candidatos vêm da posição acionária do FRE da CVM (acionista controlador). O FRE informa controle, não garantia: o nível de suporte é julgamento e precisa de revisão.
+
+## Histórico da ANBIMA
+
+A rodada diária (`run_all.py`) acumula as taxas indicativas de debêntures e a ETTJ em `saida/historico/anbima_debentures.parquet` e `anbima_ettj.parquet`, sem calibrar; a ANBIMA só mantém cerca de 5 dias úteis no acesso público. A estabilidade de `run_aplicacoes.py` usa os últimos 20 dias desse histórico, ou os que houver.

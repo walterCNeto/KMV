@@ -1,10 +1,10 @@
-"""Curvas de crédito (src/aplicacoes): curva híbrida, Merton ancorada, Q >= P, decomposição do spread, spread x hazard (e cap. 10 do curso), conversões de spread, curva curta e casamento por CNPJ."""
+"""Curvas de crédito (src/aplicacoes): curva híbrida, Merton ancorada, Q, suporte de grupo, histórico da ANBIMA, decomposição do spread, spread x hazard (e cap. 10 do curso), conversões de spread, curva curta e casamento por CNPJ."""
 import os, sys
 import numpy as np, pandas as pd, pytest
 from scipy.linalg import expm
 from scipy.stats import norm
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
-from aplicacoes import calibra_spread as cal, curvas as cv, debentures as db, juros
+from aplicacoes import calibra_spread as cal, curvas as cv, debentures as db, historico, juros
 import literatura as lt
 
 R_CC = 0.128
@@ -14,7 +14,7 @@ def _emissores():
     """Do muito seguro (DD alto) ao V < DP, com deriva positiva e negativa de (μ − σ²/2)."""
     E = pd.DataFrame(dict(cnpj=['11.111.111/0001-11', '22.222.222/0001-22', '33.333.333/0001-33', '44.444.444/0001-44', '55.555.555/0001-55'], empresa=list('ABCDE'), ticker=list('ABCDE'),
                           setor='x', EDF=[0.0006, 0.004, 0.02, 0.09, 0.18], V=[1000, 300, 150, 110, 80], DP=100.0, mu=[0.135, 0.14, 0.15, 0.145, 0.14], sigma=[0.15, 0.25, 0.35, 0.60, 0.30]))
-    E['grau'] = ['G1', 'G3', 'G7', 'G9', 'G9']; E['em_default'] = False
+    E['grau'] = E['grau_edf'] = ['G1', 'G3', 'G7', 'G9', 'G9']; E['em_default'] = False
     return E
 
 def _grid(): return np.unique(np.concatenate([T, np.linspace(0.02, 12, 300)]))
@@ -70,13 +70,61 @@ def test_hibrida_tem_o_formato_da_migracao():
     P, fator = cv.hibrida(E, Gs, ROT, t); M = cv.cpd_migracao(Gs, ROT, E.grau, t)
     assert np.allclose(np.log1p(-P), fator[:, None] * np.log1p(-M))
 
-def test_estrutura_q_maior_que_p():
+def test_estrutura_q_implicita_e_kappa():
     E = _emissores(); Gs = _gerador(); lgd = cv.carrega_lgd()
-    S = cv.estrutura(E, Gs, ROT, R_CC, 0.8, lgd)
-    assert len(S) == len(E) * len(T) and (S.cpd_q >= S.cpd_p_hibrida - 1e-12).all()
+    S = cv.estrutura(E, Gs, ROT, R_CC, lgd, alpha=0.2, beta=1.0, kappa=0.8)
+    assert len(S) == len(E) * len(T) and (S.cpd_q >= S.cpd_p_efetiva - 1e-12).all() and (S.cpd_q_kappa >= S.cpd_p_efetiva - 1e-12).all() and not S.q_menor_p.any()
     assert (S.spread_subordinada >= S.spread_quirografaria).all() and (S.spread_quirografaria >= S.spread_garantia_real).all()
-    assert np.allclose(S.spread_quirografaria, lgd['quirografaria'] * S.hazard_q)
-    Q0 = cv.estrutura(E, Gs, ROT, R_CC, 0.0, lgd); assert np.allclose(Q0.cpd_q, Q0.cpd_p_hibrida)
+    assert np.allclose(S.spread_quirografaria, lgd['quirografaria'] * S.hazard_q) and (S.gap_pq_bps >= -1e-9).all()
+    S2 = cv.estrutura(E, Gs, ROT, R_CC, lgd, alpha=-0.5, beta=1.0)
+    assert S2.q_menor_p.all() and (S2.gap_pq_bps <= 1e-9).all()
+
+def test_beta_1_recupera_o_kappa():
+    """Com α = 0 e β = 1 a forma implícita é a do κ: N⁻¹(Q) = N⁻¹(P) + κ·(μ − r)/σ·√T."""
+    E = _emissores(); z = cv.z_efetiva(_gerador(), ROT)(E, T); lam = cv.premio_mercado(E, R_CC)
+    q = cv.cpd_q(z, E, T, R_CC, kappa=0.8, alpha=0.0, beta=1.0)
+    assert np.allclose(norm.ppf(q), z + 0.8 * lam[:, None] * np.sqrt(T))
+    assert np.allclose(cv.cpd_q(z, E, T, R_CC), norm.cdf(z))
+
+def test_suporte_forte_copia_o_controlador():
+    E = _emissores(); Gs = _gerador(); z = cv.z_efetiva(Gs, ROT); t = np.array([0.5, 1.0, 5.0])
+    G = pd.DataFrame(dict(cnpj_emissor=['44444444000144', '55555555000155', '99999999000199'], cnpj_controlador=['11111111000111', '22222222000122', '33333333000133'],
+                          suporte=['forte', 'moderado', 'forte'], emissor=['D', 'E', 'Filial sem ações']))
+    F = cv.efetivos(E, G); Z = z(F, t); Z0 = z(E, t)
+    assert len(F) == len(E) + 1 and list(F.w) == [0, 0, 0, 1, 0.5, 1]
+    assert np.allclose(Z[3], Z0[0]) and F.EDF_ef[3] == pytest.approx(E.EDF[0]) and F.grau[3] == E.grau[0]      # forte: curva do controlador
+    assert np.allclose(Z[4], (Z0[4] + Z0[1]) / 2)                                                              # moderado: média em probit
+    assert np.allclose(Z[5], Z0[2]) and F.cnpj[5] == '99999999000199'                                          # filial fora do KMV entra com a curva do controlador
+    assert np.allclose(Z[:3], Z0[:3]) and np.allclose(cv.premio_mercado(F, R_CC)[3], cv.premio_mercado(E, R_CC)[0])
+    assert np.allclose(z(cv.efetivos(E), t), Z0)
+
+def test_grupos_do_repositorio():
+    G = cv.carrega_grupos()
+    assert G.cnpj_emissor.str.len().eq(14).all() and G.cnpj_controlador.str.len().eq(14).all() and not G.cnpj_emissor.duplicated().any() and G.fonte.notna().all()
+    assert set(G[G.suporte != 'nenhum'].cnpj_emissor.str[:8]) >= {'08467115', '21314559', '23373000', '52548435'}
+
+def _taxas_falsas(base, d):
+    return pd.DataFrame(dict(papel=[f'X{i}' for i in range(150)], nome='n', vencimento='', indice='DI + 1%', indexador='DI+', taxa_indicativa=1.0, duration_anos=2.0))
+
+def _ettj_falsa(base, d): return (0.13, 0.003, -0.01, 0.04, 1.0, 0.2), (0.07, -0.01, 0.0, 0.0, 1.5, 0.3)
+
+def test_historico_anbima_idempotente(tmp_path, monkeypatch):
+    monkeypatch.setattr(historico, 'baixa_debentures', _taxas_falsas); monkeypatch.setattr(historico, 'baixa_ettj', _ettj_falsa)
+    n = historico.atualiza(str(tmp_path), hoje='2026-12-10', janela=3, log=lambda *a: None)
+    assert n['debentures'] == ['2026-12-08', '2026-12-09', '2026-12-10'] == n['ettj']
+    h = tmp_path / 'saida' / 'historico'; D = pd.read_parquet(h / historico.ARQ_DEB)
+    n2 = historico.atualiza(str(tmp_path), hoje='2026-12-10', janela=3, log=lambda *a: None)
+    assert n2 == dict(debentures=[], ettj=[]) and len(pd.read_parquet(h / historico.ARQ_DEB)) == len(D) == 450 and len(pd.read_parquet(h / historico.ARQ_ETTJ)) == 6
+    assert not historico.acrescenta(str(h / historico.ARQ_DEB), D)      # mesma data não duplica
+    assert sorted(historico.carrega(str(tmp_path))) == list(pd.bdate_range('2026-12-08', '2026-12-10'))
+
+def test_historico_anbima_falha_nao_aborta(tmp_path, monkeypatch):
+    def cai(base, d): raise OSError('sem rede')
+    monkeypatch.setattr(historico, 'baixa_debentures', cai); monkeypatch.setattr(historico, 'baixa_ettj', _ettj_falsa); msgs = []
+    n = historico.atualiza(str(tmp_path), hoje='2026-12-10', janela=2, log=msgs.append)
+    assert n['debentures'] == [] and len(n['ettj']) == 2 and any('AVISO' in m for m in msgs) and historico.carrega(str(tmp_path)) == {}
+    monkeypatch.setattr(historico, 'baixa_debentures', lambda b, d: _taxas_falsas(b, d).head(20))      # arquivo reprovado não entra
+    assert historico.atualiza(str(tmp_path), hoje='2026-12-10', janela=2, log=msgs.append)['debentures'] == []
 
 def test_spread_recupera_hazard_e_bate_com_cap10():
     h, lgd, r = 0.02, 0.70, 0.12
@@ -145,18 +193,28 @@ def test_calibragem_recupera_kappa_e_l():
     d['grau'] = E.set_index('cnpj').grau.loc[d.cnpj_kmv].values
     B = cal.Base(d.assign(spread_mercado=0.01), E, R_CC, lgd, z)
     l = np.where(B.grupo == 'DI', 0.004, 0.009) + np.where(B.faixa == '> 5', 0.003, 0.0)
-    d['spread_mercado'] = np.expm1(l + B.credito(0.9))
+    d['spread_mercado'] = np.expm1(l + B.credito(kappa=0.9))
     d.loc[0, ['incentivada', 'spread_mercado']] = [True, 1.0]      # incentivada fica fora
-    C = cal.estima(d, E, R_CC, lgd, z, por_grau=False)
+    C = cal.estima(d, E, R_CC, lgd, z, forma='kappa')
     assert C['kappa'] == pytest.approx(0.9, abs=1e-3) and C['erro_log'] < 1e-3 and C['n_papeis'] == len(d) - 1
     celulas = {(x['indexador'], x['faixa']): x['l'] for x in C['l'] if not x['agregado']}
     assert celulas['DI', '1-3'] == pytest.approx(0.004, abs=2e-5) and celulas['IPCA', '> 5'] == pytest.approx(0.012, abs=2e-5)
+
+def test_calibragem_recupera_alpha_e_beta():
+    E = _emissores(); lgd = cv.carrega_lgd(); z = cv.z_efetiva(_gerador(), ROT); d = _carteira(E, 160)
+    d['grau'] = E.set_index('cnpj').grau.loc[d.cnpj_kmv].values
+    B = cal.Base(d.assign(spread_mercado=0.01), E, R_CC, lgd, z)
+    for a, b in ((-0.3, 0.8), (0.0, 1.0)):
+        d['spread_mercado'] = np.expm1(np.where(B.grupo == 'DI', 0.004, 0.009) + B.credito(a, b))
+        C = cal.estima(d, E, R_CC, lgd, z)
+        assert C['alpha'] == pytest.approx(a, abs=0.02) and C['beta'] == pytest.approx(b, abs=0.01) and C['erro_log'] < 1e-3 and not C['no_limite']
 
 def test_l_nao_negativo_e_decomposicao_soma():
     E = _emissores(); lgd = cv.carrega_lgd(); z = cv.z_hibrida(_gerador(), ROT); d = _carteira(E)
     d['grau'] = E.set_index('cnpj').grau.loc[d.cnpj_kmv].values
     d['spread_mercado'] = np.linspace(0.0005, 0.05, len(d))[::-1]      # vários abaixo do crédito: ℓ quer ser negativo
     d.loc[d.index % 7 == 0, 'incentivada'] = True
-    C = cal.estima(d, E, R_CC, lgd, z, por_grau=False); x = cal.aplica(d, E, R_CC, lgd, z, C)
+    C = cal.estima(d, E, R_CC, lgd, z); x = cal.aplica(d, E, R_CC, lgd, z, C)
     assert all(t['l'] >= 0 for t in C['l'] + C['l_incentivada']) and (x.l_bps >= -1e-9).all() and (x.credito_bps >= 0).all()
+    assert np.allclose(x.gap_pq_bps, x.spread_modelo_bps - x.spread_modelo_p_bps)
     assert np.allclose(x.l_bps + x.credito_bps, x.spread_modelo_bps) and np.allclose(x.l_bps + x.credito_bps + x.residuo_bps, 1e4 * d.spread_mercado)
