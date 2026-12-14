@@ -1,0 +1,17 @@
+nivel,grupo,base,n,spearman,ks,zona,mediana_abs_residuo_bp
+papel-dia,todos,"só risco (sem carry), bp do PU",5817,0.41395932927562173,0.07787519339865911,vermelho,5.227438034165571
+papel-dia,todos,"ΔPU com carry, bp do PU",5817,0.41353118857625737,0.07254598590338657,vermelho,5.227438034165573
+carteira (1 unidade de cada),todos,"só risco (sem carry), R$",5,0.8999999999999998,0.4,vermelho,
+papel-dia,%DI,"só risco (sem carry), bp do PU",15,0.0857142857142857,0.2,vermelho,0.8370618344526259
+papel-dia,%DI,"ΔPU com carry, bp do PU",15,-0.2714285714285714,0.39999999999999997,vermelho,0.8370618344526264
+carteira (1 unidade de cada),%DI,"só risco (sem carry), R$",5,-0.7,0.6,vermelho,
+papel-dia,DI+,"só risco (sem carry), bp do PU",2589,0.14615708904490043,0.08497489378138276,vermelho,2.52411950658787
+papel-dia,DI+,"ΔPU com carry, bp do PU",2589,0.13072671804750796,0.08806488991888756,vermelho,2.524119506587869
+carteira (1 unidade de cada),DI+,"só risco (sem carry), R$",5,0.8999999999999998,0.6000000000000001,vermelho,
+papel-dia,IPCA+,"só risco (sem carry), bp do PU",3105,0.495128041723922,0.14847020933977462,vermelho,9.500525768354134
+papel-dia,IPCA+,"ΔPU com carry, bp do PU",3105,0.5091047449663334,0.13945249597423515,vermelho,9.500525768354134
+carteira (1 unidade de cada),IPCA+,"só risco (sem carry), R$",5,0.9999999999999999,0.4,vermelho,
+papel-dia,PRE,"só risco (sem carry), bp do PU",108,0.3518534396524622,0.29629629629629634,vermelho,17.527990982131058
+papel-dia,PRE,"ΔPU com carry, bp do PU",108,0.3493859975039774,0.2962962962962963,vermelho,17.527990982131058
+carteira (1 unidade de cada),PRE,"só risco (sem carry), R$",5,0.39999999999999997,0.4,vermelho,
+mediana por papel,todos,1168 papéis com 4+ dias; zonas: vermelho 1168,1168,0.49999999999999994,0.4,,

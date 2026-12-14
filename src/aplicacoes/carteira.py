@@ -57,7 +57,7 @@ def _spreads(x, curva, indexador):
     x['credito_bps'] = x['spread_modelo_bps'] - x.get('l_bps', np.nan)
     return x
 
-def debentures(d, snd, agenda, K, C, curva, data, lgd, cdi, porte=None, log=print):
+def debentures(d, snd, agenda, K, C, curva, data, lgd, cdi, porte=None, ipca=None, var_ipca=None, log=print):
     """d: saída de debentures.monta (taxas da ANBIMA + emissor). Uma linha por papel com taxa; (linhas, fluxos)."""
     S = snd.drop_duplicates('papel').set_index('papel'); A = {k: g for k, g in agenda.groupby('papel')}; linhas, fluxos = [], []
     for x in d.itertuples():
@@ -70,7 +70,10 @@ def debentures(d, snd, agenda, K, C, curva, data, lgd, cdi, porte=None, log=prin
         try:
             if x.indexador not in ('DI+', '%DI', 'IPCA+', 'PRE'): raise ValueError('indexador não precificado')
             if x.papel not in S.index: raise ValueError('papel sem características no SND')
-            s = S.loc[x.papel]; inst = preco.instrumento(s, A.get(x.papel, agenda.iloc[:0]), x.indexador, data, curva, cdi)
+            s = S.loc[x.papel]; par = x.pu / x.pct_par * 100 if getattr(x, 'pct_par', 0) > 0 else None
+            inst = preco.instrumento(s, A.get(x.papel, agenda.iloc[:0]), x.indexador, data, curva, cdi, ipca, var_ipca, par, pd.to_datetime(x.vencimento, format='%d/%m/%Y', errors='coerce'))
+            if inst['vna_fonte'] != 'SND': flags.append('VNA implícito no PU par da ANBIMA')
+            if inst['repactuacao']: flags.append('preço até a repactuação')
             F = preco.fluxos(inst, data, curva)
             r.update(ead=inst['saldo'] * inst['acumulado'], pu_taxa_mercado=preco.pv_mercado(F, curva, x.indexador, y))
             dur = x.duration_anos if x.duration_anos > 0 else float(np.sum(F.t * F.total * preco.df_mercado(curva, x.indexador, y, F.t.values)) / r['pu_taxa_mercado']); r['duration'] = dur

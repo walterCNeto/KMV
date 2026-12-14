@@ -58,6 +58,8 @@ def fluxos(inst, data, curva):
         t = float(du(data, x.data)) / 252
         ultimo = x.data == fim
         j = 0.0
+        if getattr(x, 'incorpora', False) and not ultimo:
+            saldo *= fator_periodo(curva, fam, t0, t, inst.get('p', 1.0), inst.get('c', 0.0)) * acum; t0 = t; acum = 1.0
         if x.juros or ultimo:
             j = saldo * (fator_periodo(curva, fam, t0, t, inst.get('p', 1.0), inst.get('c', 0.0)) * acum - 1); t0 = t; acum = 1.0
         if ultimo: a = saldo
@@ -111,20 +113,33 @@ def data_cupom_anterior(proximo, cada, unidade, inicio, carencia):
     ant = proximo - (pd.DateOffset(months=int(cada)) if str(unidade).upper().startswith('MES') else pd.DateOffset(days=int(cada)))
     return ant if inicio is None else max(ant, inicio)
 
-def acumulado_no_periodo(indexador, t0, data, p, c, cdi):
+def _trunca(x, casas): return np.floor(x * 10 ** casas + 1e-6) / 10 ** casas
+
+def fator_di(cdi, t0, data, p=1.0):
+    """Fator DI realizado em [t0, data), regras da ANBIMA/B3: TDI diária = (1 + DI)^(1/252) − 1 arredondada na 8ª casa; produto dos (1 + p·TDI) truncado na 16ª casa a cada dia
+    e arredondado na 8ª."""
+    x = cdi[(cdi.index >= t0) & (cdi.index < pd.Timestamp(data))] / 100
+    x = x[np.is_busday(x.index.values.astype('datetime64[D]'), holidays=FERIADOS)]      # um fator por dia útil
+    f = 1.0
+    for tdi in np.round((1 + x.values) ** (1 / 252) - 1, 8): f = float(_trunca(f * (1 + _trunca(tdi * p, 16)), 16))
+    return round(f, 8)
+
+def acumulado_no_periodo(indexador, t0, data, p, c, cdi, arredonda=True):
     """Fator de juros corrido de t0 até a data. cdi: série % a.a. (base 252) indexada por data."""
     if t0 is None or t0 >= pd.Timestamp(data): return 1.0
     n = int(du(t0, data))
     if familia(indexador) != 'DI': return float((1 + c) ** (n / 252))
-    x = cdi[(cdi.index >= t0) & (cdi.index < pd.Timestamp(data))] / 100
-    f = ((1 + x) ** (1 / 252) - 1).values
-    return float(np.prod(1 + p * f) * (1 + c) ** (n / 252))
+    if not arredonda:
+        x = cdi[(cdi.index >= t0) & (cdi.index < pd.Timestamp(data))] / 100
+        return float(np.prod(1 + p * ((1 + x) ** (1 / 252) - 1).values) * (1 + c) ** (n / 252))
+    return round(fator_di(cdi, t0, data, p) * round(float((1 + c) ** (n / 252)), 9), 9)
 
 def eventos_do_papel(agenda, vencimento):
     """Agenda do SND (linhas de um papel) -> eventos por data: juros, fração amortizada, base (VNA ou VNE) e vencimento."""
     a = agenda.assign(ev=agenda.evento.str.upper().str[:5])
     am = a[a.ev.str.startswith('AMORT') & ~a.evento.str.upper().str.contains('EXTRAORD')]
-    E = pd.DataFrame(index=pd.DatetimeIndex(sorted(set(a.data[a.ev.isin(['JUROS', 'VENCI']) | a.index.isin(am.index)])), name='data'))
+    inc = set(a.data[a.ev == 'INCOR'])
+    E = pd.DataFrame(index=pd.DatetimeIndex(sorted(set(a.data[a.ev.isin(['JUROS', 'VENCI', 'INCOR']) | a.index.isin(am.index)])), name='data'))
     E['juros'] = E.index.isin(set(a.data[a.ev == 'JUROS']))
     E['amort'] = (am.groupby('data').valor.sum() / 100).reindex(E.index).fillna(0.0)
     E['base'] = np.where(E.index.isin(set(am.data[am.tipo.str.startswith('VNE')])), 'VNE', 'VNA')
@@ -133,10 +148,35 @@ def eventos_do_papel(agenda, vencimento):
         if vencimento not in E.index: E.loc[vencimento] = [True, 0.0, 'VNA']
         venc = {vencimento}
     E['vencimento'] = E.index.isin(venc)
+    E['incorpora'] = E.index.isin(inc) & ~E.juros & ~E.vencimento
     return E.reset_index().sort_values('data').reset_index(drop=True)
 
-def instrumento(s, agenda, indexador, data, curva, cdi):
-    """Instrumento a partir de uma linha do SND (s) e da sua agenda; levanta ValueError se faltar dado para o fluxo."""
+AJUSTES = frozenset(('arred', 'incorp', 'ipca', 'vna', 'taxa_agenda', 'vne', 'repac'))      # correções desligáveis, para medir antes × depois
+TOL_PAR = 1e-4      # divergência relativa (1 bp) entre o PU par calculado e o da ANBIMA a partir da qual o VNA do SND é considerado desatualizado
+
+def aniversarios(data, dia=15):
+    """(aniversário anterior ou igual, próximo) do índice de preços."""
+    d = pd.Timestamp(data); a = d.replace(day=dia)
+    if a > d: a -= pd.DateOffset(months=1)
+    return a, a + pd.DateOffset(months=1)
+
+def fator_ipca(d0, d1, var_mes, ipca=None, dia=15):
+    """Correção pelo IPCA entre d0 e d1: em cada período entre aniversários, (1 + variação do mês anterior ao do aniversário final)^(du no intervalo / du do período). ipca: Series
+    mensal (% no mês, índice no 1º dia do mês); meses sem número fechado usam var_mes (decimal; o índice ou a projeção vigente da ANBIMA)."""
+    d0, d1 = pd.Timestamp(d0), pd.Timestamp(d1); f = 1.0
+    ini, fim = aniversarios(d0, dia)
+    while ini < d1:
+        mes = (fim - pd.DateOffset(months=1)).replace(day=1)
+        v = float(ipca[mes]) / 100 if ipca is not None and mes in ipca.index else var_mes
+        a, b = max(d0, ini), min(d1, fim)
+        if b > a: f *= (1 + v) ** (int(du(a, b)) / int(du(ini, fim)))
+        ini, fim = fim, fim + pd.DateOffset(months=1)
+    return f
+
+def instrumento(s, agenda, indexador, data, curva, cdi, ipca=None, var_ipca=None, par_anbima=None, repactuacao=None, ajustes=AJUSTES):
+    """Instrumento a partir de uma linha do SND (s) e da sua agenda; levanta ValueError se faltar dado para o fluxo. ipca: série mensal (SGS 433); var_ipca: variação do período
+    corrente (decimal, do arquivo de VNA da ANBIMA; sem ela, a inflação implícita da curva). par_anbima: PU par publicado; se o PU par calculado divergir mais que TOL_PAR, o VNA
+    passa a ser o implícito nele (flag em inst['vna_fonte']). repactuacao: data até a qual a ANBIMA precifica."""
     data = pd.Timestamp(data)
     if not (np.isfinite(s.vna) and s.vna > 0): raise ValueError('sem VNA no SND')
     if not len(agenda): raise ValueError('sem agenda de eventos')
@@ -144,16 +184,37 @@ def instrumento(s, agenda, indexador, data, curva, cdi):
     fam = familia(indexador)
     p = (s.percentual_indice / 100 if np.isfinite(s.percentual_indice) and s.percentual_indice > 0 else 1.0) if fam == 'DI' else 1.0
     c = s.juros_taxa / 100 if np.isfinite(s.juros_taxa) else 0.0
+    if 'taxa_agenda' in ajustes and c == 0 and indexador != '%DI':      # taxa de emissão em branco no cadastro: a dos eventos de juros da agenda
+        v = agenda.valor[agenda.evento.str.upper().str.startswith('JUROS') & (agenda.valor > 0)]
+        if len(v): c = float(v.iloc[0]) / 100
+    if 'incorp' not in ajustes: E = E.assign(incorpora=False)
     saldo = float(s.vna)
+    if var_ipca is None and fam == 'IPCA+': var_ipca = float((1 + curva.pre(0.5)) / (1 + curva.ipca(0.5))) ** (1 / 12) - 1
     if pd.notna(s.data_vna) and s.data_vna > data:      # o VNA do SND é o do dia do download: desfaz amortizações e correção entre a data-base e ele
         for x in E[(E.data > data) & (E.data <= s.data_vna) & (E.amort > 0)].itertuples(): saldo /= max(1 - x.amort, 1e-6)
         if fam == 'IPCA+':
-            infl = float((1 + curva.pre(0.5)) / (1 + curva.ipca(0.5)) - 1); saldo /= (1 + infl) ** (int(du(data, s.data_vna)) / 252)
+            if 'ipca' in ajustes: saldo /= fator_ipca(data, s.data_vna, var_ipca, ipca)
+            else: saldo /= float((1 + curva.pre(0.5)) / (1 + curva.ipca(0.5))) ** (int(du(data, s.data_vna)) / 252)
     prox = E.data[(E.data > data) & (E.juros | E.vencimento)].min()
     if pd.isna(prox): raise ValueError('sem eventos futuros')
-    t0 = data_cupom_anterior(prox, s.juros_cada, s.juros_unidade, s.inicio_rentabilidade, s.juros_carencia)
+    incorp = E.data[(E.data > data) & E.incorpora & (E.data <= prox)]
+    if len(incorp): t0 = s.inicio_rentabilidade if pd.notna(s.inicio_rentabilidade) else None      # juros da carência ainda não capitalizados: correm desde o início
+    else: t0 = data_cupom_anterior(prox, s.juros_cada, s.juros_unidade, s.inicio_rentabilidade, s.juros_carencia)
+    acum = acumulado_no_periodo(indexador, t0, data, p, c, cdi, 'arred' in ajustes)
+    fonte = 'SND'
+    if par_anbima is not None and np.isfinite(par_anbima) and par_anbima > 0:
+        erro = saldo * acum / par_anbima - 1
+        if 'vna' in ajustes and abs(erro) > TOL_PAR: saldo = par_anbima / acum; fonte = 'PU par ANBIMA'
+    else: erro = float('nan')
     vne = float(s.vne) if np.isfinite(s.vne) and s.vne > 0 else saldo
-    return dict(indexador=indexador, saldo=saldo, acumulado=acumulado_no_periodo(indexador, t0, data, p, c, cdi), p=p, c=c, vne=vne, eventos=E, cupom_anterior=t0)
+    if 'vne' in ajustes and fam == 'IPCA+' and ((E.amort > 0) & (E.base == 'VNE')).any() and pd.notna(s.inicio_rentabilidade) and s.inicio_rentabilidade < data:      # amortização sobre o nominal de emissão corrigido
+        vne = max(vne * fator_ipca(s.inicio_rentabilidade, data, var_ipca, ipca), saldo)
+    if 'repac' in ajustes and repactuacao is not None and pd.notna(repactuacao) and repactuacao > data and repactuacao < E.data[E.vencimento].max():      # a ANBIMA precifica até a repactuação
+        E = E[E.data < repactuacao]
+        E = pd.concat([E, pd.DataFrame([dict(data=repactuacao, juros=True, amort=0.0, base='VNA', vencimento=True, incorpora=False)])], ignore_index=True)
+        repac = True
+    else: repac = False
+    return dict(indexador=indexador, saldo=saldo, acumulado=acum, p=p, c=c, vne=vne, eventos=E, cupom_anterior=t0, vna_fonte=fonte, erro_par=erro, repactuacao=repac)
 
 def bullet(pu, duration, indexador, data, curva, y_mercado):
     """Fluxo equivalente de um papel sem cronograma público (CRI/CRA): um pagamento na duration (anos) cujo valor na taxa indicativa é o PU."""

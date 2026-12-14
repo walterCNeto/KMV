@@ -189,7 +189,7 @@ def filtra(D):
 
 F = filtra(R); A = R[R.status == 'analisada']; FA = F[F.status == 'analisada']
 params = carrega_opc('params', data + '.json') or {}
-tabs = st.tabs(['Visão geral', 'Tabela', 'Empresa', 'Ranking', 'Consistência', 'Tratamento de preços e exclusões', 'Eventos de crédito', 'Escores e matrizes', 'Artigo', 'Curvas de crédito', 'Instrumentos'])
+tabs = st.tabs(['Visão geral', 'Tabela', 'Empresa', 'Ranking', 'Consistência', 'Tratamento de preços e exclusões', 'Eventos de crédito', 'Escores e matrizes', 'Artigo', 'Curvas de crédito', 'Instrumentos', 'Consistência de preços'])
 
 # ---------------------------------------------------------------- 1. visão geral
 with tabs[0]:
@@ -677,3 +677,42 @@ with tabs[10]:
             g = B.groupby(['tipo', 'estagio'])[['ead', 'ecl_base', 'ecl_otimista', 'ecl_adverso', 'ecl']].sum().reset_index()
             st.dataframe(g.rename(columns={'tipo': 'Tipo', 'estagio': 'Estágio', 'ead': 'EAD', 'ecl_base': 'Base', 'ecl_otimista': 'Otimista', 'ecl_adverso': 'Adverso', 'ecl': 'Ponderada'})
                          .style.format({c: '{:,.0f}' for c in ('EAD', 'Base', 'Otimista', 'Adverso', 'Ponderada')} | {'Estágio': '{:.0f}'}, decimal=',', thousands='.'), hide_index=True, width='stretch')
+
+# ---------------------------------------------------------------- 12. consistência de preços (mercados líquidos; run_aplicacoes.py)
+with tabs[11]:
+    st.subheader('Consistência de preços em mercados líquidos')
+    arqs = sorted(glob.glob(os.path.join(HIST, 'consistencia_semaforo_????-??-??.csv')))
+    if not arqs: st.info('Ainda não há conferência de preços. Rode `python run_aplicacoes.py`.')
+    else:
+        dp = arqs[-1][-14:-4]; le = lambda n: carrega_opc(n, dp + '.csv')
+        st.caption(f'Data-base {dp}. Metas: títulos públicos |erro| ≤ 0,01 bp; debêntures mediana ≤ 1 bp e p90 ≤ 3 bp por indexador; PLA com os limites do FRTB (preliminar).')
+        icone = {'verde': '🟢', 'amarelo': '🟡', 'vermelho': '🔴'}
+        SM = le('consistencia_semaforo')
+        st.dataframe(pd.DataFrame({'': SM.semaforo.map(icone), 'Meta': SM.meta, 'Valor': SM.valor.map(lambda v: fmt.num(v, 3))}), hide_index=True, width='stretch')
+        num3 = lambda T, cols: T.style.format({c: '{:.3f}' for c in cols if c in T}, decimal=',', thousands='.', na_rep='–')
+        st.markdown('**Títulos públicos** (erro por título, na data-base)')
+        TP = le('consistencia_titulos'); h = TP[TP.data == dp]
+        st.dataframe(num3(h[['titulo', 'vencimento', 'taxa', 'pu_anbima', 'pu_calculado', 'erro_pu', 'erro_bp', 'taxa_ettj', 'erro_ettj_bp']].rename(columns={'titulo': 'Título', 'vencimento': 'Vencimento', 'taxa': 'Taxa ANBIMA',
+                          'pu_anbima': 'PU ANBIMA', 'pu_calculado': 'PU calculado', 'erro_pu': 'Erro PU', 'erro_bp': 'Erro (bp)', 'taxa_ettj': 'Taxa pela ETTJ', 'erro_ettj_bp': 'ETTJ − ANBIMA (bp)'}),
+                          ['Taxa ANBIMA', 'PU ANBIMA', 'PU calculado', 'Erro PU', 'Erro (bp)', 'Taxa pela ETTJ', 'ETTJ − ANBIMA (bp)']), hide_index=True, width='stretch', height=320)
+        st.markdown('**Debêntures por indexador** (sem eventos extraordinários)')
+        RS = le('consistencia_resumo'); RS = RS.assign(semaforo=RS.semaforo.map(icone))
+        st.dataframe(num3(RS.rename(columns={'indexador': 'Indexador', 'mediana_bp': 'Mediana (bp)', 'p90_bp': 'P90 (bp)', 'ate_1bp_pct': '% até 1 bp', 'ate_3bp_pct': '% até 3 bp', 'ate_10bp_pct': '% até 10 bp',
+                          'acima_10bp': 'Acima de 10 bp', 'vna_do_par': 'VNA do PU par', 'semaforo': ''}), ['Mediana (bp)', 'P90 (bp)', '% até 1 bp', '% até 3 bp', '% até 10 bp']), hide_index=True, width='stretch')
+        RD = le('consistencia_debentures'); fora = RD[RD.causa.fillna('').ne('') | RD.evento.fillna('').ne('')]
+        st.markdown('**Papéis fora da meta ou acima de 10 bp**')
+        st.dataframe(num3(fora[['papel', 'indexador', 'erro_bp', 'erro_par_bp', 'vna_fonte', 'evento', 'causa']].rename(columns={'papel': 'Papel', 'indexador': 'Indexador', 'erro_bp': 'Erro (bp)',
+                          'erro_par_bp': 'Erro do PU par (bp)', 'vna_fonte': 'VNA', 'evento': 'Evento', 'causa': 'Causa'}), ['Erro (bp)', 'Erro do PU par (bp)']), hide_index=True, width='stretch', height=260)
+        st.markdown('**Backtest de marcação fora da amostra** (erro em bps de spread contra a ANBIMA)')
+        BR = le('backtest_resumo'); c_ = st.columns(2)
+        corte = c_[0].selectbox('Corte', list(BR.corte.unique()), key='bt_corte'); am = c_[1].selectbox('Amostra', list(BR.amostra.unique()), key='bt_amostra')
+        st.dataframe(num3(BR[(BR.corte == corte) & (BR.amostra == am)].drop(columns=['corte', 'amostra']).rename(columns={'faixa': 'Faixa', 'metodo': 'Método', 'n': 'Papéis', 'cobertura_pct': 'Cobertura (%)',
+                          'mediana_abs_bp': 'Mediana |erro|', 'p90_abs_bp': 'P90 |erro|', 'vies_mediano_bp': 'Viés mediano'}), ['Cobertura (%)', 'Mediana |erro|', 'P90 |erro|', 'Viés mediano']), hide_index=True, width='stretch')
+        st.markdown('**Explicação de P&L (PLA)**')
+        PL = le('pla_resumo'); pla_ = le('pla'); nd = 0 if pla_ is None else pla_.data.nunique()
+        if PL is None or nd < 5: st.info(f'PLA exige ao menos 5 variações diárias; há {nd}.')
+        else:
+            st.caption(f'Preliminar: {nd} variações diárias (o FRTB calibra os limites para 250).')
+            st.dataframe(num3(PL.assign(zona=PL.zona.map(icone)).rename(columns={'nivel': 'Nível', 'grupo': 'Indexador', 'base': 'Base', 'spearman': 'Spearman', 'ks': 'KS', 'zona': 'Zona',
+                              'mediana_abs_residuo_bp': 'Resíduo mediano (bp do PU)'}), ['Spearman', 'KS', 'Resíduo mediano (bp do PU)']), hide_index=True, width='stretch')
+

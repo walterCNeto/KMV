@@ -13,201 +13,205 @@ Em contingência ou falha: nenhuma
 
 == 1. Suporte de grupo (regra sobre o FRE) ==
 Emissores com controlador no KMV: 95; forte 73, moderado 22
+Companhias com KMV próprio que usam a curva de grupo: antes 9, depois 4 (só as de grupos.csv). "Antes" = linha "regra também em listados"; "depois" = "com suporte".
 só grupos.csv: 0 dos 287 emissores de debêntures fora do KMV passam a ter curva (0 papéis)
+regra também em listados: 84 dos 287 emissores de debêntures fora do KMV passam a ter curva (289 papéis)
 com suporte: 84 dos 287 emissores de debêntures fora do KMV passam a ter curva (289 papéis)
 Efeito nas métricas da calibragem (PD implícita reestimada em cada variante, não incentivadas):
-        grupo  alpha  beta   n  emissores  rmse_log  rmse_bps  erro_abs_medio_bps  spearman  spearman_entre  spearman_dentro
-  sem suporte -0.203 1.138 293         69     0.497   104.728              58.545     0.674           0.646            0.294
-só grupos.csv  0.127 1.361 293         69     0.469    95.315              53.421     0.686           0.651            0.373
-  com suporte -0.728 0.851 399        110     0.517   129.141              65.872     0.692           0.647            0.433
+                   grupo  alpha  beta   n  emissores  rmse_log  rmse_bps  erro_abs_medio_bps  spearman  spearman_entre  spearman_dentro
+             sem suporte -0.203 1.138 293         69     0.497   104.728              58.545     0.674           0.646            0.294
+           só grupos.csv  0.127 1.361 293         69     0.469    95.315              53.421     0.686           0.651            0.373
+regra também em listados -0.728 0.851 399        110     0.517   129.141              65.872     0.692           0.647            0.433
+             com suporte -0.725 0.853 399        110     0.517   129.128              66.033     0.694           0.657            0.435
 Na mesma amostra de papéis (os que já estavam na estimação sem suporte):
-        grupo   n  emissores  rmse_log  rmse_bps  erro_abs_medio_bps  spearman  spearman_entre  spearman_dentro
-  sem suporte 293         69     0.497   104.728              58.545     0.674           0.646            0.294
-só grupos.csv 293         69     0.469    95.315              53.421     0.686           0.651            0.373
-  com suporte 293         69     0.517   109.036              61.681     0.665           0.626            0.409
+                   grupo   n  emissores  rmse_log  rmse_bps  erro_abs_medio_bps  spearman  spearman_entre  spearman_dentro
+             sem suporte 293         69     0.497   104.728              58.545     0.674           0.646            0.294
+           só grupos.csv 293         69     0.469    95.315              53.421     0.686           0.651            0.373
+regra também em listados 293         69     0.517   109.036              61.681     0.665           0.626            0.409
+             com suporte 293         69     0.517   108.968              61.888     0.667           0.644            0.411
 
 == 2. α, β, ℓ e métricas (não incentivadas) ==
                                         forma       grupo  alpha  beta  kappa  limite   n  emissores  rmse_log  rmse_bps  erro_abs_medio_bps  spearman  spearman_entre  spearman_dentro
                                         Q = P sem suporte  0.000 1.000    0.0   False 293         69     0.643   123.316              79.938     0.659           0.666           -0.021
-                                        Q = P com suporte  0.000 1.000    0.0   False 399        110     0.716   175.890             101.151     0.683           0.654            0.246
+                                        Q = P com suporte  0.000 1.000    0.0   False 399        110     0.720   175.907             101.528     0.684           0.664            0.237
                                             κ sem suporte  0.000 1.000    0.0    True 293         69     0.643   123.316              79.938     0.659           0.666           -0.021
-                                            κ com suporte  0.000 1.000    0.0    True 399        110     0.716   175.890             101.151     0.683           0.654            0.246
+                                            κ com suporte  0.000 1.000    0.0    True 399        110     0.720   175.907             101.528     0.684           0.664            0.237
                                β = 1, α livre sem suporte -0.396 1.000    0.0   False 293         69     0.499   106.176              59.361     0.674           0.655            0.260
-                               β = 1, α livre com suporte -0.530 1.000    0.0   False 399        110     0.520   129.736              66.433     0.693           0.646            0.453
+                               β = 1, α livre com suporte -0.528 1.000    0.0   False 399        110     0.520   129.719              66.568     0.694           0.657            0.453
 PD implícita de mercado (convenção LGD): α, β sem suporte -0.203 1.138    0.0   False 293         69     0.497   104.728              58.545     0.674           0.646            0.294
-PD implícita de mercado (convenção LGD): α, β com suporte -0.728 0.851    0.0   False 399        110     0.517   129.141              65.872     0.692           0.647            0.433
+PD implícita de mercado (convenção LGD): α, β com suporte -0.725 0.853    0.0   False 399        110     0.517   129.128              66.033     0.694           0.657            0.435
 Incentivadas (mesmo Q, ℓ próprio):
                                         forma       grupo   n  emissores  rmse_log  rmse_bps  erro_abs_medio_bps  spearman  spearman_entre  spearman_dentro
                                         Q = P sem suporte 176         29     1.061    93.325              59.155     0.549           0.518            0.388
-                                        Q = P com suporte 351         99     1.004    84.551              59.176     0.482           0.308            0.475
+                                        Q = P com suporte 351         99     0.977    82.981              58.875     0.527           0.345            0.468
                                             κ sem suporte 176         29     1.061    93.325              59.155     0.549           0.518            0.388
-                                            κ com suporte 351         99     1.004    84.551              59.176     0.482           0.308            0.475
+                                            κ com suporte 351         99     0.977    82.981              58.875     0.527           0.345            0.468
                                β = 1, α livre sem suporte 176         29     0.893    55.269              36.423     0.560           0.479            0.243
-                               β = 1, α livre com suporte 351         99     0.813    49.222              33.655     0.518           0.338            0.558
+                               β = 1, α livre com suporte 351         99     0.786    48.048              31.891     0.569           0.369            0.554
 PD implícita de mercado (convenção LGD): α, β sem suporte 176         29     0.900    58.558              38.545     0.560           0.463            0.291
-PD implícita de mercado (convenção LGD): α, β com suporte 351         99     0.813    49.583              33.718     0.513           0.332            0.544
+PD implícita de mercado (convenção LGD): α, β com suporte 351         99     0.788    48.707              32.139     0.563           0.363            0.541
 ℓ (bps, contínuo), PD implícita de mercado (convenção LGD) com suporte, não incentivadas:
 indexador faixa       l   n  agregado
-       DI todas  55.811 378     False
-       DI   < 1  42.891  37     False
-       DI   1-3  53.814 204     False
-       DI   3-5  62.709 136     False
-       DI   > 5  55.811   1      True
-     IPCA todas 272.568  21     False
-     IPCA   1-3 272.568   4      True
-     IPCA   3-5 279.080  16     False
-     IPCA   > 5 272.568   1      True
+       DI todas  56.137 378     False
+       DI   < 1  43.257  37     False
+       DI   1-3  54.228 204     False
+       DI   3-5  62.888 136     False
+       DI   > 5  56.137   1      True
+     IPCA todas 272.456  21     False
+     IPCA   1-3 272.456   4      True
+     IPCA   3-5 278.850  16     False
+     IPCA   > 5 272.456   1      True
 ℓ das incentivadas:
 indexador faixa      l   n  agregado
-     IPCA todas 29.956 335     False
-     IPCA   < 1 90.285  11     False
-     IPCA   1-3 27.537  60     False
-     IPCA   3-5 19.034  81     False
-     IPCA   > 5 34.040 183     False
-      PRE todas  9.652  16     False
-      PRE   1-3  6.889   6     False
-      PRE   3-5 10.366  10     False
+     IPCA todas 29.350 335     False
+     IPCA   < 1 90.408  11     False
+     IPCA   1-3 26.971  60     False
+     IPCA   3-5 17.562  81     False
+     IPCA   > 5 33.672 183     False
+      PRE todas  8.918  16     False
+      PRE   1-3  6.986   6     False
+      PRE   3-5  9.428  10     False
 ℓ (bps) por forma, com suporte, todas as faixas do indexador:
                                         forma  ℓ DI todas  ℓ IPCA todas
-                                        Q = P      13.907       132.862
-                                            κ      13.907       132.862
-                               β = 1, α livre      54.902       239.245
-PD implícita de mercado (convenção LGD): α, β      50.524       242.306
+                                        Q = P      14.695       132.862
+                                            κ      14.695       132.862
+                               β = 1, α livre      54.631       238.953
+PD implícita de mercado (convenção LGD): α, β      50.388       242.128
 
 == 3. Sensibilidade da LGD quirografária (com suporte) ==
  lgd  alpha  beta  ℓ DI todas  ℓ IPCA todas  credito_medio_bps  rmse_log  rmse_bps  spearman  kappa  rmse_log_kappa
-0.45 -0.483 0.882      48.960       223.851             58.434     0.506   126.996     0.703    0.0           0.569
-0.60 -0.646 0.860      49.876       236.456             56.573     0.513   128.397     0.695    0.0           0.655
-0.70 -0.728 0.851      50.524       242.306             55.531     0.517   129.141     0.692    0.0           0.716
+0.45 -0.480 0.884      48.857       223.680             58.516     0.506   126.981     0.705    0.0           0.570
+0.60 -0.642 0.862      49.752       236.280             56.679     0.513   128.383     0.697    0.0           0.658
+0.70 -0.725 0.853      50.388       242.128             55.652     0.517   129.128     0.694    0.0           0.720
 
 == 4. Sinal por emissor: resíduo médio (mercado − modelo, bps) e gap entre a PD implícita de mercado e a P do modelo (1 ano) ==
-110 emissores; mercado acima do modelo em 41; PD implícita abaixo da P em 110
+110 emissores; mercado acima do modelo em 43; PD implícita abaixo da P em 110
 10 maiores resíduos:
 ticker grau  papeis  residuo_medio_bps  pd1_p_pct  pd1_implicita_pct  gap_pd_pp
- LIGT3   G8       6            649.795      4.375              1.286     -3.089
- CVCB3   G9       1            513.203      6.714              1.969     -4.745
- ARML3   G8       5            385.886      4.876              1.431     -3.446
- SIMH3   G9       3            289.433      8.303              2.444     -5.859
- MEAL3   G7       1            275.946      2.759              0.823     -1.936
- CAML3   G7       2            228.869      2.905              0.864     -2.041
- CASN3   G5       2            188.036      1.039              0.330     -0.709
- VAMO3   G9       9            185.806      7.134              2.094     -5.041
- COCE5   G6       1            122.239      1.372              0.426     -0.945
- ESPA3   G9       1            120.381     10.800              3.212     -7.588
+ LIGT3   G8       6            650.251      4.375              1.274     -3.100
+ CVCB3   G9       1            515.625      6.714              1.954     -4.760
+ ARML3   G8       5            387.059      4.876              1.418     -3.458
+ SIMH3   G9       3            291.058      8.303              2.428     -5.875
+ MEAL3   G7       1            279.014      2.759              0.814     -1.945
+ CAML3   G7       2            229.788      2.905              0.855     -2.050
+ CASN3   G5       2            187.998      1.039              0.325     -0.714
+ VAMO3   G9       9            187.150      7.134              2.079     -5.056
+ COCE5   G6       1            122.647      1.372              0.421     -0.951
+ ESPA3   G9       1            120.520     10.800              3.194     -7.606
 10 menores:
 ticker grau  papeis  residuo_medio_bps  pd1_p_pct  pd1_implicita_pct  gap_pd_pp
- SBFG3   G9       1            -77.453     10.800              3.212     -7.588
- MOTV3   G7       2            -78.552      2.650              0.792     -1.858
- YDUQ3   G7       6            -80.299      2.991              0.889     -2.102
- MATD3   G6       2            -81.710      1.714              0.524     -1.189
- ECOR3   G9       1            -88.956      6.179              1.811     -4.368
- CEED3   G6       4            -92.948      1.798              0.549     -1.250
- DXCO3   G7       1            -96.569      3.263              0.967     -2.296
- RENT3   G9      11           -111.362     10.800              3.212     -7.588
- ANIM3   G9       1           -155.992     10.800              3.212     -7.588
- SBFG3   G9       1           -180.770     10.800              3.212     -7.588
+ SBFG3   G9       1            -77.116     10.800              3.194     -7.606
+ MOTV3   G7       2            -78.434      2.650              0.783     -1.867
+ YDUQ3   G7       6            -79.577      2.991              0.880     -2.111
+ MATD3   G6       2            -80.447      1.714              0.518     -1.196
+ ECOR3   G9       1            -88.600      6.179              1.797     -4.382
+ CEED3   G6       4            -90.996      1.798              0.542     -1.256
+ DXCO3   G7       1            -95.893      3.263              0.957     -2.306
+ RENT3   G9      11           -111.094     10.800              3.194     -7.606
+ ANIM3   G9       1           -155.281     10.800              3.194     -7.606
+ SBFG3   G9       1           -178.857     10.800              3.194     -7.606
 Spread do modelo com a PD implícita − com a P (bps) por grau, na estimação:
       size   median     mean
 grau                        
-G1       2   -9.329   -9.329
-G2       7  -14.237  -15.343
-G3      43  -20.435  -20.168
-G4      72  -35.442  -34.398
-G5      49  -64.340  -66.197
-G6      70 -107.238 -101.789
-G7      35 -151.865 -150.525
-G8      79 -152.799 -157.738
-G9      42 -380.922 -394.791
+G1       4   -6.473   -6.582
+G2       7  -14.343  -15.451
+G3      40  -20.335  -19.773
+G4      69  -35.663  -34.764
+G5      51  -64.598  -66.703
+G6      77 -108.512 -103.296
+G7      33 -152.755 -154.150
+G8      76 -153.048 -157.179
+G9      42 -381.529 -395.633
 
 == 5. Resíduos (PD implícita de mercado (convenção LGD), com suporte) ==
 10 mais baratos:
  papel ticker grau suporte indexador  duration_anos  spread_mercado_bps   l_bps  credito_bps  residuo_bps
-LIGHB6  LIGT3   G8   forte     IPCA+          3.057            1002.848 284.072       37.465      681.311
-LIGH1B  LIGT3   G8   forte     IPCA+          3.059             993.353 284.071       37.455      671.827
-LIGHB4  LIGT3   G8   forte     IPCA+          3.061             982.710 284.071       37.443      661.195
-LIGHC3  LIGT3   G8   forte     IPCA+          3.063             974.223 284.071       37.434      652.718
-LIGHB7  LIGT3   G8   forte     IPCA+          3.064             968.920 284.071       37.428      647.422
-LIGHD3  LIGT3   G8   forte     IPCA+          5.554             889.878 277.103       28.478      584.297
-CVCB14  CVCB3   G9  nenhum       DI+          0.767             745.360 107.973      124.184      513.203
-ARML25  ARML3   G8  nenhum       DI+          4.008             658.550 106.253       57.692      494.605
-ARML15  ARML3   G8  nenhum       DI+          3.307             636.280 106.309       62.957      467.013
-ARML14  ARML3   G8  nenhum       DI+          3.023             612.730 106.336       65.538      440.856
+LIGHB6  LIGT3   G8   forte     IPCA+          3.057            1002.848 283.827       37.218      681.803
+LIGH1B  LIGT3   G8   forte     IPCA+          3.059             993.353 283.826       37.208      672.319
+LIGHB4  LIGT3   G8   forte     IPCA+          3.061             982.710 283.826       37.197      661.687
+LIGHC3  LIGT3   G8   forte     IPCA+          3.063             974.223 283.826       37.187      653.210
+LIGHB7  LIGT3   G8   forte     IPCA+          3.064             968.920 283.826       37.182      647.913
+LIGHD3  LIGT3   G8   forte     IPCA+          5.554             889.878 276.984       28.322      584.573
+CVCB14  CVCB3   G9  nenhum       DI+          0.767             745.360 106.585      123.150      515.625
+ARML25  ARML3   G8  nenhum       DI+          4.008             658.550 105.265       57.364      495.921
+ARML15  ARML3   G8  nenhum       DI+          3.307             636.280 105.320       62.576      468.384
+ARML14  ARML3   G8  nenhum       DI+          3.023             612.730 105.347       65.130      442.253
 10 mais ricos:
  papel ticker grau  suporte indexador  duration_anos  spread_mercado_bps   l_bps  credito_bps  residuo_bps
-SBFC13  SBFG3   G9 moderado       DI+          0.369             114.530  44.063      251.237     -180.770
-CSMGC0  CSMG3   G4   nenhum     IPCA+          3.955              69.374 228.275       16.454     -175.355
-CSMGB8  CSMG3   G4   nenhum     IPCA+          1.693              77.422 222.858       15.068     -160.504
-INEL12  ANIM3   G9 moderado       DI+          1.271             122.570  55.165      223.397     -155.992
-CSMGE1  CSMG3   G4   nenhum     IPCA+          4.190              89.785 228.279       16.656     -155.151
-CSMGB9  CSMG3   G4   nenhum     IPCA+          3.364              93.108 228.263       15.949     -151.104
-CSMGE2  CSMG3   G4   nenhum     IPCA+          4.408              96.809 228.283       16.842     -148.317
-TFLEB5  RENT3   G9 moderado       DI+          2.468             117.350  54.989      190.892     -128.531
-TFLEA4  RENT3   G9 moderado       DI+          1.783             139.350  55.087      208.974     -124.710
-TFLEA3  RENT3   G9 moderado       DI+          1.683             143.660  55.102      211.751     -123.193
+SBFC13  SBFG3   G9 moderado       DI+          0.369             114.530  44.430      248.958     -178.857
+CSMGC0  CSMG3   G4   nenhum     IPCA+          3.955              69.374 229.241       16.286     -176.153
+CSMGB8  CSMG3   G4   nenhum     IPCA+          1.693              77.422 223.894       14.859     -161.331
+CSMGE1  CSMG3   G4   nenhum     IPCA+          4.190              89.785 229.246       16.490     -155.951
+INEL12  ANIM3   G9 moderado       DI+          1.271             122.570  55.584      222.267     -155.281
+CSMGB9  CSMG3   G4   nenhum     IPCA+          3.364              93.108 229.229       15.774     -151.895
+CSMGE2  CSMG3   G4   nenhum     IPCA+          4.408              96.809 229.250       16.678     -149.119
+TFLEB5  RENT3   G9 moderado       DI+          2.468             117.350  55.410      190.247     -128.307
+TFLEA4  RENT3   G9 moderado       DI+          1.783             139.350  55.507      208.108     -124.264
+TFLEA3  RENT3   G9 moderado       DI+          1.683             143.660  55.522      210.842     -122.704
 Regressão intra-emissor do resíduo (bps):
           variavel     coef  erro_padrao      t
-   duration (anos)    7.319        3.024  2.421
-             IPCA+ -120.875       34.422 -3.512
-         flutuante   18.141       28.779  0.630
-          amortiza   -0.712        2.608 -0.273
-resgate antecipado    5.688        2.427  2.343
+   duration (anos)    7.296        3.031  2.407
+             IPCA+ -120.165       34.921 -3.441
+         flutuante   17.923       29.160  0.615
+          amortiza   -0.761        2.595 -0.293
+resgate antecipado    5.841        2.425  2.409
 
 == 6. Estabilidade ==
 estabilidade: 6 dias no histórico (menos de 20: a série cresce com a rodada diária)
 data          2026-12-04  2026-12-07  2026-12-08  2026-12-09  2026-12-10  2026-12-11
 n_papeis             399         400         400         399         399         399
-alpha             -0.826      -0.813      -0.812       -0.84      -0.852      -0.854
-beta               0.824       0.832       0.836       0.818       0.809       0.806
-erro_log           0.488       0.489       0.487       0.485       0.484       0.485
-l_DI_todas          56.5      56.367      56.921      56.348       56.16      55.811
-l_DI_< 1          42.993      43.094      43.805      42.913      42.896      42.891
-l_DI_1-3          54.425      54.556      54.896      54.348      54.128      53.814
-l_DI_3-5          63.635      63.159       64.27      63.635      63.235      62.709
-l_DI_> 5            56.5      56.367      56.921      56.348       56.16      55.811
-l_IPCA_todas     266.756     263.293     264.473     268.466     270.681     272.568
-l_IPCA_1-3       266.756     263.293     264.473     268.466     270.681     272.568
-l_IPCA_3-5       272.538     270.053     271.215     274.679      276.81      279.08
-l_IPCA_> 5       266.756     263.293     264.473     268.466     270.681     272.568
+alpha             -0.826      -0.813      -0.813      -0.839      -0.851      -0.854
+beta               0.826       0.834       0.838       0.821       0.812       0.808
+erro_log           0.489        0.49       0.489       0.486       0.485       0.486
+l_DI_todas        56.842      56.648      57.201      56.741      56.584      56.137
+l_DI_< 1          43.332      43.371       44.07      43.361      43.385      43.257
+l_DI_1-3           54.86      54.918      55.258      54.824      54.645      54.228
+l_DI_3-5          63.828      63.308      64.413      63.875      63.496      62.888
+l_DI_> 5          56.842      56.648      57.201      56.741      56.584      56.137
+l_IPCA_todas     266.683     263.151     264.335     268.383     270.648     272.456
+l_IPCA_1-3       266.683     263.151     264.335     268.383     270.648     272.456
+l_IPCA_3-5       272.347     269.798     270.964     274.483     276.659      278.85
+l_IPCA_> 5       266.683     263.151     264.335     268.383     270.648     272.456
 Fora da amostra (média por horizonte; "dentro" = calibrado no próprio dia):
    rmse_log  rmse_log_dentro  rmse_bps  rmse_bps_dentro  pares
 h                                                             
-1     0.491            0.491   118.047          117.967      5
-2     0.490            0.490   118.368          118.165      4
-3     0.489            0.489   118.613          118.291      3
-4     0.489            0.489   119.244          118.845      2
-5     0.490            0.490   120.291          119.905      1
+1     0.492            0.492   118.262          118.183      5
+2     0.491            0.491   118.586          118.383      4
+3     0.491            0.490   118.834          118.510      3
+4     0.490            0.490   119.465          119.064      2
+5     0.491            0.491   120.510          120.123      1
 
 == 7. Fator de liquidez/porte no ℓ ==
                           fator  dias  coef_medio  coef_min  coef_max  t_medio  dias_significativos  mantido
-log valor de mercado do emissor     6      -0.119    -0.119    -0.117   -2.634                    6     True
-          log volume da emissão     6      -0.059    -0.060    -0.057   -1.469                    0    False
+log valor de mercado do emissor     6      -0.118    -0.119    -0.116   -2.633                    6     True
+          log volume da emissão     6      -0.043    -0.044    -0.042   -1.044                    0    False
 Mantidos: log valor de mercado do emissor
-No modelo final: ℓ = ℓ(indexador, faixa) × exp(γ·(ln E − média)), γ = -0.266 (emissor sem valor de mercado: multiplicador 1). Métricas:
+No modelo final: ℓ = ℓ(indexador, faixa) × exp(γ·(ln E − média)), γ = -0.260 (emissor sem valor de mercado: multiplicador 1). Métricas:
         l   n  emissores  rmse_log  rmse_bps  erro_abs_medio_bps  spearman  spearman_entre  spearman_dentro
-sem porte 399        110     0.517   129.141              65.872     0.692           0.647            0.433
-com porte 399        110     0.490   119.905              62.242     0.697           0.706            0.463
+sem porte 399        110     0.517   129.128              66.033     0.694           0.657            0.435
+com porte 399        110     0.491   120.123              62.372     0.693           0.708            0.465
 
 == Erro de PU contra a ANBIMA (fluxo do SND descontado na taxa indicativa) ==
     id indexador  duration  pu_mercado  pu_taxa_mercado  erro_pu  erro_bps
-AALM12       DI+     1.925    1041.356         1042.924    1.567    -7.888
-DASAB5       DI+     1.675    1006.226         1007.253    1.027    -6.234
+AALM12       DI+     1.925    1041.356         1041.354   -0.002     0.009
+DASAB5       DI+     1.675    1006.226         1006.223   -0.004     0.021
 PASS14       DI+     2.828    1001.910         1001.911    0.001    -0.004
-ZAMPA3       DI+     3.142    1036.726         1038.287    1.562    -4.907
-ACRC21     IPCA+     6.307    1091.669         1091.475   -0.194     0.287
-ENMTG8     IPCA+     8.459     907.797          876.553  -31.243    41.057
-XNGU17     IPCA+     3.820    1085.791         1085.588   -0.203     0.487
-KLBNA2       %DI     1.123   10503.010        10521.332   18.322   -15.593
-UNDAC3       %DI     1.606    1031.468         1033.231    1.763   -10.758
+ZAMPA3       DI+     3.142    1036.726         1036.717   -0.009     0.027
+ACRC21     IPCA+     6.307    1091.669         1091.669    0.000    -0.000
+ENMTG8     IPCA+     8.459     907.797          907.797    0.000    -0.001
+XNGU17     IPCA+     3.820    1085.791         1085.781   -0.010     0.023
+KLBNA2       %DI     1.123   10503.010        10503.205    0.195    -0.166
+UNDAC3       %DI     1.606    1031.468         1031.481    0.013    -0.078
 AEGPA0       PRE     2.058    1007.422         1007.422    0.000    -0.000
 Geral, por indexador:
 indexador    n  erro_pct_mediano_abs  erro_pct_p90  erro_bps_mediano_abs  erro_bps_p90  dentro_10bps_pct
-      %DI    3                 0.174         0.208                15.593        40.059             0.000
-      DI+  539                 0.153         0.209                 6.096        26.735            76.438
-    IPCA+  628                 0.018         0.022                 0.401         2.380            92.357
+      %DI    3                 0.001         0.002                 0.166         0.289           100.000
+      DI+  539                 0.000         0.005                 0.013         0.150            97.774
+    IPCA+  628                 0.000         0.000                 0.000         0.002            98.885
       PRE   22                 0.000         0.000                 0.000         0.000           100.000
-    todos 1192                 0.018         0.207                 1.015        17.073            85.067
+    todos 1192                 0.000         0.002                 0.001         0.072            98.406
 Debêntures com taxa: 1199; com fluxo 1192; com preço de modelo 786
-Preço de modelo × ANBIMA (fora de default, n = 900): erro % mediano 0.186, mediano absoluto 0.998; resíduo de spread mediano 5.302 bps
+Preço de modelo × ANBIMA (fora de default, n = 900): erro % mediano 0.127, mediano absoluto 0.930; resíduo de spread mediano 5.403 bps
 
 == CRI e CRA ==
 302 papéis; devedor identificado 242 (80.132%); com curva e preço de modelo 114 (37.748%); devedores distintos com preço 39
@@ -215,28 +219,212 @@ Preço de modelo × ANBIMA (fora de default, n = 900): erro % mediano 0.186, med
 == ECL da carteira sintética de empréstimos, por estágio e cenário (R$ mi) ==
 empréstimos:
 estagio   n      ead  ecl_base  ecl_otimista  ecl_adverso     ecl  ecl_12m  ecl_vida  ecl_sobre_ead_pct
-      1 141 1834.153    17.269         9.344       41.591  20.548   20.548    49.456              1.120
-      2  46  543.883    36.695        24.656       63.563  39.661   23.243    39.661              7.292
+      1 142 1835.965    17.289         9.354       41.639  20.572   20.572    49.527              1.120
+      2  45  542.071    36.691        24.654       63.552  39.656   23.239    39.656              7.316
       3  13  143.320    94.321        94.321       94.321  94.321   94.321    94.321             65.812
-  total 200 2521.356   148.285       128.321      199.475 154.530  138.113   183.438              6.129
+  total 200 2521.356   148.301       128.330      199.513 154.549  138.132   183.505              6.130
 títulos no banking book:
 estagio   n     ead  ecl_base  ecl_otimista  ecl_adverso   ecl  ecl_12m  ecl_vida  ecl_sobre_ead_pct
-      1 341 341.000     3.459         1.872        8.322 4.114    4.114    10.941              1.206
-      2  37  37.000     2.918         1.955        5.046 3.151    1.879     3.151              8.516
-  total 378 378.000     6.376         3.827       13.368 7.265    5.993    14.092              1.922
+      1 341 341.000     3.406         1.839        8.219 4.055    4.055    10.981              1.189
+      2  37  37.000     2.905         1.945        5.029 3.137    1.878     3.137              8.480
+  total 378 378.000     6.310         3.784       13.248 7.193    5.933    14.119              1.903
 
 == CS01 e JTD por grau (R$; posição sintética de R$ 1 mi por título) ==
 grau   n  ead_mi  cs01_total  cs01_mediano  jtd_total_mi  jtd_mediano
-  G1  12  32.854    8834.459       369.580        20.316   680299.653
-  G2  21  77.993   22955.441       355.892        47.906   702855.919
-  G3 121 210.914   74268.413       392.433       142.864   666755.347
-  G4 211 569.134  146514.750       404.079       370.855   694228.992
-  G5 173 532.359  147772.501       407.297       367.641   701670.607
-  G6 185 414.539  108677.025       321.529       258.018   682614.802
-  G7 139 575.090  137645.238       342.255       375.502   702767.425
-  G8 129 432.189   91207.882       273.496       282.156   711715.088
-  G9  96 432.964   86599.284       300.479       278.799   700004.415
+  G1  21  41.854   13416.608       477.178        26.002   656609.272
+  G2  21  77.993   22960.007       356.132        47.913   702865.595
+  G3 103 192.046   65967.486       401.052       131.365   676444.480
+  G4 207 564.322  145669.979       412.519       367.212   694018.398
+  G5 175 534.359  148272.159       405.184       369.200   701332.808
+  G6 201 432.219  114138.978       319.052       269.955   683088.648
+  G7 137 573.090  136945.715       342.957       374.221   702815.534
+  G8 126 429.189   90491.466       273.588       280.128   712868.328
+  G9  96 432.964   86511.184       292.764       278.863   700078.035
    D  13 143.320       0.000         0.000         0.000        0.000
+
+== 8. Títulos públicos: PU à taxa ANBIMA (regras oficiais) e preço pela ETTJ ==
+(a) PU calculado × ANBIMA, todos os dias do histórico:
+titulo  precos  dias  erro_max_bp  erro_pu_max  pu_identico
+   LFT     108     6     0.000000     0.000000          108
+   LTN      66     6     0.000000     0.000000           66
+ NTN-B      84     6     0.000000     0.000000           84
+ NTN-F      36     6     0.000000     0.000000           36
+(b) preço pela ETTJ: taxa implícita - taxa indicativa (bps), todos os dias:
+titulo  n  mediana_abs  maximo_abs  media
+   LTN 66        4.738       9.673 -0.800
+ NTN-B 84        4.041      70.859  4.303
+ NTN-F 36        1.249       8.072  0.692
+(b) por vértice na data-base:
+titulo vencimento   du   taxa  taxa_ettj  erro_ettj_bp
+   LTN 2027-04-01   74 13.604     13.607         0.218
+   LTN 2027-07-01  137 13.599     13.601         0.234
+   LTN 2027-10-01  202 13.677     13.592        -8.516
+   LTN 2028-01-01  265 13.673     13.611        -6.220
+   LTN 2028-04-01  328 13.607     13.649         4.219
+   LTN 2028-07-01  389 13.611     13.699         8.800
+   LTN 2028-10-01  453 13.807     13.759        -4.842
+   LTN 2029-01-01  513 13.848     13.819        -2.923
+   LTN 2029-07-01  637 13.997     13.948        -4.907
+   LTN 2030-01-01  762 14.108     14.073        -3.568
+   LTN 2032-01-01 1266 14.368     14.439         7.087
+ NTN-B 2027-05-15  105  3.116      3.825        70.859
+ NTN-B 2028-08-15  420  6.983      6.767       -21.574
+ NTN-B 2029-05-15  604  7.132      7.238        10.591
+ NTN-B 2030-08-15  918  7.380      7.481        10.149
+ NTN-B 2031-05-15 1104  7.470      7.515         4.538
+ NTN-B 2032-08-15 1422  7.540      7.513        -2.677
+ NTN-B 2033-05-15 1609  7.555      7.498        -5.743
+ NTN-B 2035-05-15 2108  7.507      7.445        -6.260
+ NTN-B 2037-05-15 2609  7.409      7.396        -1.344
+ NTN-B 2040-08-15 3427  7.280      7.337         5.715
+ NTN-B 2045-05-15 4614  7.246      7.288         4.108
+ NTN-B 2050-08-15 5929  7.260      7.258        -0.221
+ NTN-B 2055-05-15 7118  7.240      7.242         0.225
+ NTN-B 2060-08-15 8435  7.260      7.232        -2.841
+ NTN-F 2027-01-01   14 13.666     13.607        -5.902
+ NTN-F 2029-01-01  513 13.733     13.806         7.384
+ NTN-F 2031-01-01 1014 14.224     14.224         0.022
+ NTN-F 2033-01-01 1518 14.452     14.439        -1.288
+ NTN-F 2035-01-01 2017 14.523     14.511        -1.211
+ NTN-F 2037-01-01 2519 14.507     14.513         0.573
+
+== 9. Debêntures: PU do fluxo à taxa indicativa × ANBIMA ==
+Depois (motor atual), sem eventos extraordinários:
+indexador    n  mediana_bp  p90_bp  ate_1bp_pct  ate_3bp_pct  ate_10bp_pct  acima_10bp  vna_do_par semaforo
+      %DI    3       0.286   0.346      100.000      100.000       100.000           0           0    verde
+      DI+  534       0.013   0.141       96.442       97.378        98.127          10          12    verde
+    IPCA+  628       0.000   0.002       97.930       98.408        98.885           7          42    verde
+      PRE   22       0.000   0.000      100.000      100.000       100.000           0           0    verde
+    todos 1187       0.001   0.069       97.304       97.978        98.568          17          54    verde
+Antes × depois, correções acumuladas (mediana e p90 do |erro| em bp):
+                                               mediana_bp                            p90_bp                            
+indexador                                             %DI    DI+  IPCA+  PRE  todos     %DI     DI+  IPCA+  PRE   todos
+passo                                                                                                                  
+motor anterior                                     17.573  6.027  0.431  0.0  1.051  45.623  22.716  2.497  0.0  16.087
++ CDI realizado sem preencher feriados              0.187  0.014  0.431  0.0  0.259   0.325   0.150  2.497  0.0   1.177
++ arredondamentos do fator DI                       0.187  0.013  0.431  0.0  0.259   0.328   0.150  2.497  0.0   1.177
++ incorporação de juros                             0.187  0.013  0.418  0.0  0.255   0.328   0.150  2.052  0.0   1.102
++ taxa de emissão pela agenda                       0.187  0.013  0.418  0.0  0.255   0.328   0.150  2.052  0.0   1.102
++ IPCA do índice/projeção ANBIMA                    0.187  0.013  0.000  0.0  0.001   0.328   0.150  0.080  0.0   0.130
++ amortização sobre o VNE corrigido                 0.187  0.013  0.000  0.0  0.001   0.328   0.150  0.012  0.0   0.100
++ preço até a repactuação                           0.187  0.013  0.000  0.0  0.001   0.328   0.150  0.012  0.0   0.100
++ VNA implícito no PU par quando o SND diverge      0.187  0.013  0.000  0.0  0.001   0.328   0.143  0.002  0.0   0.068
++ projeção do DI flat-forward 252                   0.286  0.013  0.000  0.0  0.001   0.346   0.141  0.002  0.0   0.069
+Fora da meta por evento extraordinário: 5
+ papel indexador  erro_bp                                          evento
+ALGAA2       DI+ -736.920        repactuação (a ANBIMA precifica até ela)
+BSA312       DI+    0.002        repactuação (a ANBIMA precifica até ela)
+ENEVA3       DI+   13.361 amortização extraordinária ou resgate na agenda
+HYPEA7       DI+ -879.781        repactuação (a ANBIMA precifica até ela)
+SIMH16       DI+   -0.043        repactuação (a ANBIMA precifica até ela)
+Acima de 10 bp: 17
+ papel indexador  erro_bp  erro_par_bp  duration  dur_anbima     vna_fonte                                                                                                                          causa
+CVCB14       DI+ -150.063    17936.915     0.513       0.767 PU par ANBIMA                            VNA do SND inconsistente e cronograma da agenda diverge do usado pela ANBIMA (durations diferentes)
+PRAS11     IPCA+ -123.422      179.082     2.322       3.594 PU par ANBIMA                            VNA do SND inconsistente e cronograma da agenda diverge do usado pela ANBIMA (durations diferentes)
+RMSA12     IPCA+ -118.069     2808.308     4.738       6.469 PU par ANBIMA                            VNA do SND inconsistente e cronograma da agenda diverge do usado pela ANBIMA (durations diferentes)
+LGEN11     IPCA+  -44.103    -3148.473     1.113       0.965 PU par ANBIMA                            VNA do SND inconsistente e cronograma da agenda diverge do usado pela ANBIMA (durations diferentes)
+MEAL14       DI+  -34.349     6272.211     1.148       1.672 PU par ANBIMA                            VNA do SND inconsistente e cronograma da agenda diverge do usado pela ANBIMA (durations diferentes)
+CMGDB0     IPCA+  -31.025      244.080     4.335       5.041 PU par ANBIMA                            VNA do SND inconsistente e cronograma da agenda diverge do usado pela ANBIMA (durations diferentes)
+CRCF12     IPCA+  -13.254     1278.333     6.350       7.183 PU par ANBIMA                            VNA do SND inconsistente e cronograma da agenda diverge do usado pela ANBIMA (durations diferentes)
+AZZA11       DI+  -11.497     2490.757     1.821       2.291 PU par ANBIMA                            VNA do SND inconsistente e cronograma da agenda diverge do usado pela ANBIMA (durations diferentes)
+MILS18       DI+   46.722        0.000     1.704       1.691           SND PU par confere, mas o PU incorpora prêmio ou taxa que não está no SND nem na agenda (prêmio de resgate ou alteração de spread)
+MILS29       DI+   46.757        0.000     3.171       3.130           SND PU par confere, mas o PU incorpora prêmio ou taxa que não está no SND nem na agenda (prêmio de resgate ou alteração de spread)
+MILS19       DI+   47.159        0.001     1.676       1.663           SND PU par confere, mas o PU incorpora prêmio ou taxa que não está no SND nem na agenda (prêmio de resgate ou alteração de spread)
+MILSA1       DI+   48.188       -0.003     2.530       2.501           SND PU par confere, mas o PU incorpora prêmio ou taxa que não está no SND nem na agenda (prêmio de resgate ou alteração de spread)
+MILSB0       DI+   49.498        0.001     3.607       3.551           SND PU par confere, mas o PU incorpora prêmio ou taxa que não está no SND nem na agenda (prêmio de resgate ou alteração de spread)
+MILSA0       DI+   49.834        0.002     2.110       2.088           SND PU par confere, mas o PU incorpora prêmio ou taxa que não está no SND nem na agenda (prêmio de resgate ou alteração de spread)
+FGEN13     IPCA+   62.141     3245.257     0.412       0.495 PU par ANBIMA                            VNA do SND inconsistente e cronograma da agenda diverge do usado pela ANBIMA (durations diferentes)
+WDPR11     IPCA+   96.172     9787.213     0.504       0.996 PU par ANBIMA                            VNA do SND inconsistente e cronograma da agenda diverge do usado pela ANBIMA (durations diferentes)
+MTRO12       DI+  255.587    11426.713     0.112       0.194 PU par ANBIMA                            VNA do SND inconsistente e cronograma da agenda diverge do usado pela ANBIMA (durations diferentes)
+PU par do nosso juro corrido (sobre o VNA do SND) a até 1 bp do da ANBIMA: 1137 de 1192; nos demais o VNA é o implícito no PU par publicado.
+
+== 10. Backtest de marcação fora da amostra (não incentivadas; erro em bps de spread) ==
+Universo: 554 papéis de 187 emissores
+total:
+faixa           amostra            metodo   n  cobertura_pct  mediana_abs_bp  p90_abs_bp  vies_mediano_bp
+todos cobertura própria (a) mesmo emissor 476         85.921           8.754      41.130            0.016
+todos cobertura própria   (b) comparáveis 254         45.848          22.215     306.834            0.282
+todos cobertura própria        (c) modelo 390         70.397          33.336     138.633            7.540
+todos     amostra comum (a) mesmo emissor 227        100.000           6.823      36.640            0.170
+todos     amostra comum   (b) comparáveis 227        100.000          20.340     318.316            0.550
+todos     amostra comum        (c) modelo 227        100.000          28.448     178.774            8.770
+papéis do emissor:
+faixa           amostra            metodo   n  cobertura_pct  mediana_abs_bp  p90_abs_bp  vies_mediano_bp
+    1 cobertura própria   (b) comparáveis  13         27.083          48.650     104.849          -22.270
+    1 cobertura própria        (c) modelo  20         41.667          45.982     203.831           13.562
+  2-3 cobertura própria (a) mesmo emissor  78         81.250          11.180      78.800            0.025
+  2-3 cobertura própria   (b) comparáveis  31         32.292          48.650     125.575            9.630
+  2-3 cobertura própria        (c) modelo  56         58.333          36.361     104.518            9.291
+  2-3     amostra comum (a) mesmo emissor  21        100.000          10.180      26.450            1.300
+  2-3     amostra comum   (b) comparáveis  21        100.000          56.310     123.995           22.710
+  2-3     amostra comum        (c) modelo  21        100.000          45.395      75.256           21.987
+  4-6 cobertura própria (a) mesmo emissor 149         96.129          10.010      38.811           -0.110
+  4-6 cobertura própria   (b) comparáveis  35         22.581          22.160     351.768           -0.445
+  4-6 cobertura própria        (c) modelo  86         55.484          25.796     128.272            3.944
+  4-6     amostra comum (a) mesmo emissor  34        100.000          14.680      36.711           -0.565
+  4-6     amostra comum   (b) comparáveis  34        100.000          22.215     371.961           -0.420
+  4-6     amostra comum        (c) modelo  34        100.000          25.796     389.698           14.639
+   7+ cobertura própria (a) mesmo emissor 249         97.647           6.960      36.941            0.068
+   7+ cobertura própria   (b) comparáveis 175         68.627          18.020     333.772            0.335
+   7+ cobertura própria        (c) modelo 228         89.412          32.334     147.718            7.469
+   7+     amostra comum (a) mesmo emissor 172        100.000           5.096      36.377            0.187
+   7+     amostra comum   (b) comparáveis 172        100.000          18.045     337.798            0.362
+   7+     amostra comum        (c) modelo 172        100.000          27.573     140.027            4.486
+valor de mercado:
+            faixa           amostra            metodo   n  cobertura_pct  mediana_abs_bp  p90_abs_bp  vies_mediano_bp
+1º tercil (menor) cobertura própria (a) mesmo emissor  88         88.889          15.682      98.777           -0.038
+1º tercil (menor) cobertura própria   (b) comparáveis  48         48.485          80.950     367.160          -60.830
+1º tercil (menor) cobertura própria        (c) modelo  99        100.000          65.675     214.028          -31.209
+1º tercil (menor)     amostra comum (a) mesmo emissor  38        100.000          26.157     203.919           -3.429
+1º tercil (menor)     amostra comum   (b) comparáveis  38        100.000          82.196     367.160          -74.045
+1º tercil (menor)     amostra comum        (c) modelo  38        100.000          88.358     319.889          -19.163
+        2º tercil cobertura própria (a) mesmo emissor  88         92.632           8.073      35.828           -0.924
+        2º tercil cobertura própria   (b) comparáveis  35         36.842          22.350      52.530            9.840
+        2º tercil cobertura própria        (c) modelo  95        100.000          27.557     116.207           10.364
+        2º tercil     amostra comum (a) mesmo emissor  33        100.000          13.680      42.968            1.196
+        2º tercil     amostra comum   (b) comparáveis  33        100.000          24.020      52.740            9.840
+        2º tercil     amostra comum        (c) modelo  33        100.000          37.993     126.826           10.405
+3º tercil (maior) cobertura própria (a) mesmo emissor  93         96.875           3.910      21.327            0.130
+3º tercil (maior) cobertura própria   (b) comparáveis  78         81.250          23.012     475.972            2.595
+3º tercil (maior) cobertura própria        (c) modelo  96        100.000          34.328      82.376          -18.415
+3º tercil (maior)     amostra comum (a) mesmo emissor  76        100.000           3.447      21.520            0.307
+3º tercil (maior)     amostra comum   (b) comparáveis  76        100.000          23.897     476.140            2.595
+3º tercil (maior)     amostra comum        (c) modelo  76        100.000          28.494      56.540          -21.607
+        sem ações cobertura própria (a) mesmo emissor 207         78.409           9.450      42.158            0.070
+        sem ações cobertura própria   (b) comparáveis  93         35.227          13.130      88.158            1.260
+        sem ações cobertura própria        (c) modelo 100         37.879          23.631     206.704           21.026
+        sem ações     amostra comum (a) mesmo emissor  80        100.000           4.940      15.285            0.458
+        sem ações     amostra comum   (b) comparáveis  80        100.000          12.170      94.739            1.410
+        sem ações     amostra comum        (c) modelo  80        100.000          21.488     228.965           20.321
+
+== 11. Explicação de P&L (PLA), preliminar ==
+6 dias de histórico, 5 variações diárias, 5817 pares papel-dia. Limites FRTB (MAR32, calibrados para 250 dias): Spearman verde >= 0.80, vermelho < 0.70; KS verde <= 0.09, vermelho > 0.12; zona = a pior das duas.
+                       nivel grupo                                          base    n  spearman    ks     zona  mediana_abs_residuo_bp
+                   papel-dia todos                só risco (sem carry), bp do PU 5817     0.414 0.078 vermelho                   5.227
+                   papel-dia todos                       ΔPU com carry, bp do PU 5817     0.414 0.073 vermelho                   5.227
+carteira (1 unidade de cada) todos                      só risco (sem carry), R$    5     0.900 0.400 vermelho                     NaN
+                   papel-dia   %DI                só risco (sem carry), bp do PU   15     0.086 0.200 vermelho                   0.837
+                   papel-dia   %DI                       ΔPU com carry, bp do PU   15    -0.271 0.400 vermelho                   0.837
+carteira (1 unidade de cada)   %DI                      só risco (sem carry), R$    5    -0.700 0.600 vermelho                     NaN
+                   papel-dia   DI+                só risco (sem carry), bp do PU 2589     0.146 0.085 vermelho                   2.524
+                   papel-dia   DI+                       ΔPU com carry, bp do PU 2589     0.131 0.088 vermelho                   2.524
+carteira (1 unidade de cada)   DI+                      só risco (sem carry), R$    5     0.900 0.600 vermelho                     NaN
+                   papel-dia IPCA+                só risco (sem carry), bp do PU 3105     0.495 0.148 vermelho                   9.501
+                   papel-dia IPCA+                       ΔPU com carry, bp do PU 3105     0.509 0.139 vermelho                   9.501
+carteira (1 unidade de cada) IPCA+                      só risco (sem carry), R$    5     1.000 0.400 vermelho                     NaN
+                   papel-dia   PRE                só risco (sem carry), bp do PU  108     0.352 0.296 vermelho                  17.528
+                   papel-dia   PRE                       ΔPU com carry, bp do PU  108     0.349 0.296 vermelho                  17.528
+carteira (1 unidade de cada)   PRE                      só risco (sem carry), R$    5     0.400 0.400 vermelho                     NaN
+           mediana por papel todos 1168 papéis com 4+ dias; zonas: vermelho 1168 1168     0.500 0.400                              NaN
+
+== Semáforo ==
+                                           meta  valor semaforo
+            títulos públicos: |erro| <= 0,01 bp  0.000    verde
+  debêntures %DI: mediana <= 1 bp e p90 <= 3 bp  0.346    verde
+  debêntures DI+: mediana <= 1 bp e p90 <= 3 bp  0.141    verde
+debêntures IPCA+: mediana <= 1 bp e p90 <= 3 bp  0.002    verde
+  debêntures PRE: mediana <= 1 bp e p90 <= 3 bp  0.000    verde
+                       PLA (preliminar, 5 dias)  0.414 vermelho
 
 == Curvas ==
 PD implícita >= P: 0.000% das linhas; PD implícita crescente no prazo em todas as companhias: True

@@ -49,15 +49,19 @@ def carrega_grupos(path=GRUPOS):
     assert g.suporte.isin(list(PESO_SUPORTE)).all(), 'grupos.csv: suporte deve ser forte, moderado ou nenhum'
     return g
 
-def efetivos(E, grupos=None, escala=None):
+def efetivos(E, grupos=None, escala=None, listados=False):
     """Emissores com o suporte de grupo. Uma linha por companhia do KMV, mais as emissoras fora do KMV com controlador no KMV: forte copia o controlador; moderado, o controlador piorado em 1 grau. Colunas *_c: controlador; w: peso dele.
-    grau, em_default e EDF_ef passam a ser os efetivos; EDF, grau_edf e mu continuam os próprios."""
+    grau, em_default e EDF_ef passam a ser os efetivos; EDF, grau_edf e mu continuam os próprios.
+    Quem tem KMV próprio usa a própria curva; o suporte só vale para ela por linha manual (grupos.csv: fonte que não começa por 'regra'). listados=True aplica a regra também a ela."""
     escala = mg.carrega_escala() if escala is None else escala
     raiz = lambda s: s.fillna('').str.replace(r'\D', '', regex=True).str[:8]
     E = E.reset_index(drop=True).copy(); E['suporte'] = 'nenhum'; E['ticker_ctl'] = ''; i_ctl = np.arange(len(E))
     pos = {r: i for i, r in enumerate(raiz(E.cnpj))}
     if grupos is not None:
         g = grupos[grupos.suporte != 'nenhum']; extras = []; piorados = set()
+        if not listados and 'fonte' in g:
+            da_regra = g.fonte.astype(str).str.startswith('regra')
+            g = g[~(da_regra & raiz(g.cnpj_emissor).isin(set(pos)))]
         rot = mg.rotulos(escala)
         for x, re_, rc in zip(g.itertuples(), raiz(g.cnpj_emissor), raiz(g.cnpj_controlador)):
             if rc not in pos: continue

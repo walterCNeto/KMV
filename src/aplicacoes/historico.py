@@ -39,6 +39,17 @@ def acrescenta(path, novo):
 
 def _datas(path): return set(pd.read_parquet(path, columns=['data']).data) if os.path.exists(path) else set()
 
+def completa_debentures(base):
+    """Dias gravados antes de o histórico guardar PU, % do PU par e data de repactuação: completa a partir do arquivo em raw/, se ainda existir."""
+    path = os.path.join(base, 'saida', 'historico', ARQ_DEB)
+    if not os.path.exists(path): return
+    D = pd.read_parquet(path); falta = sorted(D.data[D.pu.isna()].unique()) if 'pu' in D else sorted(D.data.unique()); mudou = False
+    for dia in falta:
+        arq = os.path.join(base, 'raw', 'debentures', f'db{pd.Timestamp(dia):%y%m%d}.txt')
+        if not os.path.exists(arq): continue
+        t = db.le_anbima(open(arq, encoding='latin-1').read()); D = pd.concat([D[D.data != dia], t.assign(data=dia)], ignore_index=True); mudou = True
+    if mudou: D.sort_values('data', kind='stable').reset_index(drop=True).to_parquet(path, index=False)
+
 def baixa_debentures(base, d):
     arq = juros.baixa(db.URL_ANBIMA.format(d=d), os.path.join(base, 'raw', 'debentures', f'db{d:%y%m%d}.txt'), valida=lambda b: b.count(b'@') > 100, timeout=40)
     return db.le_anbima(open(arq, encoding='latin-1').read())
@@ -53,6 +64,7 @@ def atualiza(base, hoje=None, janela=JANELA, log=print):
     """Baixa e acrescenta os dias da janela que ainda não estão no histórico. Nunca levanta exceção por falha de um dia. Retorna {'debentures': [...], 'ettj': [...]} com as datas novas."""
     hist = os.path.join(base, 'saida', 'historico'); hoje = pd.Timestamp(hoje or pd.Timestamp.today()).normalize()
     pd_, pe = os.path.join(hist, ARQ_DEB), os.path.join(hist, ARQ_ETTJ); novas = dict(debentures=[], ettj=[]); falhas = []
+    completa_debentures(base)
     for d in pd.bdate_range(end=hoje, periods=janela):
         dia = f'{d:%Y-%m-%d}'
         for tipo, path in (('debentures', pd_), ('ettj', pe)):
@@ -85,7 +97,8 @@ def carrega(base):
 def registra_fontes(base, hoje=None):
     """Status das fontes ANBIMA na rodada diária, pela data mais recente acumulada."""
     from aplicacoes import cri_cra
-    for fonte, arq in (('anbima_debentures', ARQ_DEB), ('anbima_ettj', ARQ_ETTJ), ('anbima_cri_cra', cri_cra.HISTORICO)):
+    from aplicacoes import titulos
+    for fonte, arq in (('anbima_titulos', titulos.ARQ_TAXAS), ('anbima_debentures', ARQ_DEB), ('anbima_ettj', ARQ_ETTJ), ('anbima_cri_cra', cri_cra.HISTORICO)):
         d = _datas(os.path.join(base, 'saida', 'historico', arq))
         if not d: fontes.registra(fonte, 'falha', mensagem='nenhum dia gravado', base=base); continue
         lag = fontes.defasagem(fonte, max(d), hoje); ok = lag <= 1
@@ -93,5 +106,5 @@ def registra_fontes(base, hoje=None):
         fontes.registra(fonte, status, max(d), hoje, '' if ok else 'sem arquivo novo da ANBIMA', base=base)
 
 if __name__ == '__main__':
-    from aplicacoes import cri_cra
-    atualiza(sys.argv[1]); cri_cra.atualiza(sys.argv[1], esperas=fontes.ESPERAS); registra_fontes(sys.argv[1])
+    from aplicacoes import cri_cra, titulos
+    atualiza(sys.argv[1]); titulos.atualiza(sys.argv[1]); cri_cra.atualiza(sys.argv[1], esperas=fontes.ESPERAS); registra_fontes(sys.argv[1])

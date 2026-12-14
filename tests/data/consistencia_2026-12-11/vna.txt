@@ -1,0 +1,11 @@
+ANBIMA - Associação Brasileira das Entidades dos Mercados Financeiro e de Capitais
+VNA ANDIMA
+Fonte: ANBIMA
+Observação: (F) Índice Fechado , (P) Projeção do Comitê de Acompanhamento Macroeconômico.
+* Tendo em vista a padronização dos critérios de cálculo dos títulos públicos federais, o cálculo do VNA para NTN-B e NTN-C levará em consideração a variação mês oficial truncada com 16 casas decimais.
+Data de Referência :  11/12/2026
+
+Titulo;Código Selic;VNA;Índice;Ref;Válido a partir de
+NTN-B;760199;4.788,465095;0,36;F;11/12/2026
+NTN-C;770100;6.876,461018;0,91;P;10/12/2026
+LFT;210100;20.490,300199;13,65

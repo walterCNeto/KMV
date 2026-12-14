@@ -14,6 +14,7 @@ from scipy.stats import norm
 BASE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(BASE, 'src'))
 from aplicacoes import calibra_spread as cal, carteira, cri_cra, curvas as cv, debentures as db, diagnostico as dg, ecl, estabilidade as est, grupos, historico, juros
+from aplicacoes import consistencia as cons, titulos
 import fontes
 
 HIST = os.path.join(BASE, 'saida', 'historico')
@@ -45,6 +46,58 @@ def roda_forma(d, E, r, lgd, z, forma):
 
 def l_resumo(tab): return {f'ℓ {t["indexador"]} {t["faixa"]}': 1e4 * t['l'] for t in tab}
 
+def consistencia_precos(p, tab, data, dia, dias, d, E, r, lgd, z, snd, agenda, cdi, ipca, R, porte):
+    """Seções 8 a 11 do relatório: títulos públicos, debêntures, backtest e PLA; grava os CSV que o app lê."""
+    out = lambda nome: os.path.join(HIST, f'{nome}_{data}.csv'); semaforo = []
+    p('\n== 8. Títulos públicos: PU à taxa ANBIMA (regras oficiais) e preço pela ETTJ ==')
+    titulos.carrega(BASE, data)      # registra a fonte na data-base (contingência de src/fontes.py)
+    TT, VV = (pd.read_parquet(os.path.join(HIST, a)) for a in (titulos.ARQ_TAXAS, titulos.ARQ_VNA)); TP = []
+    for d_, x in sorted(dias.items()):
+        dia_ = f'{d_:%Y-%m-%d}'; taxas, vna = TT[TT.data == dia_], VV[VV.data == dia_]
+        if len(taxas) and len(vna): TP.append(titulos.confere(taxas, vna, x['curva']))
+    TP = pd.concat(TP, ignore_index=True).drop_duplicates(['data', 'titulo', 'vencimento']); TP.to_csv(out('consistencia_titulos'), index=False)
+    g = TP.groupby('titulo').agg(precos=('erro_bp', 'size'), dias=('data', 'nunique'), erro_max_bp=('erro_bp', 'max'), erro_pu_max=('erro_pu', lambda s: s.abs().max()),
+                                 pu_identico=('erro_pu', lambda s: int((s.abs() < 5e-7).sum()))).reset_index()
+    p('(a) PU calculado × ANBIMA, todos os dias do histórico:'); p(g.to_string(index=False, float_format=lambda v: f'{v:.6f}'))
+    hoje = TP[TP.data == data]; semaforo.append(dict(meta='títulos públicos: |erro| <= 0,01 bp', valor=float(TP.erro_bp.max()), semaforo=cons.semaforo_titulos(TP.erro_bp.max())))
+    u = TP.dropna(subset=['erro_ettj_bp'])
+    p('(b) preço pela ETTJ: taxa implícita - taxa indicativa (bps), todos os dias:')
+    tab(u.groupby('titulo').erro_ettj_bp.agg(n='size', mediana_abs=lambda s: s.abs().median(), maximo_abs=lambda s: s.abs().max(), media='mean').reset_index())
+    p('(b) por vértice na data-base:'); tab(hoje.dropna(subset=['erro_ettj_bp'])[['titulo', 'vencimento', 'du', 'taxa', 'taxa_ettj', 'erro_ettj_bp']])
+
+    p('\n== 9. Debêntures: PU do fluxo à taxa indicativa × ANBIMA ==')
+    Rd = cons.reprecifica(dia, snd, agenda, data, cdi, ipca); Rd.to_csv(out('consistencia_debentures'), index=False)
+    res = cons.resumo(Rd); res.to_csv(out('consistencia_resumo'), index=False); p('Depois (motor atual), sem eventos extraordinários:'); tab(res)
+    semaforo += [dict(meta=f'debêntures {x.indexador}: mediana <= 1 bp e p90 <= 3 bp', valor=x.p90_bp, semaforo=x.semaforo) for x in res.itertuples() if x.indexador != 'todos']
+    E_ = cons.escada(dia, snd, agenda, data, cdi, ipca); E_.to_csv(out('consistencia_escada'), index=False)
+    p('Antes × depois, correções acumuladas (mediana e p90 do |erro| em bp):')
+    ordem = [n for _, n, _ in cons.PASSOS]
+    p(E_.pivot(index='passo', columns='indexador', values=['mediana_bp', 'p90_bp']).reindex(ordem).round(3).to_string())
+    ev = Rd[Rd.evento != '']; p(f'Fora da meta por evento extraordinário: {len(ev)}'); 
+    if len(ev): tab(ev[['papel', 'indexador', 'erro_bp', 'evento']])
+    grandes = Rd[(Rd.evento == '') & (Rd.erro_bp.abs() > 10)].sort_values('erro_bp')
+    p(f'Acima de 10 bp: {len(grandes)}'); 
+    if len(grandes): tab(grandes[['papel', 'indexador', 'erro_bp', 'erro_par_bp', 'duration', 'dur_anbima', 'vna_fonte', 'causa']])
+    p(f'PU par do nosso juro corrido (sobre o VNA do SND) a até 1 bp do da ANBIMA: {int((Rd.vna_fonte == "SND").sum())} de {len(Rd)}; nos demais o VNA é o implícito no PU par publicado.')
+
+    p('\n== 10. Backtest de marcação fora da amostra (não incentivadas; erro em bps de spread) ==')
+    vm = pd.Series(R.E.values, index=R.cnpj).dropna().groupby(level=0).first()
+    B, BR = cons.backtest(d, Rd, E, r, lgd, z, vm.to_dict(), porte); B.to_csv(out('backtest'), index=False); BR.to_csv(out('backtest_resumo'), index=False)
+    p(f'Universo: {len(B)} papéis de {B.cnpj_emissor.str[:8].nunique()} emissores')
+    for corte in ('total', 'papéis do emissor', 'valor de mercado'):
+        p(f'{corte}:'); tab(BR[BR.corte == corte].drop(columns='corte'))
+
+    p('\n== 11. Explicação de P&L (PLA), preliminar ==')
+    ruins = set(Rd.papel[(Rd.evento != '') | (Rd.erro_bp.abs() > 10)])
+    P, S = cons.pla(BASE, dias, snd, agenda, cdi, ipca, ruins); P.to_csv(out('pla'), index=False); S.to_csv(out('pla_resumo'), index=False)
+    p(f'{len(dias)} dias de histórico, {P.data.nunique() if len(P) else 0} variações diárias, {len(P)} pares papel-dia. Limites FRTB (MAR32, calibrados para 250 dias): Spearman verde >= {cons.PLA_SPEARMAN[0]:.2f}, '
+      f'vermelho < {cons.PLA_SPEARMAN[1]:.2f}; KS verde <= {cons.PLA_KS[0]:.2f}, vermelho > {cons.PLA_KS[1]:.2f}; zona = a pior das duas.')
+    if len(S): tab(S)
+    t = S[(S.nivel == 'papel-dia') & (S.grupo == 'todos') & S.base.str.startswith('só risco')] if len(S) else S
+    if len(t): semaforo.append(dict(meta=f'PLA (preliminar, {P.data.nunique()} dias)', valor=float(t.spearman.iloc[0]), semaforo=t.zona.iloc[0]))
+    pd.DataFrame(semaforo).to_csv(out('consistencia_semaforo'), index=False)
+    p('\n== Semáforo =='); tab(semaforo)
+
 def main(data=None):
     fontes.limpa(BASE)
     try: _roda(data)
@@ -59,7 +112,7 @@ def _roda(data=None):
     P = json.load(open(os.path.join(HIST, f'params_{data}.json'), encoding='utf-8'))
     r, lgd = P['r_continuo'], cv.carrega_lgd()
     E0 = cv.emissores(R, data, os.path.join(HIST, 'eventos_credito.csv'))
-    historico.atualiza(BASE)
+    historico.atualiza(BASE); titulos.atualiza(BASE)
     curva = juros.carrega_curva(BASE, data)
     taxas, snd, fonte_deb = db.baixa_dados(BASE, data)
     agenda = db.baixa_agenda(BASE, data)
@@ -78,7 +131,8 @@ def _roda(data=None):
     carteira_emp, sintetica = ecl.carrega(data)
     G = grupos.gera(BASE, data, emis, E0)
     G.to_csv(os.path.join(HIST, f'grupos_{data}.csv'), index=False)
-    Es = {'sem suporte': cv.efetivos(E0), 'só grupos.csv': cv.efetivos(E0, cv.carrega_grupos()), 'com suporte': cv.efetivos(E0, G)}; E = Es['com suporte']
+    Es = {'sem suporte': cv.efetivos(E0), 'só grupos.csv': cv.efetivos(E0, cv.carrega_grupos()), 'regra também em listados': cv.efetivos(E0, G, listados=True), 'com suporte': cv.efetivos(E0, G)}
+    E = Es['com suporte']
     Gs, rot = cv.gerador_do_painel(BASE); z = cv.z_efetiva(Gs, rot)
     ds = {k: db.monta(taxas, snd, curva, e) for k, e in Es.items()}; d = ds['com suporte']
     res = {(k, f): roda_forma(ds[k], Es[k], r, lgd, z, f) for k in Es for f, _ in FORMAS}
@@ -110,9 +164,11 @@ def _roda(data=None):
 
     p('\n== 1. Suporte de grupo (regra sobre o FRE) ==')
     p(f'Emissores com controlador no KMV: {len(G)}; ' + ', '.join(f'{k} {v}' for k, v in G.suporte.value_counts().items()))
+    p(f'Companhias com KMV próprio que usam a curva de grupo: antes {int(((Es["regra também em listados"].suporte != "nenhum") & Es["regra também em listados"].cnpj.isin(E0.cnpj)).sum())}, '
+      f'depois {int(((E.suporte != "nenhum") & E.cnpj.isin(E0.cnpj)).sum())} (só as de grupos.csv). "Antes" = linha "regra também em listados"; "depois" = "com suporte".')
     raiz = lambda v: v.astype(str).str.replace(r'\D', '', regex=True).str[:8]
     fora = set(raiz(ds['sem suporte'][ds['sem suporte'].cnpj_kmv.isna() & (ds['sem suporte'].cnpj_emissor.str.len() == 14)].cnpj_emissor))
-    for k in ('só grupos.csv', 'com suporte'):
+    for k in ('só grupos.csv', 'regra também em listados', 'com suporte'):
         ganhou = fora & set(raiz(ds[k][ds[k].cnpj_kmv.notna()].cnpj_emissor))
         p(f'{k}: {len(ganhou)} dos {len(fora)} emissores de debêntures fora do KMV passam a ter curva ({int(raiz(ds[k].cnpj_emissor).isin(ganhou).sum())} papéis)')
     p('Efeito nas métricas da calibragem (PD implícita reestimada em cada variante, não incentivadas):')
@@ -175,7 +231,8 @@ def _roda(data=None):
 
     # ------------------------------------------------ carteira consolidada
     K = carteira.Curvas(E, Gs, rot, r, C['alpha'], C['beta']); cdi = juros.serie_cdi(BASE, data)
-    deb = carteira.debentures(d, snd, agenda, K, C, curva, data, lgd, cdi, porte)
+    ipca = juros.serie_ipca(BASE, data); dias = cons.insumos(BASE, snd, agenda, cdi, ipca); dia = dias.get(pd.Timestamp(data))
+    deb = carteira.debentures(d, snd, agenda, K, C, curva, data, lgd, cdi, porte, ipca, dia['var_ipca'] if dia else None)
     cr = carteira.cri_cra(cri, K, C, curva, data, lgd, porte) if cri is not None else ([], [])
     emp = carteira.emprestimos(carteira_emp, K, curva, data, lgd, sintetica)
     I, F = carteira.consolida(deb, cr, emp, K, curva, data, fontes_flag=fontes.flag(fontes.tabela(BASE)))
@@ -184,6 +241,9 @@ def _roda(data=None):
     F.to_parquet(os.path.join(destino, f'fluxos_instrumentos_{data}.parquet'), index=False)
     p(carteira.relatorio(I, rot))
 
+    if dia is not None:
+        try: consistencia_precos(p, tab, data, dia, dias, d, E, r, lgd, z, snd, agenda, cdi, ipca, R, porte)
+        except fontes.FonteDegradada as e: p(f'\nConsistência de preços pulada: {e}')
     p('\n== Curvas ==')
     p(f'PD implícita >= P: {100 * (S.cpd_q >= S.cpd_p_efetiva - 1e-12).mean():.3f}% das linhas; PD implícita crescente no prazo em todas as companhias: {bool(S.sort_values("T").groupby("cnpj").cpd_q.apply(lambda v: v.is_monotonic_increasing).all())}')
 

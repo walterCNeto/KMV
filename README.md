@@ -149,3 +149,15 @@ O registro vai para `saida/historico/fontes_<data>.csv` (fonte, status ok/contin
 - **Carteira consolidada:** `instrumentos_<data>.parquet` e `fluxos_instrumentos_<data>.parquet` (página **Instrumentos** do app). Posições dos títulos são sintéticas (R$ 1 milhão por papel; DI não incentivada no banking, o resto no trading), substituíveis por `src/aplicacoes/posicoes.csv`.
 - **Grupos:** controle > 50% pela cadeia do FRE; forte se setor regulado (o SND não informa fiança do controlador), moderado nos demais. Subsidiária sem KMV recebe a curva do controlador (forte) ou a do controlador piorada em 1 grau (moderado).
 - **Porte no ℓ:** ln do valor de mercado e do volume emitido testados no resíduo em cada dia do histórico (`liquidez_<data>.csv`); entra o que for significativo e de sinal estável.
+
+## Consistência de preços em mercados líquidos (`run_aplicacoes.py`)
+
+Reproduzir o mercado líquido antes de marcar o ilíquido. A rodada grava `consistencia_*`, `backtest*` e `pla*` em `saida/historico/` (aba **Consistência de preços** do app).
+
+- **Títulos públicos** (`src/aplicacoes/titulos.py`): LTN, NTN-F, NTN-B e LFT às taxas indicativas da ANBIMA, pelas regras oficiais de base 252, truncamento e arredondamento; VNA da NTN-B (com a projeção de IPCA) e da LFT publicados pela ANBIMA; e preço pela ETTJ, com o erro em taxa por vértice. Fonte `anbima_titulos` (tolerância de 3 dias úteis), acumulada em `anbima_titulos_publicos.parquet` e `anbima_vna.parquet`.
+- **Debêntures** (`preco.py`, `consistencia.py`): fator DI realizado dia a dia (TDI na 8ª casa, produto truncado na 16ª), incorporação de juros, IPCA do índice vigente entre aniversários, amortização sobre o VNE corrigido, preço até a repactuação e projeção flat-forward 252. Quando o VNA do SND não reproduz o PU par publicado pela ANBIMA (mais de 1 bp), vale o VNA implícito no PU par, com flag. Meta por indexador: mediana ≤ 1 bp e p90 ≤ 3 bp, sem papéis com evento extraordinário.
+- **Backtest:** cada debênture não incentivada é escondida e marcada por (a) outros papéis do emissor, interpolados na duration, (b) comparáveis de mesmo setor, indexador e grau e (c) PD implícita + ℓ calibrados sem o emissor.
+- **PLA:** ΔPU diário observado × explicado por DV01·Δcurva + CS01·Δspread do emissor, com Spearman e KS e as zonas do FRTB (Spearman verde ≥ 0,80 e vermelho < 0,70; KS verde ≤ 0,09 e vermelho > 0,12). Preliminar enquanto o histórico for curto.
+- **Regressão:** `tests/data/` congela um dia; `tests/test_consistencia_precos.py` exige as metas. Mudança no motor que as quebre não passa.
+- **Suporte de grupo:** vale só para quem não tem KMV próprio; companhia listada usa a própria curva, salvo linha em `grupos.csv`.
+

@@ -80,6 +80,39 @@ def serie_cdi(base, data, log=print):
             x = json.load(open(p)); S[pd.to_datetime(x['data_cdi'], format='%d/%m/%Y')] = float(x['cdi_pct'])
         S = S.sort_index(); S = S[S.index <= data]
         if not len(S): return None
-        dias = pd.bdate_range(S.index.min(), data)
+        from aplicacoes import preco
+        dias = pd.date_range(S.index.min(), data)      # só dias úteis: preencher um feriado acrescentaria um dia de juro
+        dias = dias[np.is_busday(dias.values.astype('datetime64[D]'), holidays=preco.FERIADOS)]
         return S.reindex(S.index.union(dias)).ffill(), S.index.max()
     return fontes.busca('cdi_sgs', chama, reserva, data_ref=data, data_dado=lambda S: S.index.max(), esperas=(), log=log)[0]
+
+URL_IPCA = 'https://api.bcb.gov.br/dados/serie/bcdata.sgs.433/dados?formato=json&dataInicial=01/01/2000&dataFinal={fim:%d/%m/%Y}'
+
+def serie_ipca(base, data, log=print, esperas=fontes.ESPERAS):
+    """IPCA mensal (% no mês; SGS 433), indexado no 1º dia do mês, gravado em saida/historico/ipca_sgs433.csv; em falha, o gravado."""
+    f = os.path.join(base, 'saida', 'historico', 'ipca_sgs433.csv'); data = pd.Timestamp(data)
+    def le(): return pd.read_csv(f, parse_dates=['data']).set_index('data').valor
+    def chama():
+        req = urllib.request.Request(URL_IPCA.format(fim=data), headers=AGENTE)
+        def pede():
+            with urllib.request.urlopen(req, timeout=90) as r: return json.loads(r.read())
+        j = fontes.tenta(pede, esperas, nome='SGS 433')
+        S = pd.Series([float(x['valor']) for x in j], index=pd.to_datetime([x['data'] for x in j], dayfirst=True)).rename_axis('data').rename('valor')
+        os.makedirs(os.path.dirname(f), exist_ok=True); S.to_csv(f)
+        return S
+    # o mês fechado sai por volta do dia 10 do mês seguinte: a data do dado é o fim desse prazo
+    dado = lambda S: min(S.index.max() + pd.DateOffset(months=2, days=14), data)
+    reserva = lambda: (le(), dado(le())) if os.path.exists(f) else None
+    return fontes.busca('cdi_sgs', chama, reserva, data_ref=data, data_dado=dado, esperas=(), log=log)[0]
+
+def flat_forward(curva, passo=126, n=80):
+    """A mesma curva com interpolação flat-forward (base 252) entre os vértices da ETTJ (múltiplos de `passo` dias úteis): log do fator de desconto linear em du."""
+    T = np.arange(1, n + 1) * passo / 252
+    def interp(f):
+        if f is None: return None
+        L = T * np.log1p(np.asarray(f(T), float))
+        def g(t):
+            x = np.maximum(np.asarray(t, float), T[0])
+            return np.expm1(np.interp(x, T, L) / x)
+        return g
+    return Curva(interp(curva.pre), interp(curva.ipca), curva.fonte + ' (flat-forward)', curva.flag)

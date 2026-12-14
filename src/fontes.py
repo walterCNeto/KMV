@@ -10,7 +10,7 @@ TOLERANCIA = {
     'acoes_yahoo': (10, 'du'), 'fundamentus': (10, 'du'),
     'cdi_sgs': (5, 'du'), 'ibovespa': (5, 'du'),
     'cvm': (45, 'dc'),                # ITR, DFP, FCA, IPE e cadastro
-    'anbima_ettj': (3, 'du'), 'anbima_debentures': (3, 'du'), 'snd': (3, 'du'), 'anbima_cri_cra': (3, 'du'),
+    'anbima_ettj': (3, 'du'), 'anbima_titulos': (3, 'du'), 'anbima_debentures': (3, 'du'), 'snd': (3, 'du'), 'anbima_cri_cra': (3, 'du'),
 }
 FONTES_KMV = ('precos_yahoo', 'acoes_yahoo', 'fundamentus', 'cdi_sgs', 'ibovespa', 'cvm')      # as demais são das aplicações
 ESPERAS = (10, 30, 60, 120)           # s antes de cada nova tentativa
@@ -53,7 +53,13 @@ def registra(fonte, status, data_dado=None, data_ref=None, mensagem='', base=Non
              defasagem=None if data_dado is None else defasagem(fonte, data_dado, data_ref), unidade=un, tolerancia=tol,
              criticidade='KMV' if fonte in FONTES_KMV else 'aplicações', mensagem=str(mensagem)[:200], registrado_em=dt.datetime.now().isoformat(timespec='seconds'))
     f = arquivo_registro(base); os.makedirs(os.path.dirname(f), exist_ok=True)
-    with open(f, 'a', encoding='utf-8') as h: h.write(json.dumps(r, ensure_ascii=False) + '\n')
+    for i in range(20):      # no Windows o antivírus ou o indexador podem travar o arquivo por um instante
+        try:
+            with open(f, 'a', encoding='utf-8') as h: h.write(json.dumps(r, ensure_ascii=False) + '\n')
+            break
+        except PermissionError:
+            if i == 19: raise
+            time.sleep(0.25)
     return r
 
 def busca(fonte, chama, reserva=None, data_dado=None, data_ref=None, esperas=ESPERAS, dorme=None, log=print, base=None):

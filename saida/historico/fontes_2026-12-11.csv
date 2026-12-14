@@ -1,11 +1,12 @@
 fonte,status,data_dado,defasagem,unidade,tolerancia,criticidade,mensagem,registrado_em
 acoes_yahoo,ok,2026-12-14,0,du,10,KMV,,2026-12-14T12:18:21
-anbima_cri_cra,ok,2026-12-11,1,du,3,aplicações,,2026-12-14T12:19:19
-anbima_debentures,ok,2026-12-11,1,du,3,aplicações,,2026-12-14T12:19:19
-anbima_ettj,ok,2026-12-11,1,du,3,aplicações,,2026-12-14T12:19:19
-cdi_sgs,ok,2026-12-11,1,du,5,KMV,,2026-12-14T12:14:31
+anbima_cri_cra,ok,2026-12-11,0,du,3,aplicações,,2026-12-14T13:21:18
+anbima_debentures,ok,2026-12-11,0,du,3,aplicações,,2026-12-14T13:21:17
+anbima_ettj,ok,2026-12-11,0,du,3,aplicações,,2026-12-14T13:21:16
+anbima_titulos,ok,2026-12-11,0,du,3,aplicações,,2026-12-14T13:35:18
+cdi_sgs,ok,2026-12-11,0,du,5,KMV,,2026-12-14T13:34:46
 cvm,ok,2026-12-14,0,dc,45,KMV,,2026-12-14T12:11:59
 fundamentus,ok,2026-12-14,0,du,10,KMV,,2026-12-14T12:18:24
 ibovespa,ok,2026-12-11,1,du,5,KMV,,2026-12-14T12:18:24
 precos_yahoo,ok,2026-12-11,1,du,0,KMV,,2026-12-14T12:17:23
-snd,ok,2026-12-11,0,du,3,aplicações,,2026-12-14T11:53:39
+snd,ok,2026-12-11,0,du,3,aplicações,,2026-12-14T13:21:17
