@@ -93,7 +93,7 @@ def test_calculadora_de_marcacao():
     """Aba Instrumentos: papel cadastrado e papel informado, sem exceção, com PU e nível."""
     if not glob.glob(os.path.join(HIST, 'marcacao_insumos_*.parquet')): pytest.skip('sem insumos de marcação: rode run_aplicacoes.py')
     at = _app()
-    assert _cartao(at.tabs[10], 'PU') and _cartao(at.tabs[10], 'Nível / método')
+    assert _cartao(at.tabs[10], 'PU') and _cartao(at.tabs[10], 'Degrau / método')
     at.number_input(key='mc_n').set_value(10).run(); assert not at.exception, at.exception
     at.radio(key='mc_modo').set_value('sem cadastro (informar)').run(); assert not at.exception, at.exception
     P = pd.read_parquet(sorted(glob.glob(os.path.join(HIST, 'marcacao_insumos_*.parquet')))[-1])
@@ -104,6 +104,6 @@ def test_calculadora_de_marcacao():
         assert _cartao(at.tabs[10], 'PU') != '–', idx
     sem = P[(P.raiz != '') & (P.groupby('raiz').cnpj_kmv.transform('count') == 0) & (P.groupby('raiz').indexador.transform(lambda s: s.isin(['%DI', 'DI+']).sum()) == 0)].sort_values('papel').raiz.iloc[0]
     at.selectbox(key='mc_dev').set_value(sem).run()
-    at.selectbox(key='mc_idx').select('%DI').run(); assert not at.exception, at.exception              # sem informação alguma: avisa em vez de inventar preço
-    assert _cartao(at.tabs[10], 'PU') == '–' and any('Sem marcação' in i.value for i in at.tabs[10].info)
+    at.selectbox(key='mc_idx').select('%DI').run(); assert not at.exception, at.exception              # sem pares nem modelo: curva de spread (degrau 6)
+    assert _cartao(at.tabs[10], 'PU') != '–' and '(6)' in _cartao(at.tabs[10], 'Degrau / método')
     at.checkbox(key='mc_pulv').check().run(); assert not at.exception, at.exception

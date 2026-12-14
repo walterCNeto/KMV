@@ -163,16 +163,27 @@ Reproduzir o mercado líquido antes de marcar o ilíquido. A rodada grava `consi
 
 ## Marcação a mercado de debêntures, CRI e CRA (`src/aplicacoes/marcacao.py`)
 
-Hierarquia do CPC 46 / IFRS 13, com spread efetivo sobre a curva do indexador na duration:
+Hierarquia em **degraus** (regra interna), com spread efetivo sobre a curva do indexador na duration; o **nível do CPC 46 / IFRS 13** de cada papel sai na coluna `nivel_cpc46`:
+
+- **D (recuperação)**, papel em default: não usa spread nem reporta taxa. PU médio dos negócios na janela; sem negócios, `RECUPERACAO_PADRAO` (30% do PU par), com aviso.
 
 1. negócios do próprio papel nos últimos *n* dias úteis (padrão 5), média ponderada por volume, sem os que se afastam da indicativa mais que o filtro (100 bps), com pelo menos 3 negócios;
 2. taxa indicativa ANBIMA do papel;
 3. mesmo emissor: outros papéis do emissor interpolados na duration;
 4. comparáveis (mesmo setor, indexador e tratamento fiscal, grau ± 1, duration ± 2 anos, pelo menos 5) combinados com o modelo, com pesos pelo inverso do erro quadrático do backtest na faixa de liquidez do emissor;
-5. modelo sozinho (PD implícita + ℓ).
+5. modelo sozinho (PD implícita + ℓ);
+6. curva de spread por rating, setor e duration, calibrada nos papéis marcados nos degraus 1 a 3 da mesma data (mediana da célula; com menos de 5 papéis, setor, depois só duration e por fim todos), sempre no mesmo indexador e tratamento fiscal. Faixa = p90 do erro leave-one-out da curva.
 
-- **Negócios:** tabela "Negociação consolidada" do Boletim Diário da B3 (pública, cerca de 18 meses), acumulada em `saida/historico/negocios_b3.parquet` pela rodada diária (`negocios.py`). As taxas de CRI/CRA da ANBIMA seguem em `anbima_cri_cra.parquet`.
-- **Saídas de `run_aplicacoes.py`:** `marcacao_<data>.csv`, `laudos_marcacao_<data>.txt`, `backtest_hierarquia*_<data>.csv`, os insumos `marcacao_{insumos,fluxos,negocios}_<data>.parquet` (lidos pela calculadora da aba **Instrumentos**) e `src/aplicacoes/tolerancias_marcacao.csv` (p90 do erro por método e faixa de liquidez, que dá a faixa de incerteza do laudo).
-- **Níveis 1 e 2:** o erro é medido entre negócios e indicativa nos dias do histórico; **níveis 3 a 5:** leave-one-out (o próprio papel fica sem negócios e sem indicativa).
+| Nível CPC 46 | Quando |
+|---|---|
+| 1 | degrau 1 em mercado ativo: negócios em pelo menos `MIN_DIAS_NEG` (60%) dos dias úteis da janela e volume de pelo menos `MIN_VOLUME` (R$ 1 milhão) |
+| 2 | degrau 1 sem mercado ativo; degraus 2 e 3; degrau 4 só com comparáveis |
+| 3 | degrau 4 com modelo; degraus 5, 6 e D |
+
+CRI/CRA sem indexador cadastrado ficam **sem marcação** (não se deduz o indexador pelo nível da taxa).
+
+- **Negócios:** tabela "Negociação consolidada" do Boletim Diário da B3 (pública, cerca de 18 meses), acumulada em `saida/historico/negocios_b3.parquet` pela rodada diária (`negocios.py`), com a conferência de completude de cada dia em `negocios_b3_coleta.csv` (a página seguinte à parada não pode ter DEB, CRI ou CRA). As taxas de CRI/CRA da ANBIMA seguem em `anbima_cri_cra.parquet`.
+- **Saídas de `run_aplicacoes.py`:** `marcacao_<data>.csv`, `marcacao_distribuicao_<data>.csv` (degrau × nível CPC 46), `laudos_marcacao_<data>.txt` (com a seção "Limitações": negócios intragrupo incluídos e PU de CRI/CRA sem VNA público como indicativo), `backtest_hierarquia*_<data>.csv`, os insumos `marcacao_{insumos,fluxos,negocios,curva}_<data>.parquet` (lidos pela calculadora da aba **Instrumentos**) e `src/aplicacoes/tolerancias_marcacao.csv` (p90 do erro por método e faixa de liquidez, que dá a faixa de incerteza do laudo).
+- **Degraus 1 e 2:** o erro é medido entre negócios e indicativa nos dias do histórico; **degraus 3 a 6:** leave-one-out (o próprio papel fica sem negócios e sem indicativa).
 - **Sem cadastro:** CRI/CRA são precificados pelo fluxo equivalente na duration; sem taxa/PU, ou com lastro pulverizado, por um cronograma sintético (mensal com SAC e CPR no pulverizado).
 

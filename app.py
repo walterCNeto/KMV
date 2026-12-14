@@ -132,7 +132,8 @@ def carrega_marcacao(dm):
     C_ = json.load(open(os.path.join(BASE, 'src', 'aplicacoes', 'calibragem_spread.json'), encoding='utf-8'))
     P = le('marcacao_insumos')
     for c_ in ('evento', 'raiz', 'flags'): P[c_] = P[c_].fillna('')
-    return P, le('marcacao_fluxos'), le('marcacao_negocios'), le('curvas_credito'), C_, ettj
+    CS = le('marcacao_curva') if os.path.exists(os.path.join(HIST, f'marcacao_curva_{dm}.parquet')) else None
+    return P, le('marcacao_fluxos'), le('marcacao_negocios'), le('curvas_credito'), C_, ettj, CS
 
 def calculadora_marcacao():
     """Calculadora da aba Instrumentos. Em função: os nomes daqui (P, F, m...) não podem sobrescrever os globais das outras abas."""
@@ -147,7 +148,7 @@ def calculadora_marcacao():
         n_dias = int(c_[1].number_input('Janela de negócios n (dias úteis)', 1, 20, marc_mod.N_DIAS, key='mc_n'))
         filtro = float(c_[2].number_input('Filtro contra a indicativa (bps)', 10.0, 1000.0, marc_mod.FILTRO_BP, 10.0, key='mc_filtro'))
         minimo = int(c_[3].number_input('Mínimo de negócios', 1, 100, marc_mod.MIN_NEGOCIOS, key='mc_min'))
-        P, FX, NG, S_, C_, ettj = carrega_marcacao(dm)
+        P, FX, NG, S_, C_, ettj, CS_ = carrega_marcacao(dm)
         curva = juros.flat_forward(juros.curva_de_params(*ettj, dm))
         T_ = marc_mod.carrega_tolerancias(); U = P[marc_rod.universo_mask(P)]
         modo = st.radio('Papel', ['cadastrado', 'sem cadastro (informar)'], horizontal=True, key='mc_modo')
@@ -179,14 +180,13 @@ def calculadora_marcacao():
             alvo = marc_mod.alvo_sem_cadastro(P, U, rz, idx, isento, dur, sm, vna, lgd_q); neg = NG.iloc[:0]
         if F is None or not len(F): st.warning('Papel sem fluxo de caixa: ' + str(alvo.get('flags') or 'sem cadastro'))
         else:
-            m = marc_mod.marca(alvo, F, curva, neg, T_, dm, n=n_dias, filtro_bp=filtro, min_negocios=minimo)
+            m = marc_mod.marca(alvo, F, curva, neg, T_, dm, n=n_dias, filtro_bp=filtro, min_negocios=minimo, curva_spread=CS_)
             nv = lambda v, d=3: '–' if v is None or not np.isfinite(v) else fmt.num(v, d)
             cartoes([('Taxa em % do DI', nv(m['taxa_pct_di']) + ('%' if np.isfinite(m['taxa_pct_di']) else ''), ''), (f'Taxa na forma do papel ({alvo["indexador"]})', nv(m['taxa_pct']), ''),
                      ('PU', nv(m['pu']), ''), ('% do PU par', nv(m['pct_par']), '')])
-            if not m['nivel']:
-                st.info('Sem marcação: não há negócios nem taxa indicativa do papel, outro papel do emissor no mesmo indexador, cinco comparáveis que passem no filtro de qualidade '
-                        'nem modelo estrutural (o devedor não está na base KMV ou não tem ações).')
-            cartoes([('Nível / método', m['metodo'], ''), ('Faixa de incerteza (p90)', f'±{nv(m["p90_bps"], 1)} bps · ±{nv(m["faixa_pu"])} PU', f'PU {nv(m["pu_min"])} a {nv(m["pu_max"])}'),
+            if not m['degrau']: st.info(m['metodo'][0].upper() + m['metodo'][1:] + '.')
+            if m['aviso']: st.warning(m['aviso'])
+            cartoes([('Degrau / método', m['metodo'], f'nível CPC 46: {m["nivel_cpc46"] or "–"}'), ('Faixa de incerteza (p90)', f'±{nv(m["p90_bps"], 1)} bps · ±{nv(m["faixa_pu"])} PU', f'PU {nv(m["pu_min"])} a {nv(m["pu_max"])}'),
                      ('Spread equivalente (bps)', nv(m['spread_bps'], 1), ''), ('Diferença contra o modelo', f'{nv(m["dif_modelo_pu"])} PU · {nv(m["dif_modelo_bps"], 1)} bps', f'preço de modelo {nv(m["pu_modelo"])}')])
             pesos_ = '' if not np.isfinite(m['peso_comparaveis']) else f' Pesos: comparáveis {nv(m["peso_comparaveis"])}, modelo {nv(m["peso_modelo"])}.'
             st.caption(f'Negócios usados na janela: {m["n_negocios"]}. Comparáveis: {m["n_comparaveis"]}. Outros papéis do emissor: {m["n_emissor"]}. Dispersão: {nv(m["dispersao_bps"], 1)} bps.{pesos_}')
@@ -215,7 +215,7 @@ def calculadora_marcacao():
             if len(neg):
                 st.dataframe(neg.sort_values('data', ascending=False)[['data', 'quantidade', 'pu_medio', 'n_negocios', 'volume', 'classe', 'spread_bps']].rename(columns={'data': 'Data', 'quantidade': 'Quantidade',
                              'pu_medio': 'PU médio', 'n_negocios': 'Negócios', 'volume': 'Volume (R$)', 'classe': 'Classificação', 'spread_bps': 'Spread (bps)'})
-                             .style.format({'PU médio': '{:,.3f}', 'Volume (R$)': '{:,.2f}', 'Spread (bps)': '{:.3f}', 'Quantidade': '{:,.0f}', 'Negócios': '{:.0f}'}, decimal=',', thousands='.'),
+                             .style.format({'PU médio': '{:,.3f}', 'Volume (R$)': '{:,.2f}', 'Spread (bps)': '{:.3f}', 'Quantidade': '{:,.0f}', 'Negócios': '{:.0f}'}, decimal=',', thousands='.', na_rep='–'),
                              hide_index=True, width='stretch', height=220)
             if alvo.get('flags'): st.caption(f'Observações: {alvo["flags"]}')
 
@@ -823,7 +823,7 @@ with tabs[11]:
                               'mediana_abs_residuo_bp': 'Resíduo mediano (bp do PU)'}), ['Empates (%)', 'Spearman', 'KS', 'Resíduo mediano (bp do PU)']), hide_index=True, width='stretch')
         BH = le('backtest_hierarquia_resumo')
         if BH is not None:
-            st.markdown('**Backtest da hierarquia de marcação** (a partir do nível 3; erro em bps de spread)')
+            st.markdown('**Backtest da hierarquia de marcação** (a partir do degrau 3; erro em bps de spread)')
             c_ = st.columns(3)
             cl = c_[0].selectbox('Tratamento', list(BH.classe.unique()), index=list(BH.classe.unique()).index('tributado'), key='bh_classe')
             co = c_[1].selectbox('Corte', list(BH.corte.unique()), key='bh_corte'); am = c_[2].selectbox('Amostra', list(BH.amostra.unique()), key='bh_amostra')

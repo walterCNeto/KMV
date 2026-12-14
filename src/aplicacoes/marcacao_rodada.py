@@ -1,6 +1,6 @@
 """Rodada da marcação (chamada por run_aplicacoes.py): monta os insumos de cada papel na data-base, converte os negócios em spread, repete o leave-one-out com a hierarquia
 (gera a tabela de erros), marca os papéis e grava em saida/historico/:
-  marcacao_<data>.csv e laudos_marcacao_<data>.txt; marcacao_insumos_/marcacao_fluxos_/marcacao_negocios_<data>.parquet (lidos pela calculadora do app);
+  marcacao_<data>.csv, marcacao_distribuicao_<data>.csv e laudos_marcacao_<data>.txt; marcacao_insumos_/fluxos_/negocios_/curva_<data>.parquet (lidos pela calculadora do app);
   backtest_hierarquia_<data>.csv e backtest_hierarquia_resumo_<data>.csv; e src/aplicacoes/tolerancias_marcacao.csv."""
 import os
 import numpy as np, pandas as pd
@@ -8,7 +8,7 @@ from aplicacoes import calibra_spread as cal, consistencia as cons, cri_cra, deb
 
 JANELA_NEGOCIOS = 20      # dias úteis convertidos em spread (teto do n da calculadora)
 NOMINAL_SEM_VNA = 1000.0
-ARQUIVOS = ('marcacao_insumos', 'marcacao_fluxos', 'marcacao_negocios')
+ARQUIVOS = ('marcacao_insumos', 'marcacao_fluxos', 'marcacao_negocios', 'marcacao_curva')
 
 # ------------------------------------------------------------------ papéis
 def _emissores(E):
@@ -43,14 +43,13 @@ def papeis_cri_cra(t, data, curva, lgd, cpr=mc.CPR):
     for x in t.drop_duplicates('papel').itertuples():
         idx = x.indexador; flags = []
         y = x.taxa_indicativa
-        if idx == 'outro' and not str(x.indice).strip() and y > 12: idx = 'PRE'; flags.append('índice em branco na ANBIMA: tratado como prefixado pelo nível da taxa')
         pu_par = x.pu / x.pct_par * 100 if x.pu > 0 and x.pct_par > 0 else np.nan
         pulverizado = not str(x.devedor).strip() or 'PULVERIZ' in str(x.devedor).upper()
         r = dict(papel=x.papel, tipo='CRI/CRA', emissor=x.devedor, cnpj=x.cnpj_emissor if isinstance(x.cnpj_emissor, str) else '', indexador=idx, incentivada=True, especie='quirografaria',
                  lgd=lgd['quirografaria'], vencimento=f'{x.vencimento:%d/%m/%Y}' if pd.notna(x.vencimento) else '', taxa_indicativa=y, pu_anbima=x.pu, duration=x.duration_anos, pu_par=pu_par,
-                 evento='', flags=flags, sem_vna=False)
+                 evento='', flags=flags, sem_vna=False, indice=str(x.indice).strip())
         try:
-            if idx not in mc.IDX: raise ValueError('indexador não informado')
+            if idx not in mc.IDX: raise ValueError('indexador não precificado' if str(x.indice).strip() else 'indexador não cadastrado')
             if x.pu > 0 and x.duration_anos > 0 and np.isfinite(y) and not pulverizado:
                 F = preco.bullet(x.pu, x.duration_anos, idx, data, curva, y / 100); flags.append('fluxo equivalente na duration (sem cronograma público)')
             else:
@@ -74,7 +73,7 @@ def completa(linhas, E, curva, r, lgd, z, C, porte, valor):
     for col, atr, vazio in (('cnpj_kmv', 'cnpj', None), ('setor', 'setor', None), ('grau', 'grau', None), ('em_default', 'em_default', False)):
         P[col] = [getattr(v, atr) if v is not None else vazio for v in e]
     P['em_default'] = P.em_default.astype(bool); P['classe'] = [mc.classe(i) for i in P.incentivada]; P['grupo'] = P.indexador.map(cal.GRUPOS)
-    P['spread_ind'] = [1e4 * db.spread_credito(i, y, t, curva) for i, y, t in zip(P.indexador, P.taxa_indicativa, P.duration)]
+    P['spread_ind'] = [1e4 * db.spread_credito(i, y, t, curva) if i in mc.IDX else np.nan for i, y, t in zip(P.indexador, P.taxa_indicativa, P.duration)]
     m = P.cnpj_kmv.notna() & P.grupo.notna() & (P.duration > 0)
     x = P[m].rename(columns={'duration': 'duration_anos'}).assign(spread_mercado=lambda t: (t.spread_ind / 1e4).fillna(0.01))
     P['s_modelo'] = np.nan
@@ -117,7 +116,7 @@ def negocios_em_spread(N, P, fluxos, d, snd, agenda, data, dias, cri_hist, cdi, 
     linha = lambda x, p: next(x.to_frame().T.rename_axis('papel').reset_index().itertuples())
     for (papel, dia_), g in N.groupby(['papel', 'data']):
         p = I.loc[papel]
-        if p.get('sem_vna') == True: continue
+        if p.get('sem_vna') == True or p.get('em_default') == True: continue      # default não usa spread
         t = pd.Timestamp(dia_); k = t if t in curvas else proximo(t); c = curvas[k]; F = None
         try:
             if p.tipo == 'debênture':
@@ -137,10 +136,11 @@ def negocios_em_spread(N, P, fluxos, d, snd, agenda, data, dias, cri_hist, cdi, 
             else: y = np.nan
             if np.isfinite(y): ind.append(dict(papel=papel, data=dia_, spread_ind=1e4 * db.spread_credito(p.indexador, y, p.duration, c)))
     N['spread_bps'] = s
-    return N.dropna(subset=['spread_bps']).reset_index(drop=True), pd.DataFrame(ind, columns=['papel', 'data', 'spread_ind'])
+    default = set(I.index[I.em_default == True]) if 'em_default' in I else set()      # ficam sem spread: valem pelo PU
+    return N[N.spread_bps.notna() | N.papel.isin(default)].reset_index(drop=True), pd.DataFrame(ind, columns=['papel', 'data', 'spread_ind'])
 
 def erros_negocios(N, ind, P, n=mc.N_DIAS, filtro_bp=mc.FILTRO_BP, min_negocios=mc.MIN_NEGOCIOS):
-    """Erros dos níveis 1 e 2 contra o que o mercado mostrou: (1) média filtrada dos negócios da janela terminada em cada dia do histórico − indicativa do dia; (2) média dos
+    """Erros dos degraus 1 e 2 contra o que o mercado mostrou: (1) média filtrada dos negócios da janela terminada em cada dia do histórico − indicativa do dia; (2) média dos
     negócios do dia, sem filtro, − indicativa do dia."""
     I = P.set_index('papel'); G = {k: g for k, g in N.groupby('papel')}; E = []
     for x in ind.itertuples():
@@ -154,10 +154,20 @@ def erros_negocios(N, ind, P, n=mc.N_DIAS, filtro_bp=mc.FILTRO_BP, min_negocios=
 
 # ------------------------------------------------------------------ backtest da hierarquia
 BT_METODOS = {'emissor': '(a) mesmo emissor', 'comp_orig': '(b) comparáveis sem filtro', 'comp': '(b) comparáveis com filtro', 'modelo': '(c) modelo', 'comb': '(4) combinação b + c',
-              'hier': 'hierarquia a partir do nível 3'}
+              'curva': '(6) curva de spread', 'curva_emissor': '(6) curva, sem o próprio emissor', 'hier': 'hierarquia a partir do degrau 3'}
 
-def backtest(P, d, E, r, lgd, z, porte=None):
-    """Leave-one-out a partir do nível 3 (o próprio papel fica escondido: sem negócios e sem indicativa). (por papel, tabela de erros dos métodos).
+def base_curva(P, N, data):
+    """Papéis marcados nos degraus 1 a 3 (sem default nem evento extraordinário): a base da curva de spread do degrau 6."""
+    G = {k: g for k, g in N.groupby('papel')}; vazia = mc.carrega_tolerancias(''); linhas = []
+    for x in P.to_dict('records'):
+        if x['em_default'] or x['evento'] or not isinstance(x['grupo'], str) or not x['duration'] > 0: continue
+        h = mc.hierarquia(x, G.get(x['papel']), vazia, data)
+        if h['degrau'] in ('1', '2', '3') and np.isfinite(h['spread_bps']):
+            linhas.append(dict({k: x[k] for k in ('papel', 'raiz', 'grupo', 'classe', 'grau', 'setor', 'duration')}, faixa_duration=mc.faixa_duration(x['duration']), spread_bps=h['spread_bps']))
+    return pd.DataFrame(linhas, columns=mc.COLUNAS_CURVA)
+
+def backtest(P, d, E, r, lgd, z, porte=None, curva_spread=None):
+    """Leave-one-out a partir do degrau 3 (o próprio papel fica escondido: sem negócios e sem indicativa). (por papel, tabela de erros dos métodos).
     Os pesos da combinação de cada papel saem dos erros dos OUTROS emissores."""
     u = P[universo_mask(P)].copy()
     cols = ['papel', 'cnpj_emissor', 'cnpj_kmv', 'especie', 'incentivada', 'indexador', 'duration_anos', 'spread_mercado']
@@ -170,7 +180,9 @@ def backtest(P, d, E, r, lgd, z, porte=None):
     u['pred_emissor'] = [mc.mesmo_emissor(U, x)[0] for x in u.to_dict('records')]
     u['pred_comp'] = [mc.comparaveis(U, x)[0] for x in u.to_dict('records')]
     u['pred_comp_orig'] = [mc.comparaveis(U, x, filtro=False)[0] for x in u.to_dict('records')]
-    for m in ('emissor', 'comp', 'comp_orig', 'modelo'): u[f'erro_{m}'] = u[f'pred_{m}'] - u.spread_ind
+    u['pred_curva'] = [mc.spread_curva(curva_spread, x)[0] for x in u.to_dict('records')]
+    u['pred_curva_emissor'] = [mc.spread_curva(curva_spread, x, sem_emissor=True)[0] for x in u.to_dict('records')]
+    for m in ('emissor', 'comp', 'comp_orig', 'modelo', 'curva', 'curva_emissor'): u[f'erro_{m}'] = u[f'pred_{m}'] - u.spread_ind
 
     comum = u.erro_comp.notna() & u.erro_modelo.notna()
     longo = lambda T, m, col: T[['classe', 'faixa_papeis', 'faixa_valor']].assign(metodo=m, erro_bp=T[col])
@@ -183,23 +195,23 @@ def backtest(P, d, E, r, lgd, z, porte=None):
             u.loc[i, ['peso_comp', 'peso_modelo']] = mc.pesos(np.nan if b is None else b.mse, np.nan if c is None else c.mse, np.isfinite(x.pred_comp), np.isfinite(x.pred_modelo))
     comb = u.peso_comp * u.pred_comp.fillna(0) + u.peso_modelo * u.pred_modelo.fillna(0)
     u['pred_comb'] = comb.where(u.pred_comp.notna() | u.pred_modelo.notna())
-    u['pred_hier'] = u.pred_emissor.fillna(u.pred_comb)
-    u['nivel'] = np.select([u.pred_emissor.notna(), u.pred_comp.notna(), u.pred_modelo.notna()], [3, 4, 5], 0)
+    u['pred_hier'] = u.pred_emissor.fillna(u.pred_comb).fillna(u.pred_curva)
+    u['degrau'] = np.select([u.pred_emissor.notna(), u.pred_comp.notna(), u.pred_modelo.notna(), u.pred_curva.notna()], ['3', '4', '5', '6'], '')
     for m in ('comb', 'hier'): u[f'erro_{m}'] = u[f'pred_{m}'] - u.spread_ind
 
     partes = [longo(u, 'emissor', 'erro_emissor'), longo(u, 'comparaveis', 'erro_comp'), longo(u, 'modelo', 'erro_modelo'), longo(u[u.pred_comp.notna()], 'combinacao', 'erro_comb'),
-              longo(u[comum], 'comparaveis_comum', 'erro_comp'), longo(u[comum], 'modelo_comum', 'erro_modelo')]
-    cols = ['papel', 'tipo', 'emissor', 'cnpj', 'raiz', 'classe', 'indexador', 'duration', 'grau', 'setor', 'papeis_emissor', 'faixa_papeis', 'faixa_valor', 'spread_ind', 'nivel', 'peso_comp',
+              longo(u[comum], 'comparaveis_comum', 'erro_comp'), longo(u[comum], 'modelo_comum', 'erro_modelo'), longo(u, 'curva', 'erro_curva')]
+    cols = ['papel', 'tipo', 'emissor', 'cnpj', 'raiz', 'classe', 'indexador', 'duration', 'grau', 'setor', 'papeis_emissor', 'faixa_papeis', 'faixa_valor', 'spread_ind', 'degrau', 'peso_comp',
             'peso_modelo'] + [f'{p}_{m}' for p in ('pred', 'erro') for m in BT_METODOS]
     return u[cols].reset_index(drop=True), pd.concat(partes, ignore_index=True)
 
 def backtest_resumo(B):
-    """Mediana e p90 do |erro| por método, por nível da hierarquia e por faixa de liquidez, na cobertura de cada método e na amostra comum a (b) com filtro e (c)."""
+    """Mediana e p90 do |erro| por método, por degrau da hierarquia e por faixa de liquidez, na cobertura de cada método e na amostra comum a (b) com filtro e (c)."""
     linhas = []
     for cls, Bc in B.groupby('classe'):
         amostras = (('cobertura própria', Bc), ('comum (b com filtro e c)', Bc[Bc.erro_comp.notna() & Bc.erro_modelo.notna()]))
         for amostra, x in amostras:
-            for corte, col in (('total', None), ('nível', 'nivel'), ('papéis do emissor', 'faixa_papeis'), ('valor de mercado', 'faixa_valor')):
+            for corte, col in (('total', None), ('degrau', 'degrau'), ('papéis do emissor', 'faixa_papeis'), ('valor de mercado', 'faixa_valor')):
                 for faixa_, g in ([('todos', x)] if col is None else x.groupby(col)):
                     for m, nome in BT_METODOS.items():
                         e = g[f'erro_{m}'].dropna().abs()
@@ -207,7 +219,8 @@ def backtest_resumo(B):
     return pd.DataFrame(linhas)
 
 # ------------------------------------------------------------------ marcação
-COLUNAS = ['data', 'papel', 'tipo', 'emissor', 'cnpj', 'indexador', 'classe', 'vencimento', 'duration', 'grau', 'setor', 'nivel', 'metodo', 'peso_comparaveis', 'peso_modelo', 'n_negocios',
+COLUNAS = ['data', 'papel', 'tipo', 'emissor', 'cnpj', 'indexador', 'classe', 'vencimento', 'duration', 'grau', 'setor', 'degrau', 'nivel_cpc46', 'metodo', 'peso_comparaveis', 'peso_modelo', 'n_negocios',
+           'dias_com_negocio', 'volume_janela', 'pct_intragrupo', 'celula_curva', 'n_celula', 'sem_vna',
            'n_comparaveis', 'n_emissor', 'dispersao_bps', 'spread_bps', 'taxa_pct', 'taxa_pct_di', 'taxa_di_mais', 'pu', 'pu_par', 'pct_par', 'p90_bps', 'pu_min', 'pu_max', 'faixa_pu',
            'pu_modelo', 'dif_modelo_pu', 'dif_modelo_bps', 'faixa_papeis', 'faixa_valor', 'flags']
 
@@ -216,9 +229,17 @@ def marca_todos(P, fluxos, N, T, data, curva, **par):
     for x in P.to_dict('records'):
         m = mc.marca(x, fluxos.get(x['papel']), curva, G.get(x['papel']), T, data, **par)
         r = dict(x, data=data, **m); flags = list(x['flags']) if isinstance(x['flags'], list) else [x['flags']] if x['flags'] else []
-        if not m['nivel']: flags.append('sem negócios, indicativa, pares ou modelo' if x['papel'] in fluxos else 'sem fluxo de caixa')
+        if m['aviso']: flags.append(m['aviso'])
         r['flags'] = '; '.join(flags); linhas.append(r)
-    return pd.DataFrame(linhas)[COLUNAS]
+    out = pd.DataFrame(linhas).reindex(columns=COLUNAS)
+    out['nivel_cpc46'] = out.nivel_cpc46.astype('Int64'); out['sem_vna'] = out.sem_vna == True
+    return out
+
+def distribuicao(M):
+    """Papéis por degrau (método) e por nível do CPC 46, com os totais."""
+    niv = M.nivel_cpc46.map(lambda v: 'sem nível' if pd.isna(v) else f'nível {int(v)}')
+    t = pd.crosstab(M.metodo, niv, margins=True, margins_name='total')
+    return t.rename_axis(columns=None).reset_index().rename(columns={'metodo': 'degrau'})
 
 def roda(base, hist, data, d, Rd, snd, agenda, dias, cri, N, E, r, lgd, z, C, porte, valor, cdi, ipca, tolerancias=mc.TOLERANCIAS):
     """Tudo de uma data-base. agenda: com os eventos desde o início da janela de negócios. Devolve dict(marcacao, insumos, backtest, resumo, tolerancias, negocios)."""
@@ -231,10 +252,11 @@ def roda(base, hist, data, d, Rd, snd, agenda, dias, cri, N, E, r, lgd, z, C, po
     f = os.path.join(hist, cri_cra.HISTORICO); cri_hist = pd.read_parquet(f) if os.path.exists(f) else None
     if N is not None: N, ind = negocios_em_spread(N, P, fluxos, d, snd, agenda, data, dias, cri_hist, cdi, ipca)
     else: N, ind = pd.DataFrame(columns=['papel', 'data', 'spread_bps', 'volume', 'n_negocios']), pd.DataFrame(columns=['papel', 'data', 'spread_ind'])
-    B, erros = backtest(P, d, E, r, lgd, z, porte)
+    CS = base_curva(P, N, data)
+    B, erros = backtest(P, d, E, r, lgd, z, porte, CS)
     T = mc.tabela_erros(pd.concat([erros, erros_negocios(N, ind, P)[erros.columns]], ignore_index=True))
     T.round(6).to_csv(tolerancias, index=False)
-    M = marca_todos(P, fluxos, N, T, data, curva)
+    M = marca_todos(P, fluxos, N, T, data, curva, curva_spread=CS)
     out = lambda nome, ext: os.path.join(hist, f'{nome}_{data}.{ext}')
     M.to_csv(out('marcacao', 'csv'), index=False)
     with open(out('laudos_marcacao', 'txt'), 'w', encoding='utf-8') as h: h.write('\n\n'.join(mc.laudo(x) for x in M.to_dict('records')) + '\n')
@@ -242,35 +264,37 @@ def roda(base, hist, data, d, Rd, snd, agenda, dias, cri, N, E, r, lgd, z, C, po
     F = pd.concat([v[['data', 't', 'saldo_antes', 'juros', 'amortizacao', 'total']].assign(papel=k) for k, v in fluxos.items()], ignore_index=True)
     F.to_parquet(out('marcacao_fluxos', 'parquet'), index=False)
     N.to_parquet(out('marcacao_negocios', 'parquet'), index=False)
+    CS.to_parquet(out('marcacao_curva', 'parquet'), index=False)
+    distribuicao(M).to_csv(out('marcacao_distribuicao', 'csv'), index=False)
     BR = backtest_resumo(B); B.to_csv(out('backtest_hierarquia', 'csv'), index=False); BR.to_csv(out('backtest_hierarquia_resumo', 'csv'), index=False)
-    return dict(marcacao=M, insumos=P, backtest=B, resumo=BR, tolerancias=T, negocios=N)
+    return dict(marcacao=M, insumos=P, backtest=B, resumo=BR, tolerancias=T, negocios=N, curva_spread=CS)
 
 def relatorio(o, p, tab, carteira_ids=None):
-    """Seções do relatório: backtest da hierarquia, exemplos e distribuição dos níveis."""
+    """Seções do relatório: backtest da hierarquia, exemplos e distribuição por degrau e nível CPC 46."""
     BR, M, B = o['resumo'], o['marcacao'], o['backtest']
-    p('\n== 12. Backtest da hierarquia (leave-one-out a partir do nível 3; |erro| em bps de spread) ==')
+    p('\n== 12. Backtest da hierarquia (leave-one-out a partir do degrau 3; |erro| em bps de spread) ==')
     for cls in BR.classe.unique():
-        p(f'{cls}: {int((B.classe == cls).sum())} papéis; níveis {B[B.classe == cls].nivel.value_counts().sort_index().to_dict()}')
+        p(f'{cls}: {int((B.classe == cls).sum())} papéis; degraus {B[B.classe == cls].degrau.value_counts().sort_index().to_dict()}')
         for amostra in BR.amostra.unique():
             p(f'  amostra: {amostra}'); tab(BR[(BR.classe == cls) & (BR.amostra == amostra) & (BR.corte == 'total')][['metodo', 'n', 'mediana_abs_bp', 'p90_abs_bp']])
-        for corte in ('nível', 'papéis do emissor', 'valor de mercado'):
+        for corte in ('degrau', 'papéis do emissor', 'valor de mercado'):
             p(f'  por {corte} (cobertura própria):'); tab(BR[(BR.classe == cls) & (BR.amostra == 'cobertura própria') & (BR.corte == corte)][['faixa', 'metodo', 'n', 'mediana_abs_bp', 'p90_abs_bp']])
     p('\n== 13. Marcação a mercado ==')
-    p(f'{len(M)} papéis; negócios convertidos em spread: {len(o["negocios"])} linhas de {o["negocios"].papel.nunique()} papéis')
-    T = o['tolerancias']; p('p90 do |erro| por método (todas as faixas; níveis 1 e 2 contra a indicativa e os negócios):')
+    conv = o['negocios'].dropna(subset=['spread_bps']); p(f'{len(M)} papéis; negócios convertidos em spread: {len(conv)} linhas de {conv.papel.nunique()} papéis')
+    T = o['tolerancias']; p('p90 do |erro| por método (todas as faixas; degraus 1 e 2 contra a indicativa e os negócios):')
     tab(T[(T.faixa_papeis == 'todas') & (T.faixa_valor == 'todas')])
-    p('Distribuição dos níveis (todos os papéis):'); tab(M.groupby(['tipo', 'metodo']).size().rename('papeis').reset_index())
+    p('Distribuição por degrau e nível CPC 46 (todos os papéis):'); tab(distribuicao(M))
     if carteira_ids is not None:
         c = M[M.papel.isin(carteira_ids)]
-        p(f'Carteira consolidada ({len(c)} títulos):'); tab(c.metodo.value_counts().rename('papeis').rename_axis('nivel').reset_index().assign(pct=lambda t: 100 * t.papeis / len(c)))
-    p('10 exemplos:'); tab(exemplos(M)[['papel', 'tipo', 'indexador', 'taxa_pct', 'taxa_pct_di', 'pu', 'pct_par', 'metodo', 'p90_bps', 'faixa_pu', 'dif_modelo_bps']])
+        p(f'Carteira consolidada ({len(c)} títulos):'); tab(distribuicao(c))
+    p('10 exemplos:'); tab(exemplos(M)[['papel', 'tipo', 'indexador', 'taxa_pct', 'taxa_pct_di', 'pu', 'pct_par', 'metodo', 'nivel_cpc46', 'p90_bps', 'faixa_pu', 'dif_modelo_bps']])
 
 def exemplos(M, n=10):
-    """Debêntures, CRA e CRI cobrindo os níveis e indexadores, o de mais negócios primeiro em cada grupo."""
-    x = M[M.nivel > 0].sort_values(['n_negocios', 'papel'], ascending=[False, True])
+    """Debêntures, CRA e CRI cobrindo os degraus e indexadores, o de mais negócios primeiro em cada grupo."""
+    x = M[M.degrau != ''].sort_values(['n_negocios', 'papel'], ascending=[False, True])
     seg = np.where(x.tipo == 'debênture', 'debênture', np.where(x.papel.str.startswith('CRA'), 'CRA', 'CRI'))
     x = x.assign(seg=seg)
-    g = x.groupby(['nivel', 'seg'], sort=True).head(1)
+    g = x.groupby(['degrau', 'seg'], sort=True).head(1)
     g = pd.concat([g[g.seg != 'debênture'].groupby('seg').head(2), g[g.seg == 'debênture']])      # CRA e CRI sempre presentes
     resto = x[~x.papel.isin(g.papel)].groupby(['seg', 'indexador']).head(1)
-    return pd.concat([g, resto]).head(n).drop(columns='seg').sort_values(['tipo', 'nivel'], ascending=[False, True])
+    return pd.concat([g, resto]).head(n).drop(columns='seg').sort_values(['tipo', 'degrau'], ascending=[False, True])

@@ -2,6 +2,7 @@
 import os, sys
 import numpy as np, pandas as pd, pytest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
+import fontes
 from aplicacoes import consistencia as cons, debentures as db, juros, marcacao as mc, marcacao_rodada as mr, negocios, preco
 
 REF = pd.Timestamp('2026-12-11')
@@ -67,20 +68,20 @@ def test_pesos_somam_um_e_seguem_o_inverso_do_erro():
     assert mc.pesos(400.0, 100.0, tem_b=False) == (0.0, 1.0) and mc.pesos(400.0, np.nan, tem_c=False) == (1.0, 0.0)
     assert mc.pesos(np.nan, 100.0) == (0.5, 0.5) and mc.pesos(1.0, 1.0, False, False) == (0.0, 0.0)
 
-def test_a_hierarquia_desce_de_nivel():
+def test_a_hierarquia_desce_de_degrau():
     alvo = dict(spread_ind=200.0, s_emissor=220.0, s_comp=300.0, s_modelo=100.0, n_comp=7, classe='tributado', faixa_papeis='1', faixa_valor='sem ações')
     neg = _neg([('2026-12-10', 210.0, 10.0, 2), ('2026-12-11', 230.0, 10.0, 1)])
     T = _tabela()
     r = mc.hierarquia(alvo, neg, T, REF)
-    assert r['nivel'] == 1 and r['spread_bps'] == pytest.approx(220.0) and r['n_negocios'] == 3 and r['p90_bps'] == 10
-    assert mc.hierarquia(alvo, neg, T, REF, min_negocios=4)['nivel'] == 2
-    assert mc.hierarquia(alvo, neg, T, REF, n=1)['nivel'] == 2                          # só o negócio de 11/12 cabe na janela
-    assert mc.hierarquia(dict(alvo, spread_ind=np.nan), None, T, REF)['nivel'] == 3
+    assert r['degrau'] == '1' and r['spread_bps'] == pytest.approx(220.0) and r['n_negocios'] == 3 and r['p90_bps'] == 10
+    assert mc.hierarquia(alvo, neg, T, REF, min_negocios=4)['degrau'] == '2'
+    assert mc.hierarquia(alvo, neg, T, REF, n=1)['degrau'] == '2'                       # só o negócio de 11/12 cabe na janela
+    assert mc.hierarquia(dict(alvo, spread_ind=np.nan), None, T, REF)['degrau'] == '3'
     r = mc.hierarquia(dict(alvo, spread_ind=np.nan, s_emissor=np.nan), None, T, REF)
-    assert r['nivel'] == 4 and r['peso_comparaveis'] + r['peso_modelo'] == pytest.approx(1) and r['spread_bps'] == pytest.approx(0.2 * 300 + 0.8 * 100)
+    assert r['degrau'] == '4' and r['peso_comparaveis'] + r['peso_modelo'] == pytest.approx(1) and r['spread_bps'] == pytest.approx(0.2 * 300 + 0.8 * 100)
     r = mc.hierarquia(dict(alvo, spread_ind=np.nan, s_emissor=np.nan, s_comp=np.nan), None, T, REF)
-    assert r['nivel'] == 5 and r['spread_bps'] == 100 and r['peso_modelo'] == 1
-    assert mc.hierarquia(dict(alvo, spread_ind=np.nan, s_emissor=np.nan, s_comp=np.nan, s_modelo=np.nan), None, T, REF)['nivel'] == 0
+    assert r['degrau'] == '5' and r['spread_bps'] == 100 and r['peso_modelo'] == 1
+    assert mc.hierarquia(dict(alvo, spread_ind=np.nan, s_emissor=np.nan, s_comp=np.nan, s_modelo=np.nan), None, T, REF)['degrau'] == ''
 
 def _universo(n, grau='G3', dur=3.0, setor='x'):
     return pd.DataFrame(dict(papel=[f'P{i}' for i in range(n)], raiz=[f'{i:08d}' for i in range(n)], grupo='DI', classe='tributado', setor=setor, grau=grau, duration=dur,
@@ -114,8 +115,9 @@ def test_negocios_da_b3_leitura_e_parada():
     paginas = {1: [linha('LCA', 'A'), linha('DEB', 'D1')], 2: [linha('DEB', 'D2'), linha('CRA', 'C1'), linha('CCB', 'Z')], 3: [linha('CCB', 'Z2')]}
     lidas = []
     def pagina(data, p): lidas.append(p); return dict(columns=[dict(name=c) for c in cols], values=paginas[p], pageCount=50)
+    paginas[3] = [linha('CCB', 'Z2')]
     t = negocios.baixa_dia('2026-12-11', pagina)
-    assert t.papel.tolist() == ['D1', 'D2', 'C1'] and lidas == [1, 2] and t.data.iloc[0] == '2026-12-11' and t.liquidacao.iloc[0] == '2026-12-14' and t.n_negocios.sum() == 12
+    assert t.papel.tolist() == ['D1', 'D2', 'C1'] and lidas == [1, 2, 3] and t.attrs['coleta']['status'] == 'ok' and t.data.iloc[0] == '2026-12-11' and t.liquidacao.iloc[0] == '2026-12-14' and t.n_negocios.sum() == 12
 
 def test_sem_vna_os_negocios_nao_viram_taxa():
     P = pd.DataFrame(dict(papel=['X'], tipo=['CRI/CRA'], indexador=['IPCA+'], duration=[3.0], sem_vna=[True]))
@@ -124,6 +126,131 @@ def test_sem_vna_os_negocios_nao_viram_taxa():
     T = dict(taxas=pd.DataFrame(dict(papel=[])), curva=curva())
     x, ind = mr.negocios_em_spread(N, P, {'X': fluxo('IPCA+')}, d, pd.DataFrame(dict(papel=[])), vazio, '2026-12-11', {REF: T}, None, None, None)
     assert not len(x) and not len(ind)
+
+# ------------------------------------------------------------------ nível CPC 46
+def _alvo(**kw):
+    return dict(dict(papel='X', indexador='DI+', spread_ind=200.0, s_emissor=np.nan, s_comp=np.nan, s_modelo=np.nan, n_comp=0, classe='tributado', grupo='DI', faixa_papeis='1',
+                     faixa_valor='sem ações', duration=3.0, pu_par=1000.0, em_default=False, grau='G3', setor='x', raiz='99999999'), **kw)
+
+def _neg_pu(dias, volume=2e6, pu=900.0, classe='EXTRAGRUPO'):
+    return pd.DataFrame([dict(data=d, spread_bps=210.0, volume=volume / len(dias), n_negocios=2, pu_medio=pu, quantidade=10.0, classe=classe) for d in dias])
+
+def test_nivel_1_so_com_mercado_ativo():
+    T = _tabela(); tres = ['2026-12-09', '2026-12-10', '2026-12-11']
+    r = mc.hierarquia(_alvo(), _neg_pu(tres), T, REF)
+    assert (r['degrau'], r['nivel_cpc46'], r['dias_com_negocio']) == ('1', 1, 3) and r['volume_janela'] == pytest.approx(2e6)
+    assert mc.hierarquia(_alvo(), _neg_pu(tres[1:]), T, REF)['nivel_cpc46'] == 2                  # 2 de 5 dias < 60%
+    assert mc.hierarquia(_alvo(), _neg_pu(tres, volume=5e5), T, REF)['nivel_cpc46'] == 2          # volume abaixo do mínimo
+
+def test_nivel_cpc46_dos_demais_degraus():
+    T = _tabela(); sem = dict(spread_ind=np.nan)
+    casos = [(_alvo(), '2', 2), (_alvo(**sem, s_emissor=220.0), '3', 2), (_alvo(**sem, s_comp=300.0), '4', 2), (_alvo(**sem, s_comp=300.0, s_modelo=100.0), '4', 3),
+             (_alvo(**sem, s_modelo=100.0), '5', 3)]
+    for alvo, degrau, nivel in casos:
+        r = mc.hierarquia(alvo, None, T, REF)
+        assert (r['degrau'], r['nivel_cpc46']) == (degrau, nivel)
+
+# ------------------------------------------------------------------ degrau D
+def test_default_com_negocios_usa_o_pu_medio_e_nao_usa_spread():
+    N = _neg_pu(['2026-12-10', '2026-12-11'], pu=250.0, classe='INTRAGRUPO').assign(quantidade=[10.0, 30.0], pu_medio=[200.0, 300.0], spread_bps=np.nan)
+    r = mc.marca(_alvo(em_default=True, s_modelo=100.0), fluxo('DI+'), curva(), N, _tabela(), REF)
+    assert (r['degrau'], r['nivel_cpc46']) == ('D', 3) and r['pu'] == pytest.approx(275.0) and r['pct_par'] == pytest.approx(27.5) and r['pct_intragrupo'] == pytest.approx(100.0)
+    assert all(np.isnan(r[k]) for k in ('spread_bps', 'taxa_pct', 'taxa_pct_di', 'taxa_di_mais', 'p90_bps', 'pu_modelo'))
+
+def test_default_sem_negocios_vale_a_recuperacao_padrao_com_aviso():
+    r = mc.marca(_alvo(em_default=True), None, curva(), None, _tabela(), REF)
+    assert r['degrau'] == 'D' and r['pu'] == pytest.approx(mc.RECUPERACAO_PADRAO * 1000) and 'recuperação padrão' in r['aviso']
+    assert mc.marca(_alvo(em_default=True, pu_par=np.nan), None, curva(), None, _tabela(), REF)['degrau'] == ''
+
+def test_negocios_de_papel_em_default_ficam_sem_spread():
+    P = pd.DataFrame(dict(papel=['X'], tipo=['debênture'], indexador=['DI+'], duration=[3.0], em_default=[True]))
+    N = pd.DataFrame(dict(data=['2026-12-11'], papel=['X'], pu_medio=[250.0], volume=[1.0], n_negocios=[1], quantidade=[1.0]))
+    vazio = pd.DataFrame(dict(papel=[], data=[], evento=[])); d = pd.DataFrame(dict(papel=['X']))
+    x, ind = mr.negocios_em_spread(N, P, {}, d, pd.DataFrame(dict(papel=[])), vazio, '2026-12-11', {REF: dict(taxas=pd.DataFrame(dict(papel=[])), curva=curva())}, None, None, None)
+    assert len(x) == 1 and np.isnan(x.spread_bps.iloc[0]) and not len(ind)
+
+# ------------------------------------------------------------------ CRI/CRA sem indexador
+def test_cri_sem_indice_nao_vira_prefixado():
+    t = pd.DataFrame([dict(papel='CRA1', indexador='outro', indice='', taxa_indicativa=15.0, pu=990.0, pct_par=99.0, devedor='X', cnpj_emissor='', duration_anos=2.0,
+                           vencimento=pd.Timestamp('2029-01-15'))])
+    linhas, fluxos = mr.papeis_cri_cra(t, '2026-12-11', curva(), dict(quirografaria=0.7))
+    x = linhas[0]
+    assert x['indexador'] == 'outro' and not fluxos and 'indexador não cadastrado' in x['flags']
+    r = mc.marca(dict(_alvo(), **x), None, curva(), _neg_pu(['2026-12-09', '2026-12-10', '2026-12-11']), _tabela(), REF)
+    assert r['degrau'] == '' and r['nivel_cpc46'] is None and r['metodo'] == 'sem marcação: indexador não cadastrado' and np.isnan(r['pu'])
+
+# ------------------------------------------------------------------ degrau 6: curva de spread
+def _base(linhas):
+    return pd.DataFrame([dict(papel=f'B{i}', raiz=f'{i:08d}', grupo='DI', classe='tributado', grau=g, setor=s, duration=d, faixa_duration=mc.faixa_duration(d), spread_bps=v)
+                         for i, (g, s, d, v) in enumerate(linhas)], columns=mc.COLUNAS_CURVA)
+
+def test_curva_de_spread_agrega_celulas_pequenas():
+    B = _base([('G3', 'x', 3.0, 100.0)] * 5 + [('G5', 'x', 3.0, 400.0)] * 3 + [('G5', 'y', 3.0, 900.0)] * 6)
+    assert mc.spread_curva(B, _alvo())[::3] == (100.0, 'rating, setor e duration')
+    assert mc.spread_curva(B, _alvo(grau='G5'))[::3] == (100.0, 'setor e duration')            # 3 papéis na célula: vale o setor (8)
+    assert mc.spread_curva(B, _alvo(setor='z'))[::3] == (400.0, 'duration')                    # setor sem papéis: geral na faixa de duration
+    assert mc.spread_curva(B, _alvo(duration=10.0))[1::2] == (14, 'todos')
+    assert np.isnan(mc.spread_curva(B, _alvo(grupo='PRE'))[0])
+    so = _base([('G3', 'x', 3.0, v) for v in (1.0, 2.0, 3.0, 4.0, 5.0, 600.0)])
+    assert mc.spread_curva(so, _alvo(papel='B5'))[:2] == (3.0, 5)                              # o próprio papel fica fora
+
+def test_degrau_6_so_quando_nada_mais_serve():
+    B = _base([('G3', 'x', 3.0, 150.0)] * 6); sem = _alvo(spread_ind=np.nan, grau=None, setor=None)
+    r = mc.marca(sem, fluxo('DI+'), curva(), None, _tabela(), REF, curva_spread=B)
+    assert (r['degrau'], r['nivel_cpc46'], r['spread_bps'], r['celula_curva'], r['n_celula']) == ('6', 3, 150.0, 'duration', 6) and r['pu'] > 0
+    assert mc.hierarquia(_alvo(spread_ind=np.nan, s_modelo=100.0), None, _tabela(), REF, curva_spread=B)['degrau'] == '5'
+    assert mc.hierarquia(sem, None, _tabela(), REF)['degrau'] == ''
+
+def test_backtest_resumo_inclui_a_curva():
+    B = pd.DataFrame(dict(classe='tributado', degrau=['3', '6'], faixa_papeis='1', faixa_valor='sem ações', **{f'erro_{m}': [10.0, 20.0] for m in mr.BT_METODOS}))
+    R = mr.backtest_resumo(B)
+    assert {'(6) curva de spread', '(6) curva, sem o próprio emissor'} <= set(R.metodo) and set(R[R.corte == 'degrau'].faixa) == {'3', '6'}
+
+def test_distribuicao_por_degrau_e_nivel():
+    M = pd.DataFrame(dict(metodo=['a', 'a', 'b'], nivel_cpc46=pd.array([1, 2, None], dtype='Int64')))
+    t = mr.distribuicao(M).set_index('degrau')
+    assert t.loc['a', 'nível 1'] == 1 and t.loc['b', 'sem nível'] == 1 and t.loc['total', 'total'] == 3
+
+# ------------------------------------------------------------------ laudo
+def test_laudo_tem_limitacoes():
+    base = dict(papel='X', tipo='CRI/CRA', data='2026-12-11', classe='isento', flags='', degrau='1', pct_intragrupo=40.0, sem_vna=True, nivel_cpc46=pd.NA)
+    t = mc.laudo(base)
+    assert 'Limitações:' in t and 'INTRAGRUPO: 40.0% do volume' in t and 'PU é indicativo' in t and 'nível CPC 46: -' in t
+    assert 'PU é indicativo' not in mc.laudo(dict(base, sem_vna=False, pct_intragrupo=np.nan))
+
+# ------------------------------------------------------------------ completude da coleta B3
+COLS = ['TradeDate', 'TckrSymb', 'InstrumentCode', 'SettlementDt', 'Quantity', 'Minimum', 'Average', 'Maximum', 'NumberOfTrades', 'Volume', 'BusinessClass']
+
+def _servidor(paginas, total=None, lidas=None):
+    def linha(tipo, papel): return ['2026-12-11', papel, tipo, '2026-12-14', 1, 1.0, 1.0, 1.0, 1, 1.0, 'EXTRAGRUPO']
+    def pagina(data, p):
+        if lidas is not None: lidas.append(p)
+        return dict(columns=[dict(name=c) for c in COLS], values=[linha(*x) for x in paginas.get(p, [])], pageCount=total or len(paginas))
+    return pagina
+
+def test_paginacao_nao_para_com_papeis_restantes():
+    """A página 1 parece encerrar a coleta (ordenada e já abaixo de CRA), mas há DEB e CRI adiante: tudo tem de ser lido."""
+    paginas = {1: [('DEB', 'D1'), ('CCB', 'Z')], 2: [('DEB', 'D2')], 3: [('CCB', 'Z1')], 4: [('CRI', 'R1')]}
+    t = negocios.baixa_dia('2026-12-11', _servidor(paginas))
+    assert set(t.papel) == {'D1', 'D2', 'R1'}
+    c = t.attrs['coleta']
+    assert c['status'].startswith('parada reprovada') and c['paginas_lidas'] == 4 and c['papeis_apos_parada'] == 2 and (c['papeis_deb'], c['papeis_cri']) == (2, 1)
+
+def test_pagina_vazia_antes_do_fim_e_coleta_incompleta():
+    with pytest.raises(fontes.SemDado, match='incompleta'):
+        negocios.baixa_dia('2026-12-11', _servidor({1: [('DEB', 'D1')]}, total=5))
+
+def test_atualiza_grava_log_e_completa_dia_truncado(tmp_path):
+    base = str(tmp_path); hist = tmp_path / 'saida' / 'historico'
+    completo = negocios.baixa_dia('2026-12-11', _servidor({1: [('DEB', 'D1'), ('DEB', 'D2')], 2: [('CCB', 'Z')]}))
+    def baixa(d):
+        if d != REF: raise fontes.SemDado('sem')
+        return completo.copy()
+    hist.mkdir(parents=True); completo.iloc[:1].to_parquet(hist / negocios.ARQUIVO, index=False)      # gravado truncado
+    negocios.atualiza(base, '2026-12-12', janela=1, log=lambda *a: None, baixa=baixa)
+    assert set(pd.read_parquet(hist / negocios.ARQUIVO).papel) == {'D1', 'D2'}
+    L = pd.read_csv(hist / negocios.LOG_COLETA).set_index('data').loc['2026-12-11']
+    assert L.status == 'dia completado' and (L.papeis_gravados_antes, L.papeis_coletados) == (1, 2)
 
 # ------------------------------------------------------------------ PLA sem carry
 def _caso(idx, cupom_em=None):
