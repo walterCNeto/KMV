@@ -169,21 +169,27 @@ def test_negocios_de_papel_em_default_ficam_sem_spread():
     x, ind = mr.negocios_em_spread(N, P, {}, d, pd.DataFrame(dict(papel=[])), vazio, '2026-12-11', {REF: dict(taxas=pd.DataFrame(dict(papel=[])), curva=curva())}, None, None, None)
     assert len(x) == 1 and np.isnan(x.spread_bps.iloc[0]) and not len(ind)
 
-def test_intragrupo_nao_conta_para_mercado_ativo():
+def test_degrau_1_usa_so_extragrupo():
     T = _tabela(); tres = ['2026-12-09', '2026-12-10', '2026-12-11']
-    misto = pd.concat([_neg_pu(tres, volume=9e6, classe='INTRAGRUPO'), _neg_pu(tres, volume=2e6)], ignore_index=True)
-    r = mc.hierarquia(_alvo(), misto, T, REF)
-    assert (r['nivel_cpc46'], r['nivel_cpc46_com_intragrupo'], r['dias_extra']) == (1, 1, 3) and r['volume_extra'] == pytest.approx(2e6) and r['volume_janela'] == pytest.approx(11e6)
-    pouco = pd.concat([_neg_pu(tres, volume=9e6, classe='INTRAGRUPO'), _neg_pu(tres[2:], volume=2e6)], ignore_index=True)      # extragrupo em 1 dia só
-    r = mc.hierarquia(_alvo(), pouco, T, REF)
-    assert (r['nivel_cpc46'], r['nivel_cpc46_com_intragrupo'], r['metodo']) == (2, 1, mc.DEGRAUS['1'])
-    fraco = pd.concat([_neg_pu(tres, volume=9e6, classe='INTRAGRUPO'), _neg_pu(tres, volume=3e5)], ignore_index=True)        # volume extragrupo abaixo do mínimo
-    assert mc.hierarquia(_alvo(), fraco, T, REF)['nivel_cpc46'] == 2
+    N = pd.concat([_neg_pu(tres, volume=9e6, classe='INTRAGRUPO').assign(spread_bps=150.0), _neg_pu(tres, volume=2e6)], ignore_index=True)
+    r = mc.hierarquia(_alvo(), N, T, REF)
+    assert (r['degrau'], r['nivel_cpc46'], r['metodo']) == ('1', 1, mc.DEGRAUS['1']) and r['spread_bps'] == pytest.approx(210)      # o intragrupo a 150 não entra
+    assert r['volume_janela'] == pytest.approx(11e6) and r['volume_extra'] == pytest.approx(2e6) and r['pct_intragrupo'] == pytest.approx(100 * 9 / 11)
+    um_dia = pd.concat([_neg_pu(tres, volume=9e6, classe='INTRAGRUPO'), _neg_pu(tres[2:], volume=2e6).assign(n_negocios=5)], ignore_index=True)      # extragrupo em 1 dia só
+    r = mc.hierarquia(_alvo(), um_dia, T, REF)
+    assert (r['degrau'], r['nivel_cpc46'], r['nivel_cpc46_com_intragrupo']) == ('1', 2, 1)
 
-def test_so_intragrupo_fica_no_degrau_1_nivel_2():
-    N = _neg_pu(['2026-12-09', '2026-12-10', '2026-12-11'], volume=9e6, classe='INTRAGRUPO')
-    r = mc.hierarquia(_alvo(), N, _tabela(), REF)
-    assert (r['degrau'], r['nivel_cpc46'], r['metodo']) == ('1', 2, '(1) negócios intragrupo') and r['pct_intragrupo'] == pytest.approx(100) and r['spread_bps'] == pytest.approx(210)
+def test_sem_extragrupo_vai_para_a_indicativa_e_so_sem_ela_para_o_2b():
+    T = _tabela(); tres = ['2026-12-09', '2026-12-10', '2026-12-11']
+    N = _neg_pu(tres, volume=9e6, classe='INTRAGRUPO')
+    r = mc.hierarquia(_alvo(), N, T, REF)
+    assert (r['degrau'], r['nivel_cpc46'], r['nivel_cpc46_com_intragrupo']) == ('2', 2, 1) and r['spread_bps'] == pytest.approx(_alvo()['spread_ind'])
+    r = mc.hierarquia(_alvo(spread_ind=np.nan), N, T, REF)
+    assert (r['degrau'], r['nivel_cpc46'], r['metodo'], r['n_negocios']) == ('2b', 2, '(2b) negócios intragrupo', int(N.n_negocios.sum())) and r['spread_bps'] == pytest.approx(210)
+    r = mc.hierarquia(_alvo(spread_ind=np.nan), _neg_pu(tres, volume=9e6), T, REF)
+    assert r['degrau'] == '1'                                                                  # sem indicativa, o extragrupo continua no degrau 1
+    pouco = N.head(1).assign(n_negocios=1)
+    assert mc.hierarquia(_alvo(spread_ind=np.nan), pouco, T, REF)['degrau'] not in ('1', '2', '2b')      # o mínimo de negócios vale no 2b
 
 def test_backtest_intragrupo_esconde_o_dia():
     dias = ['2026-12-08', '2026-12-09', '2026-12-10']
@@ -202,7 +208,11 @@ def test_backtest_intragrupo_esconde_o_dia():
 def test_default_sem_negocios_usa_o_emissor_antes_do_padrao():
     N = pd.concat([_neg_pu(['2026-12-10'], volume=3e6, pu=100.0).assign(papel='B'), _neg_pu(['2026-12-11'], volume=1e6, pu=500.0).assign(papel='C'),
                    _neg_pu(['2026-12-11'], volume=9e9, pu=900.0).assign(papel='Z')], ignore_index=True)
-    P = pd.DataFrame(dict(papel=['A', 'B', 'C', 'Z'], raiz=['1', '1', '1', '2'], em_default=[True, True, True, True], pu_par=[800.0, 1000.0, 1000.0, 1000.0]))
+    P = pd.DataFrame(dict(papel=['A', 'B', 'C', 'Z'], raiz=['1', '1', '1', '2'], em_default=[True, True, True, True], pu_par=[800.0, 1000.0, 1000.0, 1000.0],
+                          especie_snd=['quirografaria'] * 4))
+    outra = mr.recuperacoes(P.assign(especie_snd=['garantia_real', 'quirografaria', 'garantia_real', 'quirografaria']), N, REF).set_index('papel')
+    assert outra.papeis_default['A'] == 'C' and outra.pct_par_emissor['A'] == pytest.approx(0.5) and np.isnan(outra.pct_par_emissor['B'])      # só a mesma espécie
+    assert np.isnan(mr.recuperacoes(P.assign(especie_snd=''), N, REF).pct_par_emissor).all()      # espécie desconhecida não herda
     P = mr.recuperacoes(P, N, REF).set_index('papel')
     assert P.pct_par_emissor['A'] == pytest.approx((0.1 * 3 + 0.5 * 1) / 4) and P.papeis_default['A'] == 'B, C' and P.pct_par_emissor['B'] == pytest.approx(0.5)
     assert np.isnan(P.pct_par_emissor['Z'])

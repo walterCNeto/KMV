@@ -28,7 +28,8 @@ def papeis_debentures(d, Rd, snd, agenda, data, dia, curva, cdi, ipca, lgd):
     for x in d.drop_duplicates('papel').itertuples():
         esp = x.especie if isinstance(x.especie, str) else 'quirografaria'
         r = dict(papel=x.papel, tipo='debênture', emissor=x.emissor, cnpj=x.cnpj_emissor, indexador=x.indexador, incentivada=bool(x.incentivada), especie=esp, lgd=lgd[esp], vencimento=x.vencimento,
-                 taxa_indicativa=x.taxa_indicativa, pu_anbima=x.pu, duration=x.duration_anos, pu_par=np.nan, evento=ev.get(x.papel, ''), flags=[])
+                 taxa_indicativa=x.taxa_indicativa, pu_anbima=x.pu, duration=x.duration_anos, pu_par=np.nan, evento=ev.get(x.papel, ''), flags=[],
+                 especie_snd=x.especie if isinstance(x.especie, str) else '')      # sem o preenchimento de `especie`: só herda recuperação quem tem espécie no SND
         try:
             inst, F = _linha_deb(x, S, A, data, dia, curva, cdi, ipca)
             r['pu_par'] = inst['saldo'] * inst['acumulado']; fluxos[x.papel] = F
@@ -52,7 +53,7 @@ def papeis_cri_cra(t, data, curva, lgd, cpr=mc.CPR, cadastro=None):
         pulverizado = not str(x.devedor).strip() or 'PULVERIZ' in str(x.devedor).upper()
         r = dict(papel=x.papel, tipo='CRI/CRA', emissor=x.devedor, cnpj=x.cnpj_emissor if isinstance(x.cnpj_emissor, str) else '', indexador=idx, incentivada=True, especie='quirografaria',
                  lgd=lgd['quirografaria'], vencimento=f'{x.vencimento:%d/%m/%Y}' if pd.notna(x.vencimento) else '', taxa_indicativa=y, pu_anbima=x.pu, duration=x.duration_anos, pu_par=pu_par,
-                 evento='', flags=flags, sem_vna=False, indice=str(x.indice).strip(), sem_indicativa=reg is not None and idx != 'PRE')
+                 evento='', flags=flags, especie_snd='', sem_vna=False, indice=str(x.indice).strip(), sem_indicativa=reg is not None and idx != 'PRE')
         try:
             if idx not in mc.IDX: raise ValueError('indexador não precificado' if str(x.indice).strip() else 'indexador não cadastrado')
             if x.pu > 0 and x.duration_anos > 0 and np.isfinite(y) and not pulverizado:
@@ -146,15 +147,18 @@ def negocios_em_spread(N, P, fluxos, d, snd, agenda, data, dias, cri_hist, cdi, 
 
 def erros_negocios(N, ind, P, n=mc.N_DIAS, filtro_bp=mc.FILTRO_BP, min_negocios=mc.MIN_NEGOCIOS):
     """Erros dos degraus 1 e 2 contra o que o mercado mostrou: (1) média filtrada dos negócios da janela terminada em cada dia do histórico − indicativa do dia; (2) média dos
-    negócios do dia, sem filtro, − indicativa do dia."""
+    negócios do dia, sem filtro, − indicativa do dia; (2b) como (1), só com os intragrupo e o filtro em torno da mediana deles. (1) usa só os extragrupo."""
     I = P.set_index('papel'); G = {k: g for k, g in N.groupby('papel')}; E = []
     for x in ind.itertuples():
         g = G[x.papel]; p = I.loc[x.papel]; base = dict(classe=p.classe, faixa_papeis=p.faixa_papeis, faixa_valor=p.faixa_valor, papel=x.papel, data=x.data)
         hoje = g[g.data == x.data]
         E.append(dict(base, metodo='indicativa', erro_bp=x.spread_ind - mc.agrega_negocios(hoje[hoje.volume > 0])[0]))
-        w = mc.filtra_negocios(g[(g.data >= f'{mc.inicio_janela(x.data, n):%Y-%m-%d}') & (g.data <= x.data)], x.spread_ind, filtro_bp)
-        s, _, k, _ = mc.agrega_negocios(w)
-        if k >= min_negocios: E.append(dict(base, metodo='negocios', erro_bp=s - x.spread_ind))
+        j = g[(g.data >= f'{mc.inicio_janela(x.data, n):%Y-%m-%d}') & (g.data <= x.data)]
+        lados = [('negocios', j[j.classe == 'EXTRAGRUPO'] if 'classe' in j else j, x.spread_ind)]
+        if 'classe' in j: lados.append(('intragrupo', j[j.classe == 'INTRAGRUPO'], None))
+        for metodo, w, ref in lados:
+            s, _, k, _ = mc.agrega_negocios(mc.filtra_negocios(w, ref, filtro_bp))
+            if k >= min_negocios: E.append(dict(base, metodo=metodo, erro_bp=s - x.spread_ind))
     return pd.DataFrame(E, columns=['classe', 'metodo', 'faixa_papeis', 'faixa_valor', 'papel', 'data', 'erro_bp'])
 
 # ------------------------------------------------------------------ backtest intragrupo × extragrupo × indicativa
@@ -172,7 +176,7 @@ def indicativas(P, dias, cri_hist):
     return pd.DataFrame(linhas, columns=['papel', 'data', 'spread_ind'])
 
 PRECOS = {'extra': '(i) só negócios extragrupo', 'intra': '(ii) só negócios intragrupo', 'ind': '(iii) indicativa ANBIMA da véspera', 'ind_dia': '(iii b) indicativa ANBIMA do próprio dia',
-          'todos': '(iv) todos os negócios, como no degrau 1 hoje'}
+          'todos': '(iv) todos os negócios (regra anterior do degrau 1)'}
 
 def backtest_intragrupo(N, ind, P, datas, n=mc.N_DIAS, filtro_bp=mc.FILTRO_BP, min_negocios=mc.MIN_NEGOCIOS):
     """Que preço acerta o negócio seguinte entre partes independentes? Para cada papel e dia t com negócios extragrupo, o dia t é escondido e o alvo é a média (por volume) dos
@@ -221,11 +225,11 @@ def intragrupo_por_tipo(N, data, n=mc.N_DIAS):
     return pd.DataFrame(dict(tipo=v.index, volume=v.values, pct_intragrupo=100 * i.values / v.values))
 
 def recuperacoes(P, N, data):
-    """Para os papéis em default: o % do PU par que cada um negociou e, para todos, o dos outros papéis do emissor."""
+    """Para os papéis em default: o % do PU par que cada um negociou e, para todos, o dos outros papéis do emissor da mesma espécie."""
     G = {k: g for k, g in N.groupby('papel')}; P = P.copy()
     v = [mc.pct_par_negociado(G.get(x.papel), x.pu_par, data) if x.em_default else (np.nan, 0.0) for x in P.itertuples()]
     P['pct_default'] = [a for a, _ in v]; P['vol_default'] = [b for _, b in v]
-    w = [mc.recuperacao_emissor(P, x.raiz, x.papel) if x.em_default else (np.nan, '') for x in P.itertuples()]
+    w = [mc.recuperacao_emissor(P, x.raiz, x.papel, x.especie_snd) if x.em_default else (np.nan, '') for x in P.itertuples()]
     P['pct_par_emissor'] = [a for a, _ in w]; P['papeis_default'] = [b for _, b in w]
     return P
 
@@ -234,12 +238,12 @@ BT_METODOS = {'emissor': '(a) mesmo emissor', 'comp_orig': '(b) comparáveis sem
               'curva': '(6) curva de spread', 'curva_emissor': '(6) curva, sem o próprio emissor', 'hier': 'hierarquia a partir do degrau 3'}
 
 def base_curva(P, N, data):
-    """Papéis marcados nos degraus 1 a 3 (sem default nem evento extraordinário): a base da curva de spread do degrau 6."""
+    """Papéis marcados nos degraus 1 a 3, inclusive o 2b (sem default nem evento extraordinário): a base da curva de spread do degrau 6."""
     G = {k: g for k, g in N.groupby('papel')}; vazia = mc.carrega_tolerancias(''); linhas = []
     for x in P.to_dict('records'):
         if x['em_default'] or x['evento'] or not isinstance(x['grupo'], str) or not x['duration'] > 0: continue
         h = mc.hierarquia(x, G.get(x['papel']), vazia, data)
-        if h['degrau'] in ('1', '2', '3') and np.isfinite(h['spread_bps']):
+        if h['degrau'] in ('1', '2', '2b', '3') and np.isfinite(h['spread_bps']):
             linhas.append(dict({k: x[k] for k in ('papel', 'raiz', 'grupo', 'classe', 'grau', 'setor', 'duration')}, faixa_duration=mc.faixa_duration(x['duration']), spread_bps=h['spread_bps']))
     return pd.DataFrame(linhas, columns=mc.COLUNAS_CURVA)
 
@@ -319,12 +323,22 @@ def distribuicao(M):
     t = pd.crosstab(M.metodo, niv, margins=True, margins_name='total')
     return t.rename_axis(columns=None).reset_index().rename(columns={'metodo': 'degrau'})
 
+def excecoes_cadastro(M, N, data, n=mc.N_DIAS):
+    """CRI/CRA que ficaram sem indexador, com o volume negociado na janela (N: negócios coletados), do maior para o menor."""
+    c = M[M.metodo == mc.SEM_MARCACAO + 'indexador não cadastrado'][['papel', 'emissor']]
+    if N is None: x = pd.DataFrame(columns=['papel', 'data', 'volume', 'classe'])
+    else: x = N[(N.data >= f'{mc.inicio_janela(data, n):%Y-%m-%d}') & (N.data <= f'{pd.Timestamp(data):%Y-%m-%d}') & N.papel.isin(set(c.papel))]
+    v = x.groupby('papel').volume.sum(); i = x[x.classe == 'INTRAGRUPO'].groupby('papel').volume.sum() if 'classe' in x else v.iloc[:0]
+    c = c.assign(volume=c.papel.map(v).fillna(0.0).astype(float), intra=c.papel.map(i).fillna(0.0).astype(float))
+    c['pct_intragrupo'] = 100 * c.intra / c.volume.where(c.volume > 0)
+    return c.drop(columns='intra').sort_values(['volume', 'papel'], ascending=[False, True]).reset_index(drop=True)
+
 def roda(base, hist, data, d, Rd, snd, agenda, dias, cri, N, E, r, lgd, z, C, porte, valor, cdi, ipca, tolerancias=mc.TOLERANCIAS, cadastro=None):
     """Tudo de uma data-base. agenda: com os eventos desde o início da janela de negócios. Devolve dict(marcacao, insumos, backtest, resumo, tolerancias, negocios)."""
     dia = dias[pd.Timestamp(data)]; curva = juros.flat_forward(dia['curva'])
     l1, f1 = papeis_debentures(d, Rd, snd, agenda, data, dia, curva, cdi, ipca, lgd)
     l2, f2 = papeis_cri_cra(cri, data, curva, lgd, cadastro=cadastro) if cri is not None else ([], {})
-    intra = intragrupo_por_tipo(N, data)
+    intra = intragrupo_por_tipo(N, data); coletados = N
     fluxos = {**f2, **f1}
     P = completa(l1 + [x for x in l2 if x['papel'] not in {y['papel'] for y in l1}], E, curva, r, lgd, z, C, porte, valor)
     P = pares(P)
@@ -341,8 +355,10 @@ def roda(base, hist, data, d, Rd, snd, agenda, dias, cri, N, E, r, lgd, z, C, po
     M = marca_todos(P, fluxos, N, T, data, curva, curva_spread=CS)
     out = lambda nome, ext: os.path.join(hist, f'{nome}_{data}.{ext}')
     M.to_csv(out('marcacao', 'csv'), index=False)
-    with open(out('laudos_marcacao', 'txt'), 'w', encoding='utf-8') as h: h.write('\n\n'.join([mc.resumo_laudos(M, intra)] + [mc.laudo(x) for x in M.to_dict('records')]) + '\n')
-    RI = resumo_intra(BI); RI.to_csv(out('backtest_intragrupo', 'csv'), index=False)
+    RI = resumo_intra(BI); exc = excecoes_cadastro(M, coletados, data)
+    with open(out('laudos_marcacao', 'txt'), 'w', encoding='utf-8') as h:
+        h.write('\n\n'.join([mc.resumo_laudos(M, intra, RI, exc)] + [mc.laudo(x, RI) for x in M.to_dict('records')]) + '\n')
+    RI.to_csv(out('backtest_intragrupo', 'csv'), index=False)
     P.assign(flags=['; '.join(v) for v in P['flags']]).to_parquet(out('marcacao_insumos', 'parquet'), index=False)
     F = pd.concat([v[['data', 't', 'saldo_antes', 'juros', 'amortizacao', 'total']].assign(papel=k) for k, v in fluxos.items()], ignore_index=True)
     F.to_parquet(out('marcacao_fluxos', 'parquet'), index=False)
@@ -350,7 +366,7 @@ def roda(base, hist, data, d, Rd, snd, agenda, dias, cri, N, E, r, lgd, z, C, po
     CS.to_parquet(out('marcacao_curva', 'parquet'), index=False)
     distribuicao(M).to_csv(out('marcacao_distribuicao', 'csv'), index=False)
     BR = backtest_resumo(B); B.to_csv(out('backtest_hierarquia', 'csv'), index=False); BR.to_csv(out('backtest_hierarquia_resumo', 'csv'), index=False)
-    return dict(marcacao=M, insumos=P, backtest=B, resumo=BR, tolerancias=T, negocios=N, curva_spread=CS, intragrupo=RI, intragrupo_tipo=intra)
+    return dict(marcacao=M, insumos=P, backtest=B, resumo=BR, tolerancias=T, negocios=N, curva_spread=CS, intragrupo=RI, intragrupo_tipo=intra, excecoes=exc)
 
 def relatorio(o, p, tab, carteira_ids=None):
     """Seções do relatório: backtest da hierarquia, exemplos e distribuição por degrau e nível CPC 46."""
@@ -368,6 +384,7 @@ def relatorio(o, p, tab, carteira_ids=None):
     tab(T[(T.faixa_papeis == 'todas') & (T.faixa_valor == 'todas')])
     p('Preço intragrupo × extragrupo × indicativa (|erro| em bps de spread):'); tab(o['intragrupo'])
     p('Fração intragrupo do volume na janela, por tipo:'); tab(o['intragrupo_tipo'])
+    p(f'Exceções: {len(o["excecoes"])} CRI/CRA sem indexador, por volume na janela:'); tab(o['excecoes'])
     p('Distribuição por degrau e nível CPC 46 (todos os papéis):'); tab(distribuicao(M))
     if carteira_ids is not None:
         c = M[M.papel.isin(carteira_ids)]

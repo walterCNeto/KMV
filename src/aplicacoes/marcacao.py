@@ -1,13 +1,14 @@
 """Critério de marcação a mercado de debêntures, CRI e CRA, calibrado pelo backtest. Degraus da hierarquia:
-  (D) papel em default: PU médio dos negócios na janela; sem negócios, o PU em % do par dos outros papéis do emissor em default que negociaram (média ponderada pelo volume);
-      sem eles, a recuperação padrão. Não usa spread nem reporta taxa;
-  (1) negócios do próprio papel nos últimos n dias úteis (B3), média ponderada pelo volume, sem os que se afastam da indicativa além do filtro, com um mínimo de negócios;
+  (D) papel em default: PU médio dos negócios na janela; sem negócios, o PU em % do par dos outros papéis do emissor, da mesma espécie (SND), em default que negociaram
+      (média ponderada pelo volume); sem eles, a recuperação padrão. Não usa spread nem reporta taxa;
+  (1) negócios EXTRAGRUPO do próprio papel nos últimos n dias úteis (B3), média ponderada pelo volume, sem os que se afastam da indicativa além do filtro, com um mínimo de negócios;
   (2) taxa indicativa ANBIMA do papel;
+  (2b) negócios intragrupo do papel, com o mesmo mínimo: só quando não há indicativa;
   (3) mesmo emissor: outros papéis do emissor interpolados na duration;
   (4) comparáveis (b) e modelo (c) combinados com pesos pelo inverso do erro quadrático do backtest na faixa de liquidez do emissor; (b) só entra com o filtro de qualidade;
   (5) modelo sozinho;
   (6) curva de spread por rating/setor e duration, calibrada nos papéis marcados nos degraus 1 a 3 da mesma data.
-O degrau é a regra interna; o nível do CPC 46 / IFRS 13 (nivel_cpc46) sai dele: 1 = degrau 1 em mercado ativo, medido só com negócios EXTRAGRUPO; 2 = degrau 1 sem mercado ativo, degraus 2, 3 e comparáveis;
+O degrau é a regra interna; o nível do CPC 46 / IFRS 13 (nivel_cpc46) sai dele: 1 = degrau 1 em mercado ativo; 2 = degrau 1 sem mercado ativo, degraus 2, 2b, 3 e comparáveis;
 3 = modelo (sozinho ou combinado), curva (6) e default (D).
 Só usa o motor de preço (preco.py), as curvas e a calibragem existentes. Spread equivalente: spread efetivo anual sobre a curva do indexador na duration (debentures.spread_credito)."""
 import os, re
@@ -28,11 +29,10 @@ CPR = 0.10                  # pré-pagamento anual dos lastros pulverizados
 MIN_COMPARAVEIS, FAIXA_DURATION, FAIXA_GRAU = 5, 2.0, 1
 N_MIN_FAIXA = 15            # erros numa faixa de liquidez para ela valer; abaixo disso, a faixa agregada
 IDX = ('DI+', '%DI', 'IPCA+', 'PRE')
-NEGOCIOS_INTRAGRUPO = '(1) negócios intragrupo'      # degrau 1 em que todos os negócios usados são INTRAGRUPO
 VOLUMES_SENSIBILIDADE = (500_000.0, 1_000_000.0, 5_000_000.0)      # MIN_VOLUME alternativos mostrados no laudo
-DEGRAUS = {'D': '(D) recuperação', '1': '(1) negócios do papel', '2': '(2) indicativa ANBIMA', '3': '(3) mesmo emissor', '4': '(4) comparáveis + modelo', '5': '(5) modelo',
+DEGRAUS = {'D': '(D) recuperação', '1': '(1) negócios do papel', '2': '(2) indicativa ANBIMA', '2b': '(2b) negócios intragrupo', '3': '(3) mesmo emissor', '4': '(4) comparáveis + modelo', '5': '(5) modelo',
            '6': '(6) curva de spread por rating/setor e duration'}
-CHAVE_DEGRAU = {'1': 'negocios', '2': 'indicativa', '3': 'emissor', '4': 'combinacao', '5': 'modelo', '6': 'curva'}
+CHAVE_DEGRAU = {'1': 'negocios', '2': 'indicativa', '2b': 'intragrupo', '3': 'emissor', '4': 'combinacao', '5': 'modelo', '6': 'curva'}
 SEM_MARCACAO = 'sem marcação: '
 
 def raiz(c): return ''.join(ch for ch in str(c) if ch.isdigit())[:8] if isinstance(c, str) else ''
@@ -204,10 +204,11 @@ def pct_par_negociado(negocios, pu_par, data, n=N_DIAS):
     if not len(x): return np.nan, 0.0
     return float(np.average(x.pu_medio, weights=x.quantidade)) / pu_par, float(x.volume.sum())
 
-def recuperacao_emissor(P, raiz_, papel):
-    """(% do PU par como fração, papéis usados) dos OUTROS papéis do emissor em default que negociaram, ponderado pelo volume. P: colunas raiz, papel, pct_default, vol_default."""
-    if not raiz_ or 'pct_default' not in P: return np.nan, ''
-    o = P[(P.raiz == raiz_) & (P.papel != papel) & P.pct_default.notna() & (P.vol_default > 0)]
+def recuperacao_emissor(P, raiz_, papel, especie):
+    """(% do PU par como fração, papéis usados) dos OUTROS papéis do emissor, da mesma espécie, em default que negociaram, ponderado pelo volume.
+    P: colunas raiz, papel, especie_snd, pct_default, vol_default. Espécie desconhecida não herda nada."""
+    if not raiz_ or not especie or 'pct_default' not in P or 'especie_snd' not in P: return np.nan, ''
+    o = P[(P.raiz == raiz_) & (P.papel != papel) & (P.especie_snd == especie) & P.pct_default.notna() & (P.vol_default > 0)]
     if not len(o): return np.nan, ''
     return float(np.average(o.pct_default, weights=o.vol_default)), ', '.join(sorted(o.papel))
 
@@ -217,7 +218,7 @@ def mercado_ativo(dias, volume, n=N_DIAS, min_volume=None):
 
 def nivel_cpc46(degrau, ativo=False, peso_modelo=0.0):
     if degrau == '1': return 1 if ativo else 2
-    if degrau in ('2', '3'): return 2
+    if degrau in ('2', '2b', '3'): return 2
     if degrau == '4': return 3 if peso_modelo > 0 else 2
     return 3 if degrau in ('5', '6', 'D') else None
 
@@ -232,36 +233,44 @@ def hierarquia(alvo, negocios, T, data, n=N_DIAS, filtro_bp=FILTRO_BP, min_negoc
     janela = None
     if negocios is not None and len(negocios):
         janela = negocios[(negocios.data >= f'{inicio_janela(data, n):%Y-%m-%d}') & (negocios.data <= f'{pd.Timestamp(data):%Y-%m-%d}')]
-    so_intra = False
-    def usados(x):
-        nonlocal so_intra
-        vol = float(x.volume.sum()); extra = x[x.classe == 'EXTRAGRUPO'] if 'classe' in x else x
+    def do_grupo(x, g):      # sem a coluna classe (dados sintéticos), todo negócio vale como extragrupo
+        return x[x.classe == g] if 'classe' in x else x if g == 'EXTRAGRUPO' else x.iloc[:0]
+    def volumes(x):
+        """Negócios da janela (todas as classes) e a parte extragrupo, para o mercado ativo e o laudo."""
+        vol = float(x.volume.sum()); extra = do_grupo(x, 'EXTRAGRUPO')
         r.update(dias_com_negocio=int(x.data.nunique()), volume_janela=vol, dias_extra=int(extra.data.nunique()), volume_extra=float(extra.volume.sum()))
-        if 'classe' in x:
-            so_intra = bool(len(x)) and bool((x.classe == 'INTRAGRUPO').all())
-            if vol > 0: r['pct_intragrupo'] = float(100 * x.volume[x.classe == 'INTRAGRUPO'].sum() / vol)
+        if 'classe' in x and vol > 0: r['pct_intragrupo'] = float(100 * x.volume[x.classe == 'INTRAGRUPO'].sum() / vol)
     if alvo.get('em_default'):      # sem spread: o que o mercado pagou, ou a recuperação esperada
         x = negocios_com_pu(janela)
         if len(x):
-            usados(x); r.update(pu_negocios=float(np.average(x.pu_medio, weights=x.quantidade)), n_negocios=int(x.n_negocios.sum()),
+            volumes(x); r.update(pu_negocios=float(np.average(x.pu_medio, weights=x.quantidade)), n_negocios=int(x.n_negocios.sum()),
                                 aviso='default: PU médio dos negócios na janela, sem spread nem taxa')
         elif alvo.get('pu_par', 0) > 0 and fin('pct_par_emissor'):
             r.update(pu_negocios=alvo['pct_par_emissor'] * alvo['pu_par'], aviso=f'default sem negócios próprios: {100 * alvo["pct_par_emissor"]:.1f}% do PU par, média ponderada por volume '
-                                                                                 f'de {alvo.get("papeis_default") or "outros papéis do emissor"} em default com negócios na janela')
+                                                                                 f'de {alvo.get("papeis_default") or "outros papéis do emissor"}, da mesma espécie, em default com negócios na janela')
         elif alvo.get('pu_par', 0) > 0:
-            r.update(pu_negocios=RECUPERACAO_PADRAO * alvo['pu_par'], aviso=f'default sem negócios no emissor: recuperação padrão de {100 * RECUPERACAO_PADRAO:.0f}% do PU par (parâmetro, não observada)')
+            r.update(pu_negocios=RECUPERACAO_PADRAO * alvo['pu_par'], aviso=f'default sem negócios próprios nem de papel da mesma espécie no emissor: recuperação padrão de {100 * RECUPERACAO_PADRAO:.0f}% do PU par (parâmetro, não observada)')
         else:
             r['metodo'] = SEM_MARCACAO + 'default sem negócios e sem PU par'; return r
         r.update(degrau='D', nivel_cpc46=3, nivel_cpc46_com_intragrupo=3, metodo=DEGRAUS['D']); return r
     if 'indexador' in alvo and alvo['indexador'] not in IDX:
         cadastrado = alvo.get('tipo') != 'CRI/CRA' or str(alvo.get('indice') or '').strip()
         r['metodo'] = SEM_MARCACAO + ('indexador não precificado' if cadastrado else 'indexador não cadastrado'); return r
+    todos_ativo = False
+    def pelos_negocios(x, degrau):
+        """Degraus 1 e 2b: média por volume dos negócios do grupo, filtrada, com o mínimo de negócios."""
+        x = filtra_negocios(x, alvo.get('spread_ind'), filtro_bp); s, disp, k, _ = agrega_negocios(x)
+        if degrau == '1' or k >= min_negocios: r['n_negocios'] = k
+        if k >= min_negocios: r.update(degrau=degrau, spread_bps=s, dispersao_bps=disp)
     if janela is not None:
-        x = filtra_negocios(janela, alvo.get('spread_ind'), filtro_bp); s, disp, k, _ = agrega_negocios(x); r['n_negocios'] = k
-        if k >= min_negocios: usados(x); r.update(degrau='1', spread_bps=s, dispersao_bps=disp)
+        todos = filtra_negocios(janela, alvo.get('spread_ind'), filtro_bp); volumes(todos)
+        todos_ativo = agrega_negocios(todos)[2] >= min_negocios and mercado_ativo(r['dias_com_negocio'], r['volume_janela'], n)
+        pelos_negocios(do_grupo(janela, 'EXTRAGRUPO'), '1')
     if not r['degrau']:
         if fin('spread_ind'): r.update(degrau='2', spread_bps=alvo['spread_ind'])
-        elif fin('s_emissor'): r.update(degrau='3', spread_bps=alvo['s_emissor'], dispersao_bps=alvo.get('d_emissor', np.nan))
+        elif janela is not None: pelos_negocios(do_grupo(janela, 'INTRAGRUPO'), '2b')
+    if not r['degrau']:
+        if fin('s_emissor'): r.update(degrau='3', spread_bps=alvo['s_emissor'], dispersao_bps=alvo.get('d_emissor', np.nan))
         elif fin('s_comp'):
             b, c = (linha_faixa(T, alvo['classe'], m, alvo['faixa_papeis'], alvo['faixa_valor']) for m in ('comparaveis_comum', 'modelo_comum'))
             wb, wc = pesos(np.nan if b is None else b.mse, np.nan if c is None else c.mse, True, fin('s_modelo'))
@@ -271,10 +280,10 @@ def hierarquia(alvo, negocios, T, data, n=N_DIAS, filtro_bp=FILTRO_BP, min_negoc
             s, k, disp, cel = spread_curva(curva_spread, alvo)
             if k: r.update(degrau='6', spread_bps=s, dispersao_bps=disp, n_celula=k, celula_curva=cel)
     if r['degrau']:
-        ativo = lambda d, v: r['degrau'] == '1' and mercado_ativo(d, v, n)
-        r['nivel_cpc46'] = nivel_cpc46(r['degrau'], ativo(r['dias_extra'], r['volume_extra']), np.nan_to_num(r['peso_modelo']))
-        r['nivel_cpc46_com_intragrupo'] = nivel_cpc46(r['degrau'], ativo(r['dias_com_negocio'], r['volume_janela']), np.nan_to_num(r['peso_modelo']))
-        r['metodo'] = NEGOCIOS_INTRAGRUPO if r['degrau'] == '1' and so_intra else DEGRAUS[r['degrau']]
+        r['nivel_cpc46'] = nivel_cpc46(r['degrau'], r['degrau'] == '1' and mercado_ativo(r['dias_extra'], r['volume_extra'], n), np.nan_to_num(r['peso_modelo']))
+        # o nível que sairia contando o intragrupo no preço e no mercado ativo (a regra anterior), só para o resumo do laudo
+        r['nivel_cpc46_com_intragrupo'] = 1 if todos_ativo and r['degrau'] in ('1', '2', '2b') else r['nivel_cpc46']
+        r['metodo'] = DEGRAUS[r['degrau']]
         l = linha_faixa(T, alvo['classe'], CHAVE_DEGRAU[r['degrau']], alvo['faixa_papeis'], alvo['faixa_valor'])
         if l is not None: r['p90_bps'] = float(l.p90_abs_bp)
     return r
@@ -320,7 +329,7 @@ def spread_modelo_emissor(S, cnpj, indexador, T, incentivada, C, lgd, lnE=None):
     if porte and lnE is not None and np.isfinite(lnE): l *= np.exp(porte['gamma'] * (lnE - porte['media_lnE']))
     return float(1e4 * np.expm1(l + lgd * H / T))
 
-def alvo_sem_cadastro(P, U, cnpj_raiz, indexador, incentivada, dur, s_modelo, pu_par, lgd):
+def alvo_sem_cadastro(P, U, cnpj_raiz, indexador, incentivada, dur, s_modelo, pu_par, lgd, especie='quirografaria'):
     """Campos da hierarquia para um papel informado pelo usuário: emissor identificado pela raiz do CNPJ (setor, grau e faixa de liquidez dos papéis que ele já tem)."""
     from aplicacoes import calibra_spread as cal
     x = P[P.raiz == cnpj_raiz]; o = x.iloc[0].to_dict() if len(x) else {}
@@ -329,7 +338,7 @@ def alvo_sem_cadastro(P, U, cnpj_raiz, indexador, incentivada, dur, s_modelo, pu
                 pu_anbima=np.nan, pu_par=pu_par, s_modelo=s_modelo)
     alvo['s_emissor'], alvo['n_emissor'], alvo['d_emissor'] = mesmo_emissor(U, alvo)
     alvo['s_comp'], alvo['n_comp'], alvo['d_comp'] = comparaveis(U, alvo)
-    alvo['pct_par_emissor'], alvo['papeis_default'] = recuperacao_emissor(P, cnpj_raiz, alvo['papel'])
+    alvo['pct_par_emissor'], alvo['papeis_default'] = recuperacao_emissor(P, cnpj_raiz, alvo['papel'], especie)
     return alvo
 
 def conjunto_comparaveis(U, alvo):
@@ -343,19 +352,35 @@ def conjunto_comparaveis(U, alvo):
 LIMITACAO_B3 = ('completude da coleta B3: a API não informa o total de papéis por tipo; a conferência lê só a página seguinte à parada, e um papel que aparecesse '
                 'depois de uma página sem DEB, CRI ou CRA não seria detectado')
 
-def resumo_laudos(M, intragrupo):
-    """Cabeçalho do arquivo de laudos: intragrupo por tipo, papéis que mudaram de nível, sensibilidade do nível 1 e limitações. intragrupo: tabela tipo, volume, pct_intragrupo."""
+ORDEM_1B = (('(i) só negócios extragrupo', 'extragrupo'), ('(iii) indicativa ANBIMA da véspera', 'indicativa'), ('(ii) só negócios intragrupo', 'intragrupo'))
+
+def justificativa_ordem(B, cls):
+    """Uma frase com a mediana e o p90 da tabela 1b (alvo: negócio extragrupo do dia, amostra comum) para o tratamento fiscal; '' sem a tabela."""
+    if B is None or not len(B): return ''
+    x = B[(B.alvo == 'negócio extragrupo do dia') & (B.amostra == 'comum') & (B.classe == cls)].set_index('preco')
+    s = [f'{nome} {x.mediana_abs_bp[p]:.1f}/{x.p90_abs_bp[p]:.1f}' for p, nome in ORDEM_1B if p in x.index]
+    return f'{cls} (n={int(x.n.max())}): ' + ', '.join(s) if s else ''
+
+def resumo_laudos(M, intragrupo, backtest_1b=None, excecoes=None):
+    """Cabeçalho do arquivo de laudos: ordem do preço (tabela 1b), intragrupo por tipo, mudança de nível, sensibilidade do nível 1, exceções do cadastro e limitações.
+    intragrupo: tabela tipo, volume, pct_intragrupo. excecoes: tabela papel, volume, pct_intragrupo dos CRI/CRA sem indexador."""
     d1 = M[M.degrau == '1']
     mud = M[M.nivel_cpc46.notna() & M.nivel_cpc46_com_intragrupo.notna() & (M.nivel_cpc46 != M.nivel_cpc46_com_intragrupo)]
-    L = ['RESUMO', '  Volume negociado na janela por tipo e fração intragrupo (todos os negócios coletados):']
+    L = ['RESUMO', '  Ordem do preço: (1) negócios extragrupo → (2) indicativa ANBIMA → (2b) negócios intragrupo.',
+         '  Justificativa (backtest 1b: prever o negócio extragrupo do dia escondido; mediana/p90 do |erro| em bps, amostra comum):']
+    L += [f'    {t}' for t in (justificativa_ordem(backtest_1b, c) for c in ('isento', 'tributado')) if t]
+    L += ['  Volume negociado na janela por tipo e fração intragrupo (todos os negócios coletados):']
     L += [f'    {x.tipo}: R$ {x.volume / 1e6:,.1f} mi, {x.pct_intragrupo:.1f}% intragrupo' for x in intragrupo.itertuples()]
     L.append(f'  Papéis que mudaram de nível CPC 46 por não contar o intragrupo no mercado ativo: {len(mud)} (1 → 2: {int(((mud.nivel_cpc46_com_intragrupo == 1) & (mud.nivel_cpc46 == 2)).sum())}).')
     s = ', '.join(f'R$ {m / 1e6:g} mi: {sum(mercado_ativo(a, b, min_volume=m) for a, b in zip(d1.dias_extra, d1.volume_extra))}' for m in VOLUMES_SENSIBILIDADE)
     L.append(f'  Sensibilidade do nível 1 ao volume mínimo (extragrupo), papéis no nível 1: {s}.')
-    L += ['', 'Limitações', f'  - {LIMITACAO_B3}.', '  - negócios intragrupo entram no preço (provisório); CRI/CRA sem VNA público têm PU apenas indicativo.']
+    if excecoes is not None and len(excecoes):
+        L += ['', f'Exceções: {len(excecoes)} CRI/CRA sem indexador (preencher em src/aplicacoes/cadastro_manual_cri_cra.csv), por volume negociado na janela:']
+        L += [f'  {x.papel}: R$ {x.volume:,.2f}' + (f' ({x.pct_intragrupo:.0f}% intragrupo)' if x.volume > 0 else ' (sem negócio)') for x in excecoes.itertuples()]
+    L += ['', 'Limitações', f'  - {LIMITACAO_B3}.', '  - negócios intragrupo só formam preço quando não há extragrupo suficiente nem indicativa (2b); CRI/CRA sem VNA público têm PU apenas indicativo.']
     return '\n'.join(L)
 
-def laudo(x):
+def laudo(x, backtest_1b=None):
     """Laudo em texto de uma linha de marcacao_<data>.csv."""
     def v(k, c=3):
         y = x.get(k)
@@ -370,16 +395,18 @@ def laudo(x):
          f'  PU {v("pu")} · % do PU par {v("pct_par")} · faixa de incerteza ±{v("p90_bps", 1)} bps (PU {v("pu_min")} a {v("pu_max")}) · dispersão {v("dispersao_bps", 1)} bps',
          f'  preço de modelo {v("pu_modelo")} · diferença {v("dif_modelo_pu")} em PU ({v("dif_modelo_bps", 1)} bps de spread)']
     if isinstance(x.get('flags'), str) and x['flags']: L.append(f'  observações: {x["flags"]}')
+    t = justificativa_ordem(backtest_1b, x['classe']) if x.get('degrau') in ('1', '2', '2b') else ''
+    if t: L.append(f'  ordem extragrupo → indicativa → intragrupo pelo backtest 1b, mediana/p90 em bps · {t}')
     if x.get('degrau') == '1':
         s = ', '.join(f'R$ {m / 1e6:g} mi → nível {1 if mercado_ativo(x.get("dias_extra") or 0, x.get("volume_extra") or 0.0, min_volume=m) else 2}' for m in VOLUMES_SENSIBILIDADE)
         L.append(f'  sensibilidade ao volume mínimo: {s}')
     antes = x.get('nivel_cpc46_com_intragrupo')
     if antes is not None and pd.notna(antes) and pd.notna(x.get('nivel_cpc46')) and antes != x.get('nivel_cpc46'):
-        L.append(f'  contando os negócios intragrupo no mercado ativo, o nível seria {antes}')
+        L.append(f'  contando os negócios intragrupo no preço e no mercado ativo, o nível seria {antes}')
     fr = x.get('pct_intragrupo')
     L.append('  Limitações:')
-    L.append('  - negócios entre empresas do mesmo grupo (classificação INTRAGRUPO da B3) entram no preço, mas não no teste de mercado ativo; o boletim não identifica as partes'
-             + (f' (INTRAGRUPO: {fr:.1f}% do volume usado)' if fr is not None and pd.notna(fr) else ''))
+    L.append('  - negócios entre empresas do mesmo grupo (classificação INTRAGRUPO da B3) não entram no degrau 1 nem no mercado ativo; o boletim não identifica as partes'
+             + (f' (INTRAGRUPO: {fr:.1f}% do volume do papel na janela)' if fr is not None and pd.notna(fr) else ''))
     L.append(f'  - {LIMITACAO_B3}')
     if x.get('sem_vna') == True: L.append('  - CRI/CRA sem VNA público: o PU é indicativo (calculado sobre nominal de 1.000)')
     return '\n'.join(L)
