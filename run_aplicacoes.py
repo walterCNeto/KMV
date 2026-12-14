@@ -16,6 +16,7 @@ from scipy.stats import norm
 BASE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(BASE, 'src'))
 from aplicacoes import calibra_spread as cal, carteira, cri_cra, curvas as cv, debentures as db, diagnostico as dg, ecl, estabilidade as est, grupos, historico, juros
+from aplicacoes import cadastro_cri_cra
 from aplicacoes import consistencia as cons, titulos
 from aplicacoes import marcacao as mc, marcacao_rodada as mr, negocios
 import fontes
@@ -90,7 +91,8 @@ def consistencia_precos(p, tab, data, dia, dias, d, E, r, lgd, z, snd, agenda, a
     for corte in ('total', 'papéis do emissor', 'valor de mercado'):
         p(f'{corte}:'); tab(BR[BR.corte == corte].drop(columns='corte'))
 
-    marc = mr.roda(BASE, HIST, data, d, Rd, snd, agenda_hist, dias, cri, N, E, r, lgd, z, C, porte, vm.to_dict(), cdi, ipca)
+    cad_cri = cadastro_cri_cra.carrega(BASE, data, cadastro_cri_cra.sem_indice(cri))
+    marc = mr.roda(BASE, HIST, data, d, Rd, snd, agenda_hist, dias, cri, N, E, r, lgd, z, C, porte, vm.to_dict(), cdi, ipca, cadastro=cad_cri)
 
     p('\n== 11. Explicação de P&L (PLA): só risco nos dois lados ==')
     ruins = set(Rd.papel[(Rd.evento != '') | (Rd.erro_bp.abs() > 10)])

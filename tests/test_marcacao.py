@@ -3,7 +3,7 @@ import os, sys
 import numpy as np, pandas as pd, pytest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
 import fontes
-from aplicacoes import consistencia as cons, debentures as db, juros, marcacao as mc, marcacao_rodada as mr, negocios, preco
+from aplicacoes import cadastro_cri_cra as cad, consistencia as cons, debentures as db, juros, marcacao as mc, marcacao_rodada as mr, negocios, preco
 
 REF = pd.Timestamp('2026-12-11')
 def curva(pre=0.12, ipca=0.06): return juros.Curva(lambda t: pre + 0 * np.asarray(t, float), lambda t: ipca + 0 * np.asarray(t, float), 'plana')
@@ -168,6 +168,76 @@ def test_negocios_de_papel_em_default_ficam_sem_spread():
     vazio = pd.DataFrame(dict(papel=[], data=[], evento=[])); d = pd.DataFrame(dict(papel=['X']))
     x, ind = mr.negocios_em_spread(N, P, {}, d, pd.DataFrame(dict(papel=[])), vazio, '2026-12-11', {REF: dict(taxas=pd.DataFrame(dict(papel=[])), curva=curva())}, None, None, None)
     assert len(x) == 1 and np.isnan(x.spread_bps.iloc[0]) and not len(ind)
+
+def test_intragrupo_nao_conta_para_mercado_ativo():
+    T = _tabela(); tres = ['2026-12-09', '2026-12-10', '2026-12-11']
+    misto = pd.concat([_neg_pu(tres, volume=9e6, classe='INTRAGRUPO'), _neg_pu(tres, volume=2e6)], ignore_index=True)
+    r = mc.hierarquia(_alvo(), misto, T, REF)
+    assert (r['nivel_cpc46'], r['nivel_cpc46_com_intragrupo'], r['dias_extra']) == (1, 1, 3) and r['volume_extra'] == pytest.approx(2e6) and r['volume_janela'] == pytest.approx(11e6)
+    pouco = pd.concat([_neg_pu(tres, volume=9e6, classe='INTRAGRUPO'), _neg_pu(tres[2:], volume=2e6)], ignore_index=True)      # extragrupo em 1 dia só
+    r = mc.hierarquia(_alvo(), pouco, T, REF)
+    assert (r['nivel_cpc46'], r['nivel_cpc46_com_intragrupo'], r['metodo']) == (2, 1, mc.DEGRAUS['1'])
+    fraco = pd.concat([_neg_pu(tres, volume=9e6, classe='INTRAGRUPO'), _neg_pu(tres, volume=3e5)], ignore_index=True)        # volume extragrupo abaixo do mínimo
+    assert mc.hierarquia(_alvo(), fraco, T, REF)['nivel_cpc46'] == 2
+
+def test_so_intragrupo_fica_no_degrau_1_nivel_2():
+    N = _neg_pu(['2026-12-09', '2026-12-10', '2026-12-11'], volume=9e6, classe='INTRAGRUPO')
+    r = mc.hierarquia(_alvo(), N, _tabela(), REF)
+    assert (r['degrau'], r['nivel_cpc46'], r['metodo']) == ('1', 2, '(1) negócios intragrupo') and r['pct_intragrupo'] == pytest.approx(100) and r['spread_bps'] == pytest.approx(210)
+
+def test_backtest_intragrupo_esconde_o_dia():
+    dias = ['2026-12-08', '2026-12-09', '2026-12-10']
+    N = pd.DataFrame([dict(papel='X', data=d, spread_bps=s, volume=1.0, n_negocios=5, classe=c)
+                      for d, e, i in (('2026-12-08', 100.0, 130.0), ('2026-12-09', 110.0, 130.0), ('2026-12-10', 120.0, 500.0))
+                      for s, c in ((e, 'EXTRAGRUPO'), (i, 'INTRAGRUPO'))])
+    P = pd.DataFrame(dict(papel=['X'], classe=['tributado'], em_default=[False], evento=[''], sem_vna=[False]))
+    ind = pd.DataFrame(dict(papel='X', data=dias, spread_ind=[105.0, 105.0, 105.0]))
+    B = mr.backtest_intragrupo(N, ind, P, dias, filtro_bp=1000)
+    x = B[(B.alvo == 'negócio extragrupo do dia') & (B.data == '2026-12-10')].iloc[0]
+    assert x.real == 120 and x.extra == pytest.approx(105) and x.intra == pytest.approx(130) and x.ind == 105      # o dia escondido não entra na previsão
+    R = mr.resumo_intra(B)
+    assert {'(i) só negócios extragrupo', '(ii) só negócios intragrupo', '(iii) indicativa ANBIMA da véspera'} <= set(R.preco) and set(R.alvo) == {'negócio extragrupo do dia', 'indicativa do dia'}
+
+# ------------------------------------------------------------------ default pelo emissor
+def test_default_sem_negocios_usa_o_emissor_antes_do_padrao():
+    N = pd.concat([_neg_pu(['2026-12-10'], volume=3e6, pu=100.0).assign(papel='B'), _neg_pu(['2026-12-11'], volume=1e6, pu=500.0).assign(papel='C'),
+                   _neg_pu(['2026-12-11'], volume=9e9, pu=900.0).assign(papel='Z')], ignore_index=True)
+    P = pd.DataFrame(dict(papel=['A', 'B', 'C', 'Z'], raiz=['1', '1', '1', '2'], em_default=[True, True, True, True], pu_par=[800.0, 1000.0, 1000.0, 1000.0]))
+    P = mr.recuperacoes(P, N, REF).set_index('papel')
+    assert P.pct_par_emissor['A'] == pytest.approx((0.1 * 3 + 0.5 * 1) / 4) and P.papeis_default['A'] == 'B, C' and P.pct_par_emissor['B'] == pytest.approx(0.5)
+    assert np.isnan(P.pct_par_emissor['Z'])
+    r = mc.marca(dict(_alvo(em_default=True, pu_par=800.0), pct_par_emissor=P.pct_par_emissor['A'], papeis_default='B, C'), None, curva(), None, _tabela(), REF)
+    assert r['degrau'] == 'D' and r['pu'] == pytest.approx(160.0) and 'B, C' in r['aviso']
+    proprio = mc.marca(dict(_alvo(em_default=True), pct_par_emissor=0.2), None, curva(), _neg_pu(['2026-12-11'], pu=900.0), _tabela(), REF)
+    assert proprio['pu'] == pytest.approx(900.0)                                              # o negócio próprio vem primeiro
+    padrao = mc.marca(dict(_alvo(em_default=True), pct_par_emissor=np.nan), None, curva(), None, _tabela(), REF)
+    assert padrao['pu'] == pytest.approx(mc.RECUPERACAO_PADRAO * 1000)
+
+# ------------------------------------------------------------------ cadastro de CRI/CRA
+@pytest.mark.parametrize('texto, b3, esperado', [
+    ('Pré fixada 12,30%', ('DI1', np.nan, np.nan), ('PRE', 12.30)), ('PRÉ + 14,4800% a.a', ('PRE', 0.1, np.nan), ('PRE', 14.48)),
+    ('12,4437% a.a.', ('PRE', 1.0, np.nan), ('PRE', 12.4437)), ('12,4437% a.a.', ('DI1', np.nan, np.nan), (None, None)),
+    ('CDI', ('DI1', 0.4, 100.0), ('DI+', 0.4)), ('CDI + 12,157 %', ('PRE', 11.75, np.nan), (None, None)), ('CDI + 13,6000 %', ('DI1', 0.6, 100.0), (None, None)),
+    ('IPCA + 7,5% a.a.', ('IPCA', np.nan, np.nan), ('IPCA+', 7.5)), ('', ('PRE', 11.0, np.nan), (None, None))])
+def test_regras_do_cadastro_sem_deduzir_pela_taxa(texto, b3, esperado):
+    idx, taxa, _ = cad.classifica(texto, *b3)
+    assert idx == esperado[0] and (idx is None or taxa == pytest.approx(esperado[1]))
+
+def test_cadastro_manual_vale_sobre_o_publico_e_chega_a_marcacao(tmp_path):
+    f = tmp_path / 'm.csv'; f.write_text('codigo,indexador,taxa_emissao,vencimento\nCRA1,DI+,"0,5",2029-01-15\nCRA2,,,\n', encoding='utf-8')
+    pub = pd.DataFrame(dict(papel=['CRA1', 'CRA3'], indexador=['PRE', ''], taxa_emissao=[12.0, np.nan], vencimento=['', '']))
+    K = cad.junta(pub, cad.manual(str(f)))
+    assert K.index.tolist() == ['CRA1'] and K.indexador['CRA1'] == 'DI+' and K.taxa_emissao['CRA1'] == 0.5
+    t = pd.DataFrame([dict(papel='CRA1', indexador='outro', indice='', taxa_indicativa=18.0, pu=990.0, pct_par=99.0, devedor='X', cnpj_emissor='', duration_anos=2.0,
+                           vencimento=pd.Timestamp('2029-01-15'))])
+    linhas, fluxos = mr.papeis_cri_cra(t, '2026-12-11', curva(), dict(quirografaria=0.7), cadastro=K)
+    assert linhas[0]['indexador'] == 'DI+' and np.isnan(linhas[0]['taxa_indicativa']) and linhas[0]['sem_indicativa'] and 'CRA1' in fluxos
+    assert 'cadastro manual' in linhas[0]['flags'][0]
+
+def test_leitura_da_base_isin():
+    l = '"20261214","A","BRAPCSCRIIS5","APCS","DGFUFR","CRI","2023","20230715","2027","20270715","11.75","BRL","1000","","PRE","",""\n'
+    x = cad.le_isin([l, l.replace('BRAPCSCRIIS5', 'BRXXXXXXXXX0')], ['BRAPCSCRIIS5'])
+    assert x.to_dict('records') == [dict(isin='BRAPCSCRIIS5', isin_indexador='PRE', isin_taxa=11.75, isin_pct=pytest.approx(np.nan, nan_ok=True), isin_data='2026-12-14')]
 
 # ------------------------------------------------------------------ CRI/CRA sem indexador
 def test_cri_sem_indice_nao_vira_prefixado():
