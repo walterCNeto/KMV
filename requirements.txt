@@ -8,3 +8,5 @@ streamlit>=1.50
 plotly
 pytest
 matplotlib
+statsmodels>=0.14
+git+https://github.com/walterCNeto/Posch.git@12046448e9b1f28054870fe10b897e41c319e947

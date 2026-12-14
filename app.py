@@ -373,6 +373,31 @@ with tabs[4]:
         st.dataframe(pd.DataFrame({'Decil': dec.decil, 'n': dec.n, 'Defaults': dec.defaults, 'EDF média': dec.EDF_media.map(fmt.pct), 'Taxa observada': dec.taxa_observada.map(fmt.pct),
                                    'Wilson 95%': [f'{fmt.pct(a)} a {fmt.pct(b)}' for a, b in zip(dec.wilson_inf, dec.wilson_sup)]}), hide_index=True, width='stretch')
 
+    # ------------------------------------------------------------ migração por escala mestra (src/migracao.py; cap. 3 de Löffler & Posch)
+    st.subheader('Migração por escala mestra')
+    MC, MH, MP, MK = (os.path.join(HIST, f) for f in ('migracao_edf_cohort.csv', 'migracao_edf_hazard.csv', 'pd_acumulada_migracao.csv', 'migracao_edf_comparacao.csv'))
+    if not all(os.path.exists(f) for f in (MC, MH, MP, MK)): st.info('Ainda não há matrizes de migração. Rode `python src/migracao.py`.')
+    else:
+        st.caption('Escala de 10 graus por EDF (cortes em src/escala_mestra.csv; G1 = menor risco), default absorvente. Cohort: contagem anual de origem e destino; hazard: gerador de tempo contínuo e P(1) = exp(Q). '
+                   'Estimadas no painel trimestral (kmv_painel) com os defaults da base limpa de eventos; o estado persiste após a última observação da companhia.')
+        mc, mh = pd.read_csv(MC).set_index('grau'), pd.read_csv(MH).set_index('grau')
+        h1, h2 = st.columns(2)
+        for col, M, nome in ((h1, mc, 'Cohort'), (h2, mh, 'Hazard (exp. do gerador)')):
+            with col:
+                fm = px.imshow(M.values, x=list(M.columns), y=list(M.index), color_continuous_scale='Blues', zmin=0, zmax=1, aspect='auto', title=f'Migração anual: {nome}', text_auto='.0%')
+                graf(fm.update_xaxes(title='Destino', side='bottom').update_yaxes(title='Origem', autorange='reversed').update_layout(coloraxis_showscale=False))
+        mk = pd.read_csv(MK)
+        st.markdown('**Coluna de default × taxa observada × EDF média, por grau**')
+        st.dataframe(pd.DataFrame({'Grau': mk.grau, 'n': mk.n_obs, 'Defaults 12m': mk.defaults_12m, 'Taxa observada': mk.taxa_observada.map(fmt.pct), 'Wilson 95%': [f'{fmt.pct(a)} a {fmt.pct(b)}' for a, b in zip(mk.wilson_inf, mk.wilson_sup)],
+                                   'EDF média': mk.edf_media.map(fmt.pct), 'PD cohort 1a': mk.pd_cohort_1a.map(fmt.pct), 'PD hazard 1a': mk.pd_hazard_1a.map(fmt.pct),
+                                   'Diagonal cohort': mk.diag_cohort.map(fmt.pct), 'Diagonal hazard': mk.diag_hazard.map(fmt.pct)}), hide_index=True, width='stretch')
+        pa_ = pd.read_csv(MP); fp = go.Figure()
+        for gr in pa_.grau.unique():
+            d_ = pa_[pa_.grau == gr]
+            fp.add_scatter(x=d_.horizonte, y=d_.pd_cohort, mode='lines', name=f'{gr} cohort', legendgroup=gr, hovertemplate=f'{gr} cohort<br>%{{x}} anos: %{{y:.2%}}<extra></extra>')
+            fp.add_scatter(x=d_.horizonte, y=d_.pd_hazard, mode='lines', name=f'{gr} hazard', legendgroup=gr, line=dict(dash='dash'), hovertemplate=f'{gr} hazard<br>%{{x}} anos: %{{y:.2%}}<extra></extra>')
+        graf(fp.update_layout(title='PD acumulada por grau (cohort: potência da matriz; hazard: exp(Qt))', xaxis_title='Horizonte (anos)', yaxis=dict(title='PD acumulada', tickformat='.0%'), legend=dict(orientation='h', y=-0.3)))
+
 # ---------------------------------------------------------------- 6. tratamento e exclusões
 with tabs[5]:
     TR = carrega_opc('tratamento', data + '.csv')
