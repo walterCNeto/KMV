@@ -1,6 +1,5 @@
 """Ponte com o pacote do curso Löffler & Posch (`credrisk`, repo walterCNeto/Posch). Adaptadores finos: convertem as estruturas do KMV (resultado_, series_, kmv_painel,
 eventos_credito) nos argumentos das funções do curso e devolvem o que elas devolvem. Sem lógica nova: toda conta vem do curso. API usada por capítulo em docs/mapa_literatura.md."""
-from contextlib import contextmanager
 import numpy as np, pandas as pd
 
 from credrisk.scoring import logit as _c1
@@ -20,38 +19,32 @@ def logit(dados, preditores, alvo='y', cluster=None):
 
 # ------------------------------------------------------------------ cap. 2: Merton
 def merton_iterativo(E, L, r, T=1.0, dias_ano=260, tolerancia=1e-8):
-    """Cap. 2 `structural.merton.estimar_iterativo`. E: série do valor de mercado do capital (ex.: coluna E_t de series_<data>.parquet de uma companhia); L, r escalares."""
-    return _c2.estimar_iterativo(np.asarray(E, float), float(L), float(r), T, dias_ano, tolerancia=tolerancia)
+    """Cap. 2 `structural.merton.estimar_iterativo`. E: série do valor de mercado do capital (ex.: coluna E_t de series_<data>.parquet de uma companhia); L, r: escalares ou séries
+    com um valor por dia, como na planilha do livro."""
+    serie = lambda x: float(x) if np.ndim(x) == 0 else np.asarray(x, float)
+    return _c2.estimar_iterativo(np.asarray(E, float), serie(L), serie(r), T, dias_ano, tolerancia=tolerancia)
 
 def merton_dd_pd(V, L, mu, sigma_V, T=1.0):
     """Cap. 2 `distancia_ao_default` e `pd_merton`: (DD, PD = N(−DD)); mu = deriva física (ou r, para a PD neutra ao risco)."""
     return _c2.distancia_ao_default(V, L, mu, sigma_V, T), _c2.pd_merton(V, L, mu, sigma_V, T)
 
 # ------------------------------------------------------------------ cap. 3: transição
-@contextmanager
-def estados(rotulos):
-    """O módulo de transição do curso fixa os 8 ratings do livro (RATINGS) no nível do módulo; aqui ele passa a usar `rotulos` (o último é o default absorvente) só durante o bloco.
-    Sugestão ao curso: receber os estados como argumento (ver docs/errata_loffler_posch.md)."""
-    antes = _c3.RATINGS
-    _c3.RATINGS = list(rotulos)
-    try: yield
-    finally: _c3.RATINGS = antes
+def matriz_cohort(historico, rotulos, anos, passo=1.0, censura=True):
+    """Cap. 3 `transition.matrizes.matriz_cohort`. historico: colunas ID, Data (anos), Estado (índice em `rotulos`, o último é o default absorvente). Com censura, depois da última
+    linha da companhia o estado é desconhecido e ela sai do denominador."""
+    return _c3.matriz_cohort(historico, anos=anos, passo=passo, estados=rotulos, censura=censura)
 
-def matriz_cohort(historico, rotulos, anos, passo=1.0):
-    """Cap. 3 `transition.matrizes.matriz_cohort`. historico: colunas ID, Data (anos), Estado (índice em `rotulos`; o estado persiste até a próxima linha)."""
-    with estados(rotulos): return _c3.matriz_cohort(historico, anos=anos, passo=passo)
-
-def gerador(historico, rotulos, anos):
-    """Cap. 3 `transition.matrizes.gerador_duracao`: gerador Q = N_ij / T_i, com default absorvente."""
-    with estados(rotulos): return _c3.gerador_duracao(historico, anos=anos)
+def gerador(historico, rotulos, anos, censura=True):
+    """Cap. 3 `transition.matrizes.gerador_duracao`: gerador Q = N_ij / T_i, com default absorvente; com censura, a exposição termina na última linha."""
+    return _c3.gerador_duracao(historico, anos=anos, estados=rotulos, censura=censura)
 
 def matriz_do_gerador(Q, rotulos, t=1.0):
     """Cap. 3 `matriz_do_gerador`: P(t) = exp(Q·t)."""
-    with estados(rotulos): return _c3.matriz_do_gerador(Q, t)
+    return _c3.matriz_do_gerador(Q, t, estados=rotulos)
 
 def pd_acumulada_gerador(Q, rotulos, horizontes):
     """Cap. 3 `pd_por_horizonte`: PD acumulada por estado e horizonte, pela exponencial do gerador."""
-    with estados(rotulos): return _c3.pd_por_horizonte(Q, list(horizontes))
+    return _c3.pd_por_horizonte(Q, list(horizontes), estados=rotulos)
 
 # ------------------------------------------------------------------ cap. 6: correlação de default
 def correlacao_default(defaults, n_obrigados):

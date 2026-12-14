@@ -378,25 +378,29 @@ with tabs[4]:
     MC, MH, MP, MK = (os.path.join(HIST, f) for f in ('migracao_edf_cohort.csv', 'migracao_edf_hazard.csv', 'pd_acumulada_migracao.csv', 'migracao_edf_comparacao.csv'))
     if not all(os.path.exists(f) for f in (MC, MH, MP, MK)): st.info('Ainda não há matrizes de migração. Rode `python src/migracao.py`.')
     else:
-        st.caption('Escala de 10 graus por EDF (cortes em src/escala_mestra.csv; G1 = menor risco), default absorvente. Cohort: contagem anual de origem e destino; hazard: gerador de tempo contínuo e P(1) = exp(Q). '
-                   'Estimadas no painel trimestral (kmv_painel) com os defaults da base limpa de eventos; o estado persiste após a última observação da companhia.')
+        st.caption('Escala de 9 graus por EDF (cortes em src/escala_mestra.csv; G1 = menor risco), default absorvente. A EDF só atribui o grau: pontual (do trimestre) ou suavizada (média de 4 trimestres). '
+                   'Cohort: contagem anual de origem e destino; hazard: gerador de tempo contínuo e P(1) = exp(Q). Censura à direita: depois do último trimestre listado a companhia sai do cálculo.')
+        ver = st.radio('EDF que atribui o grau', ['pontual', 'suavizada'], horizontal=True)
+        if ver == 'suavizada': MC, MH = (os.path.join(HIST, f) for f in ('migracao_edf_suav_cohort.csv', 'migracao_edf_suav_hazard.csv'))
         mc, mh = pd.read_csv(MC).set_index('grau'), pd.read_csv(MH).set_index('grau')
         h1, h2 = st.columns(2)
         for col, M, nome in ((h1, mc, 'Cohort'), (h2, mh, 'Hazard (exp. do gerador)')):
             with col:
                 fm = px.imshow(M.values, x=list(M.columns), y=list(M.index), color_continuous_scale='Blues', zmin=0, zmax=1, aspect='auto', title=f'Migração anual: {nome}', text_auto='.0%')
                 graf(fm.update_xaxes(title='Destino', side='bottom').update_yaxes(title='Origem', autorange='reversed').update_layout(coloraxis_showscale=False))
-        mk = pd.read_csv(MK)
-        st.markdown('**Coluna de default × taxa observada × EDF média, por grau**')
-        st.dataframe(pd.DataFrame({'Grau': mk.grau, 'n': mk.n_obs, 'Defaults 12m': mk.defaults_12m, 'Taxa observada': mk.taxa_observada.map(fmt.pct), 'Wilson 95%': [f'{fmt.pct(a)} a {fmt.pct(b)}' for a, b in zip(mk.wilson_inf, mk.wilson_sup)],
-                                   'EDF média': mk.edf_media.map(fmt.pct), 'PD cohort 1a': mk.pd_cohort_1a.map(fmt.pct), 'PD hazard 1a': mk.pd_hazard_1a.map(fmt.pct),
+        mk = pd.read_csv(MK); mk = mk[mk.versao == ver]
+        st.markdown('**PD do grau × taxa observada × EDF média**')
+        st.caption('PD do grau: taxa observada em 12 meses tornada monotônica (pool de graus adjacentes), com intervalo de Wilson do grupo; grau sem default recebe máx(Pluto-Tasche a 50%, 0,05%). As colunas 1a são as das matrizes, antes de usar a PD do grau.')
+        st.dataframe(pd.DataFrame({'Grau': mk.grau, 'n': mk.n_obs.astype(int), 'Defaults 12m': mk.defaults_12m.astype(int), 'EDF média': mk.edf_media.map(fmt.pct), 'Taxa observada': mk.taxa_observada.map(fmt.pct),
+                                   'PD do grau': mk.pd_grau.map(fmt.pct), 'Wilson 95%': [f'{fmt.pct(a)} a {fmt.pct(b)}' for a, b in zip(mk.pd_grau_inf, mk.pd_grau_sup)],
+                                   'PD cohort 1a': mk.pd_cohort_1a.map(fmt.pct), 'PD hazard 1a': mk.pd_hazard_1a.map(fmt.pct),
                                    'Diagonal cohort': mk.diag_cohort.map(fmt.pct), 'Diagonal hazard': mk.diag_hazard.map(fmt.pct)}), hide_index=True, width='stretch')
-        pa_ = pd.read_csv(MP); fp = go.Figure()
+        pa_ = pd.read_csv(MP); pa_ = pa_[pa_.versao == ver]; fp = go.Figure()
         for gr in pa_.grau.unique():
             d_ = pa_[pa_.grau == gr]
             fp.add_scatter(x=d_.horizonte, y=d_.pd_cohort, mode='lines', name=f'{gr} cohort', legendgroup=gr, hovertemplate=f'{gr} cohort<br>%{{x}} anos: %{{y:.2%}}<extra></extra>')
             fp.add_scatter(x=d_.horizonte, y=d_.pd_hazard, mode='lines', name=f'{gr} hazard', legendgroup=gr, line=dict(dash='dash'), hovertemplate=f'{gr} hazard<br>%{{x}} anos: %{{y:.2%}}<extra></extra>')
-        graf(fp.update_layout(title='PD acumulada por grau (cohort: potência da matriz; hazard: exp(Qt))', xaxis_title='Horizonte (anos)', yaxis=dict(title='PD acumulada', tickformat='.0%'), legend=dict(orientation='h', y=-0.3)))
+        graf(fp.update_layout(title='PD acumulada por grau, com PD de 1 ano = PD do grau (potência da matriz anual)', xaxis_title='Horizonte (anos)', yaxis=dict(title='PD acumulada', tickformat='.0%'), legend=dict(orientation='h', y=-0.3)))
 
 # ---------------------------------------------------------------- 6. tratamento e exclusões
 with tabs[5]:
