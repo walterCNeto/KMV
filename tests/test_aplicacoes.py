@@ -73,11 +73,11 @@ def test_hibrida_tem_o_formato_da_migracao():
 def test_estrutura_q_implicita_e_kappa():
     E = _emissores(); Gs = _gerador(); lgd = cv.carrega_lgd()
     S = cv.estrutura(E, Gs, ROT, R_CC, lgd, alpha=0.2, beta=1.0, kappa=0.8)
-    assert len(S) == len(E) * len(T) and (S.cpd_q >= S.cpd_p_efetiva - 1e-12).all() and (S.cpd_q_kappa >= S.cpd_p_efetiva - 1e-12).all() and not S.q_menor_p.any()
+    assert len(S) == len(E) * len(T) and (S.cpd_q >= S.cpd_p_efetiva - 1e-12).all() and (S.cpd_q_kappa >= S.cpd_p_efetiva - 1e-12).all()
     assert (S.spread_subordinada >= S.spread_quirografaria).all() and (S.spread_quirografaria >= S.spread_garantia_real).all()
     assert np.allclose(S.spread_quirografaria, lgd['quirografaria'] * S.hazard_q) and (S.gap_pq_bps >= -1e-9).all()
     S2 = cv.estrutura(E, Gs, ROT, R_CC, lgd, alpha=-0.5, beta=1.0)
-    assert S2.q_menor_p.all() and (S2.gap_pq_bps <= 1e-9).all()
+    assert (S2.cpd_q < S2.cpd_p_efetiva).all() and (S2.gap_pq_bps <= 1e-9).all()      # com α < 0 a PD implícita fica abaixo da P: sem flag
 
 def test_beta_1_recupera_o_kappa():
     """Com α = 0 e β = 1 a forma implícita é a do κ: N⁻¹(Q) = N⁻¹(P) + κ·(μ − r)/σ·√T."""

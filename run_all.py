@@ -8,12 +8,12 @@ import pandas as pd, yfinance as yf
 os.environ.setdefault('PYTHONIOENCODING', 'utf-8')  # saída UTF-8 também em subprocessos
 BASE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(BASE, 'src'))
-import cvm_zip
+import cvm_zip, fontes
 RAW, WORK, OUT = (os.path.join(BASE, d) for d in ('raw', 'work', 'saida'))
 for d in (RAW, WORK, OUT): os.makedirs(d, exist_ok=True)
 CVM = 'https://dados.cvm.gov.br/dados/CIA_ABERTA'
 hoje = dt.date.today(); ano = hoje.year
-ESPERAS = (5, 15, 45)  # espera (s) antes de cada nova tentativa de um lote do Yahoo
+ESPERAS = fontes.ESPERAS  # espera (s) antes de cada nova tentativa de um lote do Yahoo: as 4 da contingência (src/fontes.py)
 MAX_DEFASAGEM = 5  # pregões: idade máxima do último preço do histórico usado como reserva
 # --- proteção contra rodada degradada (src/qualidade.py): se qualquer limiar falhar após as repetições, nada é gravado em saida/historico e o código de saída é 2
 COBERTURA_PRECOS_MIN = 0.90  # fração dos tickers esperados (negociados nas últimas 2 semanas) com preço baixado agora
@@ -26,7 +26,9 @@ PREMIO = 0.05  # prêmio de risco de mercado (CAPM) sobre o CDI; μ = CDI + β_V
 
 def get(url):
     req = urllib.request.Request(url, headers={'User-Agent': 'kmv-pipeline', 'Cache-Control': 'no-cache'})
-    with urllib.request.urlopen(req, timeout=120) as r: return r.read()
+    def chama():
+        with urllib.request.urlopen(req, timeout=120) as r: return r.read()
+    return fontes.tenta(chama, nome=url.split('/')[-1][:40])
 
 def baixa_zip(rel, nome):
     dest = os.path.join(RAW, nome)
@@ -41,34 +43,58 @@ def baixa_zip_recente(rel, nome, extrai=True):
     if extrai and (novo or not os.path.isdir(dest)):
         print('extraindo', rel, '(zip novo)' if novo else '(pasta ausente)'); shutil.rmtree(dest, ignore_errors=True); zipfile.ZipFile(zp).extractall(dest)
 
+fontes.limpa(BASE)
+HIST = os.path.join(OUT, 'historico'); os.makedirs(HIST, exist_ok=True)
+
+def falha(motivos):
+    print('RODADA DEGRADADA; nada de resultado foi gravado em saida/historico:'); [print(' -', m) for m in motivos]
+    data = globals().get('ULT_DATA') or q.ultima_rodada(HIST)[0]
+    fontes.grava(HIST, hoje.isoformat()); q.registra_falha(BASE, motivos, data); sys.exit(2)
+import qualidade as q
+
 # 1) CVM: FCA (ano e ano-1), ITR do ano, DFP do ano-1, cadastro
-baixa_zip(f'DOC/FCA/DADOS/fca_cia_aberta_{ano}.zip', f'fca_cia_aberta_{ano}')
-baixa_zip(f'DOC/FCA/DADOS/fca_cia_aberta_{ano-1}.zip', f'fca_cia_aberta_{ano-1}')
-for _a in (ano, ano - 1):  # ITR e DFP do ano corrente e do anterior (o que ainda não existe, como a DFP do ano corrente, é ignorado)
-    for _doc in ('ITR', 'DFP'):
-        try: baixa_zip_recente(f'DOC/{_doc}/DADOS/{_doc.lower()}_cia_aberta_{_a}.zip', f'{_doc.lower()}_cia_aberta_{_a}', extrai=(_doc, _a) in (('ITR', ano), ('DFP', ano - 1)))
-        except urllib.error.HTTPError as e:
-            if e.code != 404: raise
-cad = os.path.join(RAW, 'cad_cia_aberta.csv')
-if not os.path.exists(cad): open(cad, 'wb').write(get(f'{CVM}/CAD/DADOS/cad_cia_aberta.csv'))
+def baixa_cvm():
+    baixa_zip(f'DOC/FCA/DADOS/fca_cia_aberta_{ano}.zip', f'fca_cia_aberta_{ano}')
+    baixa_zip(f'DOC/FCA/DADOS/fca_cia_aberta_{ano-1}.zip', f'fca_cia_aberta_{ano-1}')
+    for _a in (ano, ano - 1):  # ITR e DFP do ano corrente e do anterior (o que ainda não existe, como a DFP do ano corrente, é ignorado)
+        for _doc in ('ITR', 'DFP'):
+            try: baixa_zip_recente(f'DOC/{_doc}/DADOS/{_doc.lower()}_cia_aberta_{_a}.zip', f'{_doc.lower()}_cia_aberta_{_a}', extrai=(_doc, _a) in (('ITR', ano), ('DFP', ano - 1)))
+            except urllib.error.HTTPError as e:
+                if e.code != 404: raise
+    cad = os.path.join(RAW, 'cad_cia_aberta.csv')
+    if not os.path.exists(cad): open(cad, 'wb').write(get(f'{CVM}/CAD/DADOS/cad_cia_aberta.csv'))
+try:
+    baixa_cvm()
+    if 'cvm' not in set(fontes.tabela(BASE).fonte): fontes.registra('cvm', 'ok', hoje)  # cvm_zip registra a contingência quando usa o zip antigo
+except fontes.FonteDegradada as e: falha([str(e)])
+except Exception as e:
+    fontes.registra('cvm', 'falha', mensagem=repr(e)); falha([f'cvm: {e!r:.150}'])
 subprocess.run([sys.executable, os.path.join(BASE, 'src', 'build_cvm.py'), RAW, WORK, str(ano)], check=True)
 
-# 2) CDI anualizado (SGS 4389), último valor
+# 2) CDI anualizado (SGS 4389), último valor; reserva: o da última rodada gravada
 _ini = (hoje - dt.timedelta(days=20)).strftime('%d/%m/%Y')  # janela de datas (o endpoint /ultimos/1 às vezes responde 304)
-cdi = json.loads(get(f"https://api.bcb.gov.br/dados/serie/bcdata.sgs.4389/dados?formato=json&dataInicial={_ini}&dataFinal={hoje.strftime('%d/%m/%Y')}"))[-1]
+def chama_cdi():
+    req = urllib.request.Request(f"https://api.bcb.gov.br/dados/serie/bcdata.sgs.4389/dados?formato=json&dataInicial={_ini}&dataFinal={hoje.strftime('%d/%m/%Y')}", headers={'User-Agent': 'kmv-pipeline'})
+    with urllib.request.urlopen(req, timeout=60) as r: return json.loads(r.read())[-1]
+def reserva_cdi():
+    P = sorted(glob.glob(os.path.join(HIST, 'params_????-??-??.json')))
+    if not P: return None
+    p = json.load(open(P[-1])); d = dt.datetime.strptime(p['data_cdi'], '%d/%m/%Y').date()
+    return dict(valor=str(p['cdi_pct']), data=p['data_cdi']), d
+try: cdi, _ = fontes.busca('cdi_sgs', chama_cdi, reserva_cdi, data_dado=lambda v: dt.datetime.strptime(v['data'], '%d/%m/%Y'))
+except fontes.FonteDegradada as e: falha([str(e)])
 print('CDI', cdi)
 
 # 3) Preços yfinance (até D-1)
 tkdf = pd.read_csv(os.path.join(WORK, 'tickers.csv'), dtype={'ticker': str})
 tick = sorted(tkdf.ticker)
-HIST = os.path.join(OUT, 'historico'); os.makedirs(HIST, exist_ok=True)
 
 sys.path.insert(0, os.path.join(BASE, 'src'))
 import precos_yahoo as py
 HP = py.historico_precos(HIST)
 # tickers que deveriam ter cotação: negociados nas últimas 2 semanas segundo o histórico (só para estes vale esperar e tentar de novo)
 ESPERADOS = {t for t, g in HP.items() if pd.Timestamp(max(g.date)).date() >= hoje - dt.timedelta(days=14)}
-import qualidade as q, zlib
+import zlib
 def baixa_precos(tickers, esperas=ESPERAS):
     out, falhas = py.baixa_precos(tickers, hoje, ESPERADOS, esperas)
     if SIMULA_SEM_PRECO:  # teste: descarta de forma determinística essa fração dos tickers
@@ -76,9 +102,6 @@ def baixa_precos(tickers, esperas=ESPERAS):
         falhas += [x.ticker.iloc[0] for x in out if perde(x.ticker.iloc[0])]; out = [x for x in out if not perde(x.ticker.iloc[0])]
     return out, falhas
 
-def falha(motivos):
-    print('RODADA DEGRADADA; nada foi gravado em saida/historico:'); [print(' -', m) for m in motivos]
-    q.registra_falha(BASE, motivos, ULT_DATA); sys.exit(2)
 ULT_DATA, ULT_RES = q.ultima_rodada(HIST)  # última rodada commitada (referência da comparação)
 ULT_CNPJS = set(ULT_RES.cnpj[ULT_RES.status == 'analisada']) if ULT_RES is not None else set()
 
@@ -144,17 +167,29 @@ for tent in range(1, REPETICOES + 1):
         PP = pd.concat([PP[~PP.ticker.isin(got)]] + novos, ignore_index=True); PP.to_csv(precos, index=False)
     mot, cob, emp, fresco = avalia_precos()
     print(f'  cobertura {cob:.1%}; empresas {emp:.1%}')
-if mot: falha(mot)
+if mot:
+    fontes.registra('precos_yahoo', 'falha', max(PP.date) if len(PP) else None, mensagem='; '.join(mot)); falha(mot)
+fontes.registra('precos_yahoo', 'ok', max(PP.date), mensagem=f'{len(recuperados)} tickers com o preço do histórico' if recuperados else '')
 
 # 3c) Ações em circulação (yfinance) e Fundamentus (terceira fonte; cache de 7 dias; falha de rede não interrompe), 3d) Ibovespa (^BVSP) para o β_V do CAPM
 def quantidades():
-    subprocess.run([sys.executable, os.path.join(BASE, 'src', 'shares_yahoo.py'), WORK], check=True)
-    subprocess.run([sys.executable, os.path.join(BASE, 'src', 'shares_fundamentus.py'), WORK])
+    for s in ('shares_yahoo.py', 'shares_fundamentus.py'):
+        r = subprocess.run([sys.executable, os.path.join(BASE, 'src', s), WORK])
+        if r.returncode != 0:
+            T = fontes.fora_do_normal(fontes.tabela(BASE))
+            falha(fontes.avisos(T[T.status == 'falha']) or [f'{s} terminou com código {r.returncode}'])
 quantidades()
-_ib = yf.download('^BVSP', start=hoje - dt.timedelta(days=430), end=hoje, auto_adjust=False, progress=False)
-_ib.columns = _ib.columns.get_level_values(0) if isinstance(_ib.columns, pd.MultiIndex) else _ib.columns
-_ib = _ib.dropna(subset=['Close']).reset_index()
-pd.DataFrame(dict(date=_ib['Date'].dt.date, close=_ib['Close'])).to_csv(os.path.join(WORK, 'ibov.csv'), index=False)
+def chama_ibov():
+    d = yf.download('^BVSP', start=hoje - dt.timedelta(days=430), end=hoje, auto_adjust=False, progress=False)
+    if d is None or d.empty: raise ValueError('Ibovespa sem dados')
+    d.columns = d.columns.get_level_values(0) if isinstance(d.columns, pd.MultiIndex) else d.columns
+    d = d.dropna(subset=['Close']).reset_index()
+    return pd.DataFrame(dict(date=d['Date'].dt.date, close=d['Close']))
+try:
+    _ib, _reg = fontes.busca('ibovespa', chama_ibov, lambda: fontes.le_ultimo('ibov.csv'), data_dado=lambda v: max(v.date))
+    if _reg['status'] == 'ok': fontes.salva_ultimo('ibov.csv', _ib, max(_ib.date))
+except fontes.FonteDegradada as e: falha([str(e)])
+_ib.to_csv(os.path.join(WORK, 'ibov.csv'), index=False)
 print('ibov:', len(_ib), 'pregões')
 
 # 4) Modelo + planilha
@@ -176,6 +211,8 @@ subprocess.run([sys.executable, os.path.join(BASE, 'src', 'eventos_credito.py'),
 # 5) Histórico: resultado completo + preços dos tickers usados (sobrescreve se a data já existir)
 ult = max(PP.date).isoformat()
 res = pd.read_csv(os.path.join(WORK, 'resultado.csv'), dtype={'cnpj': str})
+res['fontes_contingencia'] = fontes.flag(fontes.tabela(BASE), fontes.FONTES_KMV)  # coluna de flag: fontes do KMV fora do normal nesta rodada
+res.to_csv(os.path.join(WORK, 'resultado.csv'), index=False)
 res.to_csv(os.path.join(HIST, f'resultado_{ult}.csv'), index=False)
 usados = set(','.join(res.tickers_preco.dropna()).split(',')) | set(res.ticker.dropna()); usados.discard('')
 PP[PP.ticker.isin(usados)].to_parquet(os.path.join(HIST, f'precos_{ult}.parquet'), index=False)
@@ -191,6 +228,7 @@ print('histórico:', ult)
 # 5a0) Histórico das debêntures e da ETTJ da ANBIMA (src/aplicacoes/historico.py): a ANBIMA só mantém ~5 dias públicos; só baixa e acumula, sem calibrar; falha não interrompe
 r = subprocess.run([sys.executable, os.path.join(BASE, 'src', 'aplicacoes', 'historico.py'), BASE])
 if r.returncode != 0: print('AVISO: histórico ANBIMA falhou (código', r.returncode, '); o restante da rodada está salvo.')
+fontes.grava(HIST, ult)
 # 5a) Escores contábeis (src/escores.py): corte atual saida/historico/escores_<data-base>.csv e painel saida/historico/escores_painel.parquet; só depois das verificações de qualidade
 r = subprocess.run([sys.executable, os.path.join(BASE, 'src', 'escores.py'), BASE, ult])
 if r.returncode != 0: print('AVISO: cálculo dos escores contábeis falhou (código', r.returncode, '); o restante da rodada está salvo.')
@@ -200,6 +238,7 @@ else:  # matrizes de PD por escore (src/matrizes.py): saida/historico/matrizes_<
 # 5a') EDF (calibragem DD→EDF, src/edf.py): colunas EDF (modelo A) e EDF_DD_Z (modelo B, com o Z″-EM do corte) em resultado.csv e no histórico; antes da planilha
 r = subprocess.run([sys.executable, os.path.join(BASE, 'src', 'edf.py'), 'aplica', BASE, ult])
 if r.returncode != 0: print('AVISO: cálculo da EDF falhou (código', r.returncode, '); o restante da rodada está salvo.')
+fontes.grava(HIST, ult)
 # 5b) Planilha (inclui as abas de escores e matrizes, por isso vem depois delas)
 subprocess.run([sys.executable, os.path.join(BASE, 'src', 'relatorio.py'), WORK, OUT, cdi['valor'], cdi['data'], str(PREMIO)], check=True)
 _f = os.path.join(HIST, 'ultima_falha.txt')

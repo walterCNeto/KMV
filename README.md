@@ -120,9 +120,32 @@ A rodada diária (`kmv.py` e `run_all.py`) traz as colunas `EDF` (modelo A), `ED
 
 `python run_aplicacoes.py [data-base]` (a calibragem não faz parte do `run_all.py` diário, que só acumula o histórico da ANBIMA em `anbima_debentures.parquet` e `anbima_ettj.parquet`). Usa o resultado do KMV da data-base, baixa a ETTJ e as taxas de debêntures da ANBIMA e o cadastro do SND (cache em `raw/curvas/` e `raw/debentures/`) e grava em `saida/historico/`:
 
-- `curvas_credito_<data>.parquet`: PD acumulada em P (híbrida própria e efetiva com suporte de grupo; migração; Merton como diagnóstico), em Q (implícita e forma κ), hazards, parcela de crédito por senioridade, gap Q − P e ℓ por indexador (contínuos, decimais);
+- `curvas_credito_<data>.parquet`: PD acumulada em P (híbrida própria e efetiva com suporte de grupo; migração; Merton como diagnóstico), a PD implícita de mercado (convenção LGD) e a forma κ, hazards, parcela de crédito por senioridade, gap Q − P e ℓ por indexador (contínuos, decimais);
 - `debentures_spread_<data>.csv`: spread de mercado = ℓ + crédito + resíduo, por papel (efetivo ao ano, bps);
 - `diagnostico_intra_emissor_<data>.csv`, `estabilidade_spread.csv` e `estabilidade_fora_amostra.csv`;
 - `curvas_comparacao_<data>.csv` e `curvas_credito_<data>_validacao.txt`.
 
-Curva de produção em P (híbrida): CPD(T) = 1 − (1 − CPD_migração(T))^f, com f tal que CPD(1) = EDF. Q implícita no mercado: N⁻¹(Q) = α + β·N⁻¹(P efetiva), com α e β estimados nas debêntures junto com ℓ ≥ 0. LGD por senioridade em `src/aplicacoes/lgd.csv`; suporte de grupo em `src/aplicacoes/grupos.csv`; correções de emissor em `src/aplicacoes/emissores_override.csv`; α, β e ℓ em `src/aplicacoes/calibragem_spread.json`. A ANBIMA só mantém cerca de 5 dias úteis no acesso público: a série cresce com a rodada diária. Na aba **Curvas de crédito** do app.
+Curva de produção em P (híbrida): CPD(T) = 1 − (1 − CPD_migração(T))^f, com f tal que CPD(1) = EDF. PD implícita de mercado (convenção LGD): N⁻¹(Q) = α + β·N⁻¹(P efetiva), com α e β estimados nas debêntures junto com ℓ ≥ 0. LGD por senioridade em `src/aplicacoes/lgd.csv`; suporte de grupo por regra (`src/aplicacoes/grupos.py`), com as decisões manuais de `src/aplicacoes/grupos.csv`; correções de emissor em `src/aplicacoes/emissores_override.csv`; α, β e ℓ em `src/aplicacoes/calibragem_spread.json`. A ANBIMA só mantém cerca de 5 dias úteis no acesso público: a série cresce com a rodada diária. Na aba **Curvas de crédito** do app.
+
+## Contingência das fontes (`src/fontes.py`)
+
+Toda chamada externa tem 4 novas tentativas (10, 30, 60 e 120 s; dado inexistente e HTTP 4xx não se repetem). Se a fonte falha, vale o último dado gravado dentro da tolerância:
+
+| Fonte | Tolerância | Acima dela |
+|---|---|---|
+| preços (Yahoo) | sem tolerância (guarda de cobertura de `src/qualidade.py`) | rodada degradada (código 2) |
+| ações em circulação (Yahoo, Fundamentus) | 10 dias úteis | rodada degradada |
+| CDI (SGS), Ibovespa | 5 dias úteis | rodada degradada |
+| CVM (ITR, DFP, FCA, IPE) | 45 dias corridos | rodada degradada |
+| ETTJ, debêntures e CRI/CRA da ANBIMA, SND | 3 dias úteis | só as aplicações são puladas (sem CRI/CRA, só eles) |
+
+O registro vai para `saida/historico/fontes_<data>.csv` (fonte, status ok/contingência/falha, data do dado, defasagem, erro) e aparece na faixa do topo do app, na aba **Fontes** da planilha, na seção de dados do artigo e nas colunas `fontes_contingencia` dos resultados. Constantes no topo de `src/fontes.py`.
+
+## Instrumentos (`run_aplicacoes.py`)
+
+- **Debêntures:** fluxo pela agenda de eventos e pelos termos de emissão do SND (`src/aplicacoes/preco.py`, base 252 com feriados), descontado pela curva livre de risco do indexador + ℓ(indexador, faixa) + crédito pela PD implícita do emissor. Saídas por papel: preço, taxa e spread de modelo, duration, DV01, CS01, JTD e a conferência do PU contra a ANBIMA (o mesmo fluxo na taxa indicativa). Resgate antecipado é só flag.
+- **CRI e CRA:** taxas públicas da ANBIMA (CSV dos últimos 5 dias, devedor por nome, sem CNPJ; acumuladas em `anbima_cri_cra.parquet`). Casamento por nome, com prioridade para `cri_cra_devedores.csv`. Sem cronograma público: fluxo equivalente na duration. Tranches de estruturas com subordinação (`cri_cra_estruturas.csv`) pela cópula gaussiana do cap. 11.
+- **Empréstimos e ECL (Res. CMN 4.966):** `src/aplicacoes/ecl.py`, layout em `src/aplicacoes/layout_carteira.md`, base sintética no repo; carteira real só fora do git (`KMV_CARTEIRA`).
+- **Carteira consolidada:** `instrumentos_<data>.parquet` e `fluxos_instrumentos_<data>.parquet` (página **Instrumentos** do app). Posições dos títulos são sintéticas (R$ 1 milhão por papel; DI não incentivada no banking, o resto no trading), substituíveis por `src/aplicacoes/posicoes.csv`.
+- **Grupos:** controle > 50% pela cadeia do FRE; forte se setor regulado (o SND não informa fiança do controlador), moderado nos demais. Subsidiária sem KMV recebe a curva do controlador (forte) ou a do controlador piorada em 1 grau (moderado).
+- **Porte no ℓ:** ln do valor de mercado e do volume emitido testados no resíduo em cada dia do histórico (`liquidez_<data>.csv`); entra o que for significativo e de sinal estável.

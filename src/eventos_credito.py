@@ -4,6 +4,8 @@ Uso: python eventos_credito.py [<raiz do repo>]  ->  work/eventos_credito.csv (t
 Baixa ipe_cia_aberta_<ano>.zip de 2010 até o ano corrente (cache em raw/ipe/; o zip do ano corrente é renovado a cada 24 h), classifica o campo Assunto
 por regras de texto de src/eventos_padroes.csv (acentos e caixa normalizados) e deriva os eventos de default. Falha de rede não interrompe o pipeline."""
 import datetime as dt, io, os, re, sys, time, unicodedata, urllib.request, zipfile
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import fontes
 import pandas as pd
 
 AQUI = os.path.dirname(os.path.abspath(__file__)); BASE = os.path.dirname(AQUI)
@@ -34,11 +36,15 @@ def baixa(ano, raw, hoje=None):
     if velho:
         try:
             req = urllib.request.Request(URL.format(ano), headers={'User-Agent': 'kmv-pipeline', 'Cache-Control': 'no-cache'})
-            with urllib.request.urlopen(req, timeout=180) as r: dados = r.read()
+            def chama():
+                with urllib.request.urlopen(req, timeout=180) as r: return r.read()
+            dados = fontes.tenta(chama, nome=f'IPE {ano}')
             zipfile.ZipFile(io.BytesIO(dados)).testzip(); open(zp, 'wb').write(dados); print('baixado', ano)
         except Exception as e:
             print(f'AVISO: IPE {ano} não baixado ({type(e).__name__}: {e})')
             if not os.path.exists(zp): return pd.DataFrame(columns=COLS)
+            d = dt.date.fromtimestamp(os.path.getmtime(zp))
+            fontes.registra('cvm', 'contingência' if fontes.defasagem('cvm', d) <= fontes.TOLERANCIA['cvm'][0] else 'falha', d, mensagem=f'IPE {ano}: {type(e).__name__}')
     with zipfile.ZipFile(zp) as z:
         nome = next(n for n in z.namelist() if n.lower().endswith('.csv'))
         return pd.read_csv(z.open(nome), sep=';', encoding='latin-1', dtype=str, usecols=lambda c: c in COLS)

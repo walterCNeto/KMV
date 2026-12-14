@@ -4,6 +4,8 @@ Um GET por ticker σ_E (ticker mais líquido de cada CNPJ em work/precos.csv), 1
 Falha de rede ou de leitura nunca quebra o pipeline: o ticker fica sem dado (ou usa o cache vencido) e o script sai com código 0."""
 import html as _html, os, re, sys, time, urllib.request
 import numpy as np, pandas as pd
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import fontes
 
 URL = 'https://www.fundamentus.com.br/detalhes.php?papel={}'
 UA = 'kmv-pipeline (pesquisa academica: Merton/KMV em empresas da B3; 1 req/s)'
@@ -42,23 +44,41 @@ def parse(h):
         r[col] = _num(v) if col in NUM else _data(v) if col in DATA else (v or None)
     return r
 
+ESTADO = dict(seguidas=0, fora_do_ar=False, erro='', vencidos=[])
+SEGUIDAS = 5
+
 def baixa(t, pasta):
     """Devolve (html, origem): origem 'cache', 'rede' ou 'cache vencido'; (None, None) se não houver nada."""
     f = os.path.join(pasta, f'{t}.html')
     if os.path.exists(f) and time.time() - os.path.getmtime(f) < VALIDADE:
         return open(f, encoding='latin-1').read(), 'cache'
-    try:
+    def chama():
         time.sleep(INTERVALO)  # 1 req/s
         req = urllib.request.Request(URL.format(t), headers={'User-Agent': UA})
         with urllib.request.urlopen(req, timeout=30) as resp: b = resp.read()
-        h = b.decode('latin-1')
-        if 'Nro. A' not in h: raise ValueError('página sem os dados esperados')
-        open(f, 'wb').write(b)
-        return h, 'rede'
-    except Exception as e:
-        print(f'  fundamentus {t}: falha ({type(e).__name__}: {str(e)[:80]})')
-        if os.path.exists(f): return open(f, encoding='latin-1').read(), 'cache vencido'
-        return None, None
+        if 'Nro. A' not in b.decode('latin-1'): raise fontes.SemDado('página sem os dados esperados')
+        return b
+    if not ESTADO['fora_do_ar']:
+        try:
+            b = fontes.tenta(chama, fontes.ESPERAS if ESTADO['seguidas'] == SEGUIDAS - 1 else (), nome='fundamentus')
+            open(f, 'wb').write(b); ESTADO['seguidas'] = 0
+            return b.decode('latin-1'), 'rede'
+        except fontes.SemDado as e: print(f'  fundamentus {t}: {e}')
+        except Exception as e:
+            ESTADO['erro'] = f'{type(e).__name__}: {str(e)[:80]}'; ESTADO['seguidas'] += 1; ESTADO['fora_do_ar'] = ESTADO['seguidas'] >= SEGUIDAS
+            print(f'  fundamentus {t}: falha ({ESTADO["erro"]})')
+    if os.path.exists(f):
+        ESTADO['vencidos'].append(os.path.getmtime(f)); return open(f, encoding='latin-1').read(), 'cache vencido'
+    return None, None
+
+def registra(D, n):
+    """Status da fonte: em contingência quando mais da metade veio de cache vencido ou faltou; acima da tolerância, falha (código 2)."""
+    ruins = n - int(D.cache.isin(['rede', 'cache']).sum())
+    if not n or ruins <= n / 2: fontes.registra('fundamentus', 'ok', pd.Timestamp.today()); return 0
+    d = pd.Timestamp(float(np.median(ESTADO['vencidos'])), unit='s') if ESTADO['vencidos'] else None
+    ok = d is not None and len(D) >= n / 2 and fontes.defasagem('fundamentus', d) <= fontes.TOLERANCIA['fundamentus'][0]
+    fontes.registra('fundamentus', 'contingência' if ok else 'falha', d, mensagem=ESTADO['erro'] or 'sem dado')
+    return 0 if ok else 2
 
 def tickers_sigma(W):
     """Ticker σ_E de cada CNPJ: o de maior volume financeiro (close × volume) em precos.csv."""
@@ -83,9 +103,12 @@ def main(W):
         except Exception as e: print(f'  fundamentus {t}: erro de leitura ({e})')
     D = pd.DataFrame(rows, columns=COLUNAS)
     D.to_csv(os.path.join(W, 'fundamentus.csv'), index=False)
+    codigo = registra(D, len(tks))
     print('fundamentus:', len(D), 'de', len(tks), 'tickers sigma_E;', D.cache.value_counts().to_dict(), '| com Nro. Ações:', int(D.nro_acoes.gt(0).sum()))
+    return codigo
 
 if __name__ == '__main__':
-    try: main(sys.argv[1])
-    except Exception as e: print('fundamentus: falha geral, seguindo sem a fonte (', e, ')')
-    sys.exit(0)
+    try: codigo = main(sys.argv[1])
+    except Exception as e:
+        print('fundamentus: falha geral (', e, ')'); fontes.registra('fundamentus', 'falha', mensagem=repr(e)); codigo = 2
+    sys.exit(codigo)

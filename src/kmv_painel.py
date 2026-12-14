@@ -8,6 +8,7 @@ from scipy.stats import norm
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import balancos, cvm_zip, kmv_nucleo as nuc, listagem, matrizes, merton
+import fontes
 import escores as es
 
 INICIO_PRECOS = '2009-01-01'          # o primeiro trimestre (mar/2010) precisa de 260 pregões anteriores
@@ -97,12 +98,8 @@ def cdi_sgs4389(raw, ate, get=None):
     novos = []
     while ini <= ate:
         fim = min(ini + pd.DateOffset(years=9), ate)
-        for tent in range(3):
-            try: j = json.loads(get(URL_SGS.format(a=ini.strftime('%d/%m/%Y'), b=fim.strftime('%d/%m/%Y')))); break
-            except Exception as ex:
-                if tent == 2:
-                    print(f'AVISO: SGS 4389 não baixada ({repr(ex)[:80]})'); j = None
-                else: time.sleep(5 * (tent + 1))
+        try: j = fontes.tenta(lambda: json.loads(get(URL_SGS.format(a=ini.strftime('%d/%m/%Y'), b=fim.strftime('%d/%m/%Y')))), nome='SGS 4389')
+        except Exception as ex: print(f'AVISO: SGS 4389 não baixada ({repr(ex)[:80]})'); j = None
         if j is None: break
         novos += [dict(data=pd.to_datetime(x['data'], format='%d/%m/%Y'), valor=float(x['valor'])) for x in j]
         ini = fim + pd.Timedelta(days=1)

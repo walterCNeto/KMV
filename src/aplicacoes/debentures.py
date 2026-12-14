@@ -1,11 +1,13 @@
 """Debêntures: taxas indicativas do mercado secundário (ANBIMA, arquivo diário db<AAMMDD>.txt) e características do SND (debentures.com.br: CNPJ do emissor, espécie, Lei 12.431,
 spread de emissão). Cache em raw/debentures/. Converte a taxa indicativa em spread de crédito efetivo anual (base 252) sobre a curva livre de risco do mesmo indexador na duration."""
-import io, os, re
+import glob, io, os, re
 import numpy as np, pandas as pd
+import fontes
 from aplicacoes import juros
 
 URL_ANBIMA = 'https://www.anbima.com.br/informacoes/merc-sec-debentures/arqs/db{d:%y%m%d}.txt'
 URL_SND = 'https://www.debentures.com.br/exploreosnd/consultaadados/emissoesdedebentures/caracteristicas_e.asp?tip_deb=publicas&op_exc=Nada'
+URL_AGENDA = 'https://www.debentures.com.br/exploreosnd/consultaadados/eventosfinanceiros/agenda_e.asp?op_exc=Nada&emissor=&ativo=&evento=&dt_ini={ini:%d/%m/%Y}&dt_fim=31/12/2070'
 OVERRIDE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'emissores_override.csv')
 ESPECIES = {'quirografária': 'quirografaria', 'real': 'garantia_real', 'flutuante': 'flutuante', 'subordinada': 'subordinada'}
 
@@ -38,11 +40,12 @@ def spread_credito(idx, taxa, T, curva):
 def le_anbima(texto):
     linhas = texto.splitlines(); h = next(i for i, l in enumerate(linhas) if l.count('@') > 5)
     d = pd.read_csv(io.StringIO('\n'.join(linhas[h:])), sep='@', dtype=str, quoting=3)
-    d = d.iloc[:, [0, 1, 2, 3, 6, 12]]; d.columns = ['papel', 'nome', 'vencimento', 'indice', 'taxa', 'duration']
+    d = d.iloc[:, [0, 1, 2, 3, 6, 12, 10, 11]]; d.columns = ['papel', 'nome', 'vencimento', 'indice', 'taxa', 'duration', 'pu_', 'par_']
+    d['pu'] = d.pu_.map(numero); d['pct_par'] = d.par_.map(numero)
     d = d.dropna(subset=['papel', 'indice']).copy(); d['papel'] = d.papel.str.strip()
     d['indexador'] = d.indice.map(indexador); d['taxa_indicativa'] = d.taxa.map(numero); d['duration_anos'] = d.duration.map(numero) / 252.0
     d['nome'] = d.nome.str.replace(r'\s*\(\*+\)', '', regex=True).str.strip()
-    return d[['papel', 'nome', 'vencimento', 'indice', 'indexador', 'taxa_indicativa', 'duration_anos']].reset_index(drop=True)
+    return d[['papel', 'nome', 'vencimento', 'indice', 'indexador', 'taxa_indicativa', 'duration_anos', 'pu', 'pct_par']].reset_index(drop=True)
 
 def le_snd(texto):
     linhas = texto.splitlines(); h = next(i for i, l in enumerate(linhas) if l.startswith('Codigo do Ativo'))
@@ -55,22 +58,62 @@ def le_snd(texto):
     col = lambda c: d[c] if c in d else pd.Series('', index=d.index)
     out['amortizacao'] = np.where(col('Tipo de Amortizacao').fillna('-').isin(['-', '']), 'bullet', 'amortiza')
     out['resgate_antecipado'] = col('Resgate Antecipado').fillna('').str.upper().eq('S')
+    # campos do fluxo de caixa (preco.py); ausentes em arquivos reduzidos
+    data_ = lambda c: pd.to_datetime(col(c).where(col(c).astype(str).str.len() == 10), format='%d/%m/%Y', errors='coerce')
+    vn = d.loc[:, [c for c in d.columns if c.startswith('Valor Nominal Atual')]]
+    out['vne'] = col('Valor Nominal na Emissao').map(numero); out['vna'] = vn.iloc[:, 0].map(numero) if vn.shape[1] else np.nan
+    out['data_vna'] = data_('Data Ult. VNA'); out['inicio_rentabilidade'] = data_('Data do Inicio da Rentabilidade'); out['data_vencimento'] = data_('Data de Vencimento')
+    out['data_emissao'] = data_('Data de Emissao'); out['indice_snd'] = col('indice').fillna('')
+    pct = col('Percentual Multiplicador/Rentabilidade').fillna('').astype(str).str.replace(r'^(\d+)\.(\d+)$', r'\1,\2', regex=True)      # alguns vêm com ponto decimal
+    out['percentual_indice'] = pct.map(numero); out['juros_taxa'] = col('Juros Criterio Novo - Taxa').map(numero)
+    out['juros_cada'] = col('Juros Criterio Novo - Cada').map(numero); out['juros_unidade'] = col('Juros Criterio Novo - Unidade').fillna('')
+    out['juros_carencia'] = data_('Juros Criterio Novo - Carencia')
+    out['qtd_emitida'] = col('Quantidade Emitida').map(numero); out['qtd_mercado'] = col('Quantidade em Mercado').map(lambda x: numero(str(x).lstrip('0') or '0'))
+    out['volume_emissao'] = out.qtd_emitida * out.vne
     out['cnpj_emissor'] = [c.zfill(14) if c else '' for c in out.cnpj_emissor]
     out = out.assign(_o=(out.situacao != 'Registrado').astype(int)).sort_values('_o', kind='stable').drop_duplicates('papel')
     return out.drop(columns='_o').reset_index(drop=True)
 
-def baixa_dados(base, data, log=print):
-    """(taxas, características do SND, fonte). Sem a ANBIMA não há taxa de mercado: usa o spread de emissão do SND, com flag (indexador 'emissão')."""
+def le_agenda(texto):
+    """Agenda de eventos financeiros do SND (todos os papéis): data, papel, evento, tipo (base da amortização) e taxa/percentual."""
+    linhas = texto.splitlines(); h = next(i for i, l in enumerate(linhas) if l.startswith('Data do Evento'))
+    d = pd.read_csv(io.StringIO('\n'.join(linhas[h:])), sep='\t', dtype=str, quoting=3, index_col=False, on_bad_lines='skip')
+    d.columns = [c.strip() for c in d.columns]
+    return pd.DataFrame(dict(papel=d['Ativo'].str.strip(), data=pd.to_datetime(d['Data do Evento'], format='%d/%m/%Y', errors='coerce'), evento=d['Evento'].str.strip(),
+                             tipo=d['Tipo'].fillna('').str.strip(), valor=d['Taxa/Percentual'].map(numero))).dropna(subset=['data'])
+
+def _ultimo_arquivo(cache, prefixo, data):
+    """(caminho, data) do arquivo <prefixo>_AAAA-MM-DD.txt mais recente até a data."""
+    fs = sorted((m.group(1), f) for f in glob.glob(os.path.join(cache, f'{prefixo}_*.txt')) if (m := re.search(r'(\d{4}-\d{2}-\d{2})\.txt$', f)) and m.group(1) <= f'{data:%Y-%m-%d}')
+    return (fs[-1][1], pd.Timestamp(fs[-1][0])) if fs else None
+
+def _snd(cache, nome, url, data, valida, leitor, esperas, log):
+    def chama(): return leitor(open(juros.baixa(url, os.path.join(cache, f'{nome}_{data:%Y-%m-%d}.txt'), valida=valida, timeout=600), encoding='latin-1').read())
+    def reserva():
+        u = _ultimo_arquivo(cache, nome, data)
+        return None if u is None else (leitor(open(u[0], encoding='latin-1').read()), u[1])
+    return fontes.busca('snd', chama, reserva, data_ref=data, esperas=esperas, log=log)[0]
+
+def baixa_dados(base, data, log=print, esperas=fontes.ESPERAS):
+    """(taxas, características do SND, fonte) da data-base. Em falha usa o último dado gravado dentro da tolerância (src/fontes.py); acima dela, FonteDegradada."""
     cache = os.path.join(base, 'raw', 'debentures'); d = pd.Timestamp(data)
-    snd = le_snd(open(juros.baixa(URL_SND, os.path.join(cache, f'snd_{d:%Y-%m-%d}.txt'), valida=lambda b: b'Codigo do Ativo' in b, timeout=600), encoding='latin-1').read())
-    try:
-        arq = juros.baixa(URL_ANBIMA.format(d=d), os.path.join(cache, f'db{d:%y%m%d}.txt'), valida=lambda b: b.count(b'@') > 100)
-        return le_anbima(open(arq, encoding='latin-1').read()), snd, f'ANBIMA mercado secundário de {d:%d/%m/%Y} + SND'
-    except Exception as e:
-        log(f'AVISO: ANBIMA debêntures indisponível ({e!r:.100}); usando spread de emissão do SND')
-        v = snd[(snd.situacao == 'Registrado') & snd.spread_emissao.notna()]
-        T = pd.DataFrame(dict(papel=v.papel, nome=v.emissor, vencimento='', indice='emissão', indexador='emissão', taxa_indicativa=v.spread_emissao, duration_anos=np.nan))
-        return T, snd, 'SND (spread de emissão; sem mercado secundário)'
+    snd = _snd(cache, 'snd', URL_SND, d, lambda b: b'Codigo do Ativo' in b, le_snd, esperas, log)
+    def chama():
+        arq = juros.baixa(URL_ANBIMA.format(d=d), os.path.join(cache, f'db{d:%y%m%d}.txt'), valida=lambda b: b.count(b'@') > 100, timeout=60)
+        return le_anbima(open(arq, encoding='latin-1').read())
+    def reserva():
+        f = os.path.join(base, 'saida', 'historico', 'anbima_debentures.parquet')
+        if not os.path.exists(f): return None
+        H = pd.read_parquet(f); H = H[H.data <= f'{d:%Y-%m-%d}']
+        if not len(H): return None
+        return H[H.data == H.data.max()].drop(columns='data').reset_index(drop=True), pd.Timestamp(H.data.max())
+    taxas, reg = fontes.busca('anbima_debentures', chama, reserva, data_ref=d, esperas=esperas, log=log)
+    return taxas, snd, f'ANBIMA mercado secundário de {pd.Timestamp(reg["data_dado"]):%d/%m/%Y} + SND'
+
+def baixa_agenda(base, data, log=print, esperas=fontes.ESPERAS):
+    """Eventos futuros (a partir do dia seguinte à data-base) de todos os papéis do SND."""
+    d = pd.Timestamp(data)
+    return _snd(os.path.join(base, 'raw', 'debentures'), 'agenda', URL_AGENDA.format(ini=d + pd.Timedelta(days=1)), d, lambda b: b'Data do Evento' in b and len(b) > 100_000, le_agenda, esperas, log)
 
 def monta(taxas, snd, curva, E, override=OVERRIDE):
     """Uma linha por papel com taxa: características, spread de mercado e o emissor do KMV (E: cnpj) casado pela raiz de 8 dígitos do CNPJ. override: CSV (papel, cnpj) que corrige o

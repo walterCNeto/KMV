@@ -12,6 +12,7 @@ import qualidade  # rodada degradada (src/qualidade.py)
 import conhecidos  # lista única de casos conhecidos (src/conhecidos.py)
 import formato as fmt  # formatação pt-BR só para exibição (src/formato.py); CSV/XLSX seguem com valores crus
 import edf as edf_mod  # calibragem DD→EDF e divergências (src/edf.py)
+import fontes  # contingência das fontes externas (src/fontes.py)
 import matrizes as mz  # zonas e faixas das matrizes de PD por escore (src/matrizes.py)
 sys.path.insert(0, os.path.join(BASE, 'artigo'))
 import matplotlib.pyplot as plt
@@ -147,6 +148,9 @@ if not datas:
 data = sb.selectbox('Data da rodada', datas[::-1], index=0, key='data')
 comp = sb.selectbox('Data de comparação (opcional)', ['(nenhuma)'] + [d for d in datas[::-1] if d != data], key='comp')
 R = carrega(data); RC = carrega(comp) if comp != '(nenhuma)' else None
+_fontes = carrega_opc('fontes', data + '.csv')
+if _fontes is not None and len(fontes.fora_do_normal(_fontes)):      # faixa de defasagem: fonte, data do dado, defasagem e motivo
+    st.warning('**Fontes em contingência nesta rodada**\n\n' + '\n'.join(f'- {a}' for a in fontes.avisos(_fontes)).replace('$', '&#36;'))
 busca = sb.text_input('Buscar (nome, ticker ou CNPJ)', key='busca')
 setores = sb.multiselect('Setor', sorted(R.setor.dropna().unique()), key='setor')
 status = sb.multiselect('Status', ['analisada', 'excluída'], default=['analisada'], key='status')
@@ -185,7 +189,7 @@ def filtra(D):
 
 F = filtra(R); A = R[R.status == 'analisada']; FA = F[F.status == 'analisada']
 params = carrega_opc('params', data + '.json') or {}
-tabs = st.tabs(['Visão geral', 'Tabela', 'Empresa', 'Ranking', 'Consistência', 'Tratamento de preços e exclusões', 'Eventos de crédito', 'Escores e matrizes', 'Artigo', 'Curvas de crédito'])
+tabs = st.tabs(['Visão geral', 'Tabela', 'Empresa', 'Ranking', 'Consistência', 'Tratamento de preços e exclusões', 'Eventos de crédito', 'Escores e matrizes', 'Artigo', 'Curvas de crédito', 'Instrumentos'])
 
 # ---------------------------------------------------------------- 1. visão geral
 with tabs[0]:
@@ -555,14 +559,16 @@ with tabs[9]:
     else:
         dc = arqs[-1][-18:-8]; CC = pd.read_parquet(arqs[-1]); DB = pd.read_csv(os.path.join(HIST, f'debentures_spread_{dc}.csv'), dtype={'cnpj_kmv': str, 'cnpj_emissor': str})
         with open(os.path.join(BASE, 'src', 'aplicacoes', 'calibragem_spread.json'), encoding='utf-8') as fh: CAL = json.load(fh)
-        st.caption(f'Data-base {dc}. Curva: {CAL["fonte_curva"]}. Debêntures: {CAL["fonte_debentures"]}. Q implícita no mercado: N⁻¹(Q) = α + β·N⁻¹(P efetiva), com α = {fmt.num(CAL["alpha"])} e '
+        st.caption(f'Data-base {dc}. Curva: {CAL["fonte_curva"]}. Debêntures: {CAL["fonte_debentures"]}. PD implícita de mercado (convenção LGD): N⁻¹(Q) = α + β·N⁻¹(P efetiva), com α = {fmt.num(CAL["alpha"])} e '
                    f'β = {fmt.num(CAL["beta"])}; erro (RMSE do log-spread) {fmt.num(CAL["erro_log"])}, {CAL["n_papeis"]} papéis de {CAL["n_emissores"]} emissores. '
                    'Spread = ℓ (o que o default não explica) + crédito (LGD × hazard Q). Spreads efetivos ao ano, em bps.')
-        st.markdown('**Usos.** P do modelo: capital, provisão (Res. CMN 4.966), RAROC e limites. Q implícita: marcação a mercado e CVA. Gap Q − P por emissor: sinal de divergência entre mercado e modelo.')
-        um_ = CC[CC['T'] == 1]
-        if um_.q_menor_p.any():
-            st.warning(f'Q(1 ano) < P(1 ano) em {int(um_.q_menor_p.sum())} de {len(um_)} companhias: o mercado precifica menos risco de default do que o modelo. '
-                       f'A forma κ, que não admite isso, fica em κ = {fmt.num(CAL["comparacao_kappa"]["kappa"])} (erro {fmt.num(CAL["comparacao_kappa"]["erro_log"])}).')
+        st.markdown('**Usos.** P do modelo: capital, provisão (Res. CMN 4.966), RAROC e limites. PD implícita de mercado: marcação a mercado e CVA. Sinal por emissor: resíduo médio mercado − modelo (bps) e gap entre a PD implícita e a P do modelo.')
+        SN = carrega_opc('sinal_emissor', dc + '.csv')
+        if SN is not None:
+            st.markdown('**Sinal por emissor** (resíduo médio mercado − modelo; gap = PD implícita de mercado − P do modelo, 1 ano)')
+            st.dataframe(pd.DataFrame({'Ticker': SN.ticker, 'Empresa': SN.empresa, 'Grau': SN.grau, 'Papéis': SN.papeis, 'Resíduo médio (bps)': SN.residuo_medio_bps, 'PD P (%)': SN.pd1_p_pct,
+                                       'PD implícita (%)': SN.pd1_implicita_pct, 'Gap (p.p.)': SN.gap_pd_pp}).style.format({'Resíduo médio (bps)': '{:+.0f}', 'PD P (%)': '{:.2f}', 'PD implícita (%)': '{:.2f}',
+                                       'Gap (p.p.)': '{:+.2f}'}, decimal=',', thousands='.', na_rep=''), hide_index=True, width='stretch', height=280)
         nomes = CC.drop_duplicates('cnpj').sort_values('empresa'); rot_ = {c: f'{e} ({t})' for c, e, t in zip(nomes.cnpj, nomes.empresa, nomes.ticker)}
         com_deb = DB.cnpj_kmv.dropna().value_counts()
         cnpj = st.selectbox('Emissor', list(rot_), index=list(rot_).index(com_deb.index[0]) if len(com_deb) and com_deb.index[0] in rot_ else 0, format_func=rot_.get, key='cc_emissor')
@@ -571,11 +577,11 @@ with tabs[9]:
         st.write(f'Grau **{g.grau.iloc[0]}**' + (f' · {aviso}' if aviso else ''))
         if g.suporte.iloc[0] != 'nenhum':
             st.info(f'Este emissor usa suporte de grupo **{g.suporte.iloc[0]}** de {g.ticker_ctl.iloc[0]}: a P efetiva ' +
-                    ('é a curva do controlador.' if g.suporte.iloc[0] == 'forte' else 'é a média, em probit, entre a do emissor e a do controlador.'))
+                    ('é a curva do controlador.' if g.suporte.iloc[0] == 'forte' else 'é a média, em probit, entre a do emissor e a do controlador (sem KMV próprio: a do controlador piorada em 1 grau).'))
         c1, c2 = st.columns(2)
         with c1:
             f1 = go.Figure()
-            for col, nome, estilo in (('cpd_q', 'Q implícita', 'solid'), ('cpd_p_efetiva', 'P efetiva', 'solid'), ('cpd_p_merton', 'P: Merton (diagnóstico)', 'dash'), ('cpd_q_kappa', 'Q: forma κ', 'dot')):
+            for col, nome, estilo in (('cpd_q', 'PD implícita de mercado', 'solid'), ('cpd_p_efetiva', 'P efetiva', 'solid'), ('cpd_p_merton', 'P: Merton (diagnóstico)', 'dash'), ('cpd_q_kappa', 'Q: forma κ', 'dot')):
                 f1.add_scatter(x=g['T'], y=g[col], mode='lines+markers', name=nome, line=dict(dash=estilo), hovertemplate=f'{nome}<br>%{{x}} anos: %{{y:.3%}}<extra></extra>')
             graf(f1.update_layout(title='PD acumulada por prazo', xaxis_title='Prazo (anos)', yaxis=dict(tickformat='.1%'), legend=dict(orientation='h', y=-0.25)))
         with c2:
@@ -587,7 +593,7 @@ with tabs[9]:
                 if len(p_): f2.add_scatter(x=p_.duration_anos, y=p_.spread_mercado_bps, mode='markers', name=nome, marker=dict(symbol=simbolo, size=9), customdata=p_[['papel', 'especie', 'indexador']].values,
                                            hovertemplate='%{customdata[0]} (%{customdata[1]}, %{customdata[2]})<br>duration %{x:.2f}: %{y:.0f} bps<extra></extra>')
             graf(f2.update_layout(title='Parcela de crédito por senioridade e spread de mercado', xaxis_title='Prazo ou duration (anos)', yaxis_title='bps', legend=dict(orientation='h', y=-0.25)))
-        st.dataframe(pd.DataFrame({'Prazo (anos)': [fmt.num(t) for t in g['T']], 'CPD Q': g.cpd_q.map(fmt.pct).values, 'CPD P efetiva': g.cpd_p_efetiva.map(fmt.pct).values, 'CPD P própria': g.cpd_p_hibrida.map(fmt.pct).values, 'CPD P migração': g.cpd_p_migracao.map(fmt.pct).values, 'CPD P Merton': g.cpd_p_merton.map(fmt.pct).values,
+        st.dataframe(pd.DataFrame({'Prazo (anos)': [fmt.num(t) for t in g['T']], 'PD implícita': g.cpd_q.map(fmt.pct).values, 'CPD P efetiva': g.cpd_p_efetiva.map(fmt.pct).values, 'CPD P própria': g.cpd_p_hibrida.map(fmt.pct).values, 'CPD P migração': g.cpd_p_migracao.map(fmt.pct).values, 'CPD P Merton': g.cpd_p_merton.map(fmt.pct).values,
                                    'Gap Q − P (bps)': g.gap_pq_bps.map(fmt.num).values, 'Hazard P': g.hazard_p.map(fmt.pct).values, 'Hazard Q': g.hazard_q.map(fmt.pct).values}), hide_index=True, width='stretch')
         dd = db_[db_.spread_modelo_bps.notna()].sort_values(['incentivada', 'duration_anos'])
         if len(dd):
@@ -596,7 +602,7 @@ with tabs[9]:
                 f3.add_bar(x=dd.papel, y=dd[col], name=nome, hovertemplate=f'{nome}<br>%{{x}}: %{{y:.0f}} bps<extra></extra>')
             f3.add_scatter(x=dd.papel, y=dd.spread_mercado_bps, mode='markers', name='Mercado', marker=dict(symbol='line-ew-open', size=16, line=dict(width=2)), hovertemplate='Mercado<br>%{x}: %{y:.0f} bps<extra></extra>')
             graf(f3.update_layout(title='Decomposição do spread por papel', barmode='relative', yaxis_title='bps', legend=dict(orientation='h', y=-0.3)))
-        st.markdown('**Gap Q − P por emissor** (spread quirografário com Q menos com P; negativo = mercado mais otimista que o modelo)')
+        st.markdown('**Gap de spread por emissor** (spread quirografário com a PD implícita menos com a P; negativo = mercado mais otimista que o modelo)')
         h_ = st.columns(5)
         T0 = h_[0].selectbox('Prazo (anos)', sorted(CC['T'].unique()), index=sorted(CC['T'].unique()).index(3.0), key='gap_t')
         G_ = CC[CC['T'] == T0]
@@ -608,7 +614,7 @@ with tabs[9]:
         G_ = G_.join(n_, on='cnpj')
         if so_deb: G_ = G_[G_.papeis.notna()]
         G_ = G_.sort_values('gap_pq_bps')
-        st.dataframe(pd.DataFrame({'Ticker': G_.ticker, 'Empresa': G_.empresa, 'Grau': G_.grau, 'Suporte': G_.suporte, 'PD P': G_.cpd_p_efetiva.map(fmt.pct), 'PD Q': G_.cpd_q.map(fmt.pct),
+        st.dataframe(pd.DataFrame({'Ticker': G_.ticker, 'Empresa': G_.empresa, 'Grau': G_.grau, 'Suporte': G_.suporte, 'PD P': G_.cpd_p_efetiva.map(fmt.pct), 'PD implícita': G_.cpd_q.map(fmt.pct),
                                    'Gap Q − P (bps)': G_.gap_pq_bps, 'Papéis': G_.papeis, 'Resíduo médio (bps)': G_.residuo})
                      .style.format({'Gap Q − P (bps)': '{:+.0f}', 'Papéis': '{:.0f}', 'Resíduo médio (bps)': '{:+.0f}'}, decimal=',', thousands='.', na_rep=''), hide_index=True, width='stretch')
         st.markdown('**Rico e barato** (resíduo = spread de mercado − spread do modelo; positivo = barato)')
@@ -625,3 +631,49 @@ with tabs[9]:
                                    'Mercado (bps)': T_.spread_mercado_bps, 'ℓ (bps)': T_.l_bps, 'Crédito (bps)': T_.credito_bps, 'Modelo (bps)': T_.spread_modelo_bps, 'Resíduo (bps)': T_.residuo_bps, 'Observação': T_['flags'].fillna('')})
                      .style.format({'Duration (anos)': '{:.2f}', 'Mercado (bps)': '{:.0f}', 'ℓ (bps)': '{:.0f}', 'Crédito (bps)': '{:.0f}', 'Modelo (bps)': '{:.0f}', 'Resíduo (bps)': '{:+.0f}'}, decimal=',', thousands='.'), hide_index=True, width='stretch')
 
+# ---------------------------------------------------------------- 11. instrumentos (carteira consolidada de run_aplicacoes.py)
+with tabs[10]:
+    st.subheader('Instrumentos: debêntures, CRI/CRA e empréstimos')
+    arqs = sorted(glob.glob(os.path.join(HIST, 'instrumentos_????-??-??.parquet')))
+    if not arqs: st.info('Ainda não há carteira consolidada. Rode `python run_aplicacoes.py`.')
+    else:
+        di = arqs[-1][-18:-8]; I = pd.read_parquet(arqs[-1]); FL = pd.read_parquet(os.path.join(HIST, f'fluxos_instrumentos_{di}.parquet'))
+        _fi = carrega_opc('fontes', di + '.csv')
+        if _fi is not None and len(fontes.fora_do_normal(_fi)):
+            st.warning('**Fonte em contingência:** ' + ' · '.join(fontes.avisos(_fi)).replace('$', '&#36;'))
+        st.caption(f'Data-base {di}. Valores em R$; títulos com posição sintética de R$ 1 milhão ao PU par; empréstimos da base sintética. ECL (Res. CMN 4.966) só no banking book.')
+        c_ = st.columns(4)
+        tp = c_[0].multiselect('Tipo', sorted(I.tipo.unique()), key='in_tipo'); lv = c_[1].multiselect('Livro', sorted(I.livro.unique()), key='in_livro')
+        em = c_[2].multiselect('Emissor', sorted(I.emissor.dropna().unique()), key='in_emissor'); gr = c_[3].multiselect('Grau', sorted(I.grau.dropna().unique()), key='in_grau')
+        V = I
+        for col, sel in (('tipo', tp), ('livro', lv), ('emissor', em), ('grau', gr)):
+            if sel: V = V[V[col].isin(sel)]
+        cartoes([('Instrumentos', f'{len(V)}', ''), ('Valor de modelo', fmt.brl(V.valor_modelo.sum()), ''), ('ECL ponderada', fmt.brl(V.ecl.sum()), ''), ('CS01', fmt.brl(V.cs01.sum()), ''), ('JTD', fmt.brl(V.jtd.sum()), '')], por_linha=5)
+        cols = {'id': 'Instrumento', 'tipo': 'Tipo', 'livro': 'Livro', 'emissor': 'Emissor', 'grau': 'Grau', 'indexador': 'Indexador', 'duration': 'Duration', 'pu_mercado': 'PU ANBIMA', 'pu_modelo': 'Preço modelo',
+                'valor_modelo': 'Valor modelo', 'pd1_p': 'PD P', 'pd1_implicita': 'PD implícita', 'lgd': 'LGD', 'ead': 'EAD', 'estagio': 'Estágio', 'ecl': 'ECL', 'cs01': 'CS01', 'jtd': 'JTD', 'flags': 'Flags', 'fontes_contingencia': 'Fontes em contingência'}
+        fm = {'Duration': '{:.2f}', 'PU ANBIMA': '{:,.2f}', 'Preço modelo': '{:,.2f}', 'Valor modelo': '{:,.0f}', 'PD P': '{:.2%}', 'PD implícita': '{:.2%}', 'LGD': '{:.0%}', 'EAD': '{:,.0f}', 'Estágio': '{:.0f}',
+              'ECL': '{:,.0f}', 'CS01': '{:,.0f}', 'JTD': '{:,.0f}'}
+        st.dataframe(V[list(cols)].rename(columns=cols).style.format(fm, decimal=',', thousands='.', na_rep='–'), hide_index=True, width='stretch', height=360)
+        st.markdown('**Precificação papel a papel**')
+        P = V[V.pu_modelo.notna()]
+        if len(P):
+            sel = st.selectbox('Instrumento', list(P.id), format_func=lambda k: f'{k} · {P.emissor[P.id == k].iloc[0]}', key='in_papel')
+            x = P[P.id == sel].iloc[0]
+            cartoes([('Preço de modelo', fmt.num(x.pu_modelo), ''), ('PU ANBIMA', fmt.num(x.pu_mercado), ''), ('PU do fluxo na taxa ANBIMA', fmt.num(x.pu_taxa_mercado), ''), ('Preço sem risco', fmt.num(x.pu_livre_risco), '')])
+            c1, c2 = st.columns(2)
+            with c1:
+                dec = pd.DataFrame({'Parcela': ['ℓ (não crédito)', 'Crédito (PD implícita)', 'Spread de modelo', 'Spread de mercado', 'Resíduo'],
+                                    'bps': [x.l_bps, x.credito_bps, x.spread_modelo_bps, x.spread_mercado_bps, x.residuo_bps]})
+                st.dataframe(dec.style.format({'bps': '{:.0f}'}, na_rep='–'), hide_index=True, width='stretch')
+            with c2:
+                fx = FL[FL.id == sel]
+                f_ = go.Figure(); f_.add_bar(x=fx.data, y=fx.juros, name='juros'); f_.add_bar(x=fx.data, y=fx.amortizacao, name='amortização')
+                graf(f_.update_layout(title='Fluxo por unidade', barmode='stack', legend=dict(orientation='h', y=-0.25)))
+            st.dataframe(FL[FL.id == sel].drop(columns='id').style.format({'data': lambda d: f'{d:%d/%m/%Y}', 't': '{:.3f}', 'saldo_antes': '{:,.2f}', 'juros': '{:,.2f}', 'amortizacao': '{:,.2f}', 'total': '{:,.2f}',
+                          'df_modelo': '{:.4f}', 'vp_modelo': '{:,.2f}', 'df_livre_risco': '{:.4f}'}, decimal=',', thousands='.'), hide_index=True, width='stretch', height=240)
+        st.markdown('**ECL por estágio e cenário** (banking book, R$)')
+        B = V[V.ecl.notna()]
+        if len(B):
+            g = B.groupby(['tipo', 'estagio'])[['ead', 'ecl_base', 'ecl_otimista', 'ecl_adverso', 'ecl']].sum().reset_index()
+            st.dataframe(g.rename(columns={'tipo': 'Tipo', 'estagio': 'Estágio', 'ead': 'EAD', 'ecl_base': 'Base', 'ecl_otimista': 'Otimista', 'ecl_adverso': 'Adverso', 'ecl': 'Ponderada'})
+                         .style.format({c: '{:,.0f}' for c in ('EAD', 'Base', 'Otimista', 'Adverso', 'Ponderada')} | {'Estágio': '{:.0f}'}, decimal=',', thousands='.'), hide_index=True, width='stretch')

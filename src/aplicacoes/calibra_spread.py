@@ -1,6 +1,6 @@
 """Decomposição e calibragem do spread das debêntures: s_mercado = ℓ(indexador, faixa de duration) + LGD·hazard_Q, em taxa contínua, ln(1 + spread efetivo).
 
-Q implícita (forma principal): N⁻¹(CQDF(T)) = α + β·N⁻¹(CPD_P,efetiva(T)), α e β livres (β < 1: o mercado comprime a escala da EDF), estimados junto com ℓ ≥ 0, minimizando
+PD implícita de mercado, convenção LGD (forma principal; antes 'Q implícita'): N⁻¹(CQDF(T)) = α + β·N⁻¹(CPD_P,efetiva(T)), α e β livres (β < 1: o mercado comprime a escala da EDF), estimados junto com ℓ ≥ 0, minimizando
 Σ [ln(ℓ + LGD·h_Q) − ln s]². Outras formas, para comparação: 'kappa' (α = 0, β = 1, deslocamento κ·prêmio·√T), 'alpha' (β = 1, α livre) e 'p' (Q = P).
 Para cada (α, β), ℓ de cada célula é o ótimo da própria célula; célula com menos de 5 papéis usa o ℓ de todo o indexador. Estimação: papéis não incentivados, emissor no KMV (ou
 com suporte forte) e fora de default, spread positivo. Incentivadas (Lei 12.431) têm ℓ próprio, estimado depois com o mesmo Q."""
@@ -25,12 +25,30 @@ def amostra(d):
 def elegivel(d): return amostra(d) & (d.spread_mercado > 0) & ~d.em_default
 def na_estimacao(d): return elegivel(d) & ~d.incentivada
 
+def multiplicador(cnpj, porte):
+    """exp(γ·(ln E − média)) do emissor; 1 sem porte (emissor sem valor de mercado próprio). porte: dict(gamma, media, lnE: {cnpj: ln E})."""
+    if not porte: return np.ones(len(cnpj))
+    x = np.array([porte['lnE'].get(c, porte['media']) for c in cnpj], float) - porte['media']
+    return np.exp(porte['gamma'] * x)
+
+def estima_porte(d, E, r, lgd, z_func, valor_mercado, voltas=3):
+    """(calibragem, porte): γ do porte do emissor no ℓ, alternando (α, β, ℓ) e γ. valor_mercado: {cnpj: E} das companhias com ações."""
+    lnE = {c: float(np.log(v)) for c, v in valor_mercado.items() if v > 0}
+    x = d[na_estimacao(d)]; media = float(np.mean([lnE[c] for c in x.cnpj_kmv if c in lnE]))
+    porte = dict(gamma=0.0, media=media, lnE=lnE)
+    for _ in range(voltas):
+        C = estima(d, E, r, lgd, z_func, porte=porte)
+        q = dict(alpha=C['alpha'], beta=C['beta'], kappa=C['kappa'])
+        porte['gamma'] = _minimiza(lambda g: _sse(Base(x, E, r, lgd, z_func, dict(porte, gamma=g)), True, **q), -1.5, 1.5, 61)
+    return estima(d, E, r, lgd, z_func, porte=porte), porte
+
 class Base:
     """N⁻¹(CPD_P) na duration de cada papel (z_func: forma híbrida ou Merton), calculado uma vez."""
-    def __init__(self, d, E, r, lgd, z_func):
+    def __init__(self, d, E, r, lgd, z_func, porte=None):
         self.d = d; self.E = E.set_index('cnpj').loc[d.cnpj_kmv].reset_index(); self.r = r; self.T = d.duration_anos.values.astype(float)
         self.z = z_func(self.E, self.T[:, None])[:, 0]; self.lgd = d.especie.map(lgd).values.astype(float)
         self.grupo = d.indexador.map(GRUPOS).values; self.faixa = faixa(self.T)
+        self.m = multiplicador(d.cnpj_kmv, porte)
     def credito(self, alpha=0.0, beta=1.0, kappa=0.0):
         """LGD·hazard_Q (contínuo)."""
         q = cv.cpd_q(self.z[:, None], self.E, self.T[:, None], self.r, kappa, alpha, beta)[:, 0]
@@ -39,10 +57,11 @@ class Base:
 
 def _res(l, c, y): return np.log(np.maximum(l + c, 1e-8)) - y
 
-def ajusta_l(c, y):
-    """ℓ ≥ 0 que minimiza Σ (ln(ℓ + c) − y)²: (ℓ, soma dos quadrados)."""
-    s = np.sum(_res(GRADE_L[:, None], c, y) ** 2, axis=1); i = int(np.argmin(s))
-    f = lambda l: float(np.sum(_res(l, c, y) ** 2))
+def ajusta_l(c, y, m=1.0):
+    """ℓ ≥ 0 que minimiza Σ (ln(ℓ·m + c) − y)²: (ℓ, soma dos quadrados). m: multiplicador de porte de cada papel."""
+    m = np.broadcast_to(m, np.shape(c))
+    s = np.sum(_res(GRADE_L[:, None] * m, c, y) ** 2, axis=1); i = int(np.argmin(s))
+    f = lambda l: float(np.sum(_res(l * m, c, y) ** 2))
     o = minimize_scalar(f, bounds=(GRADE_L[max(i - 1, 0)], GRADE_L[min(i + 1, len(GRADE_L) - 1)]), method='bounded', options=dict(xatol=1e-10))
     return (float(o.x), float(o.fun)) if o.fun < s[i] else (float(GRADE_L[i]), float(s[i]))
 
@@ -50,11 +69,11 @@ def tabela_l(B, c):
     """[dict(indexador, faixa, l, n, agregado)]: ℓ por célula dado o crédito c; faixa 'todas' é o ℓ do indexador, usado nas células pequenas."""
     y = B.y(); T = []
     for g in sorted(set(B.grupo)):
-        mg_ = B.grupo == g; lg = ajusta_l(c[mg_], y[mg_])[0]
+        mg_ = B.grupo == g; lg = ajusta_l(c[mg_], y[mg_], B.m[mg_])[0]
         T.append(dict(indexador=g, faixa='todas', l=lg, n=int(mg_.sum()), agregado=False))
         for _, f in FAIXAS:
             m = mg_ & (B.faixa == f); n = int(m.sum())
-            if n: T.append(dict(indexador=g, faixa=f, l=ajusta_l(c[m], y[m])[0] if n >= N_MIN else lg, n=n, agregado=n < N_MIN))
+            if n: T.append(dict(indexador=g, faixa=f, l=ajusta_l(c[m], y[m], B.m[m])[0] if n >= N_MIN else lg, n=n, agregado=n < N_MIN))
     return T
 
 def l_dos_papeis(tab, grupo, fx):
@@ -64,7 +83,7 @@ def l_dos_papeis(tab, grupo, fx):
 
 def _sse(B, com_l, **q):
     c, y = B.credito(**q), B.y()
-    l = l_dos_papeis(tabela_l(B, c), B.grupo, B.faixa) if com_l else 0.0
+    l = l_dos_papeis(tabela_l(B, c), B.grupo, B.faixa) * B.m if com_l else 0.0
     return float(np.sum(_res(l, c, y) ** 2))
 
 def _minimiza(f, lo, hi, n=201):
@@ -86,25 +105,25 @@ def _ajusta_q(B, forma, com_l):
         if melhor is None or o.fun < melhor.fun: melhor = o
     return float(melhor.x[0]), float(melhor.x[1]), 0.0
 
-def estima(d, E, r, lgd, z_func, forma='q', com_l=True):
+def estima(d, E, r, lgd, z_func, forma='q', com_l=True, porte=None):
     """dict: forma, alpha, beta, kappa, l (tabela), l_incentivada, erro_log (RMSE em log do spread contínuo, na amostra), no_limite."""
     x = d[na_estimacao(d)]
     if len(x) == 0: raise ValueError('nenhum papel elegível para a calibragem')
-    B = Base(x, E, r, lgd, z_func); alpha, beta, kappa = _ajusta_q(B, forma, com_l); q = dict(alpha=alpha, beta=beta, kappa=kappa)
+    B = Base(x, E, r, lgd, z_func, porte); alpha, beta, kappa = _ajusta_q(B, forma, com_l); q = dict(alpha=alpha, beta=beta, kappa=kappa)
     no_lim = lambda v, l: bool(min(abs(v - l[0]), abs(v - l[1])) < 1e-3)
     C = dict(forma=forma, n_papeis=len(x), n_emissores=int(x.cnpj_kmv.nunique()), **q, erro_log=float(np.sqrt(_sse(B, com_l, **q) / len(x))), l=tabela_l(B, B.credito(**q)) if com_l else [],
              l_incentivada=[], no_limite=(forma == 'kappa' and no_lim(kappa, (0.0, KAPPA_MAX))) or (forma in ('q', 'alpha') and (no_lim(alpha, ALPHA_LIM) or (forma == 'q' and no_lim(beta, BETA_LIM)))))
     inc = d[elegivel(d) & d.incentivada]
     if com_l and len(inc):
-        Bi = Base(inc, E, r, lgd, z_func); C['l_incentivada'] = tabela_l(Bi, Bi.credito(**q))
+        Bi = Base(inc, E, r, lgd, z_func, porte); C['l_incentivada'] = tabela_l(Bi, Bi.credito(**q))
     return C
 
-def aplica(d, E, r, lgd, z_func, C):
+def aplica(d, E, r, lgd, z_func, C, porte=None):
     """Acrescenta a d (nos papéis de `amostra`), em bps efetivos ao ano: credito_bps (Q), credito_p_bps (P), l_bps (modelo − crédito, para a soma fechar), spread_modelo_bps (Q),
-    spread_modelo_p_bps (mesmo ℓ, hazard de P), gap_pq_bps = modelo Q − modelo P, residuo_bps; q1_menor_p1: Q(1 ano) < P(1 ano) no emissor."""
+    spread_modelo_p_bps (mesmo ℓ, hazard de P), gap_pq_bps = modelo Q − modelo P, residuo_bps."""
     d = d.copy(); m = amostra(d); x = d[m]
-    B = Base(x, E, r, lgd, z_func); c = B.credito(C['alpha'], C['beta'], C['kappa']); cp = B.credito()
-    l = np.where(x.incentivada.values, l_dos_papeis(C['l_incentivada'], B.grupo, B.faixa), l_dos_papeis(C['l'], B.grupo, B.faixa))
+    B = Base(x, E, r, lgd, z_func, porte); c = B.credito(C['alpha'], C['beta'], C['kappa']); cp = B.credito()
+    l = np.where(x.incentivada.values, l_dos_papeis(C['l_incentivada'], B.grupo, B.faixa), l_dos_papeis(C['l'], B.grupo, B.faixa)) * B.m
     for col in ('spread_mercado_bps', 'credito_bps', 'credito_p_bps', 'l_bps', 'spread_modelo_bps', 'spread_modelo_p_bps', 'gap_pq_bps', 'residuo_bps', 'hazard_q_implicito'): d[col] = np.nan
     d['spread_mercado_bps'] = d.spread_mercado * 1e4
     d.loc[m, 'credito_bps'] = np.expm1(c) * 1e4
@@ -114,11 +133,16 @@ def aplica(d, E, r, lgd, z_func, C):
     d.loc[m, 'l_bps'] = d.spread_modelo_bps[m] - d.credito_bps[m]
     d['gap_pq_bps'] = d.spread_modelo_bps - d.spread_modelo_p_bps
     d['residuo_bps'] = d.spread_mercado_bps - d.spread_modelo_bps
-    um = np.ones((len(x), 1)); z1 = z_func(B.E, um)
-    d['q1_menor_p1'] = False
-    d.loc[m, 'q1_menor_p1'] = cv.cpd_q(z1, B.E, um, r, C['kappa'], C['alpha'], C['beta'])[:, 0] < cv.cpd_q(z1, B.E, um, r)[:, 0]
     with np.errstate(invalid='ignore'): d.loc[m, 'hazard_q_implicito'] = cv.hazard_do_spread(np.maximum(np.log1p(x.spread_mercado.values) - l, 0), B.lgd)
     return d
+
+def sinal_emissor(d, curvas1):
+    """Sinal por emissor: resíduo médio mercado − modelo (bps) e gap entre a PD implícita de mercado e a P do modelo em 1 ano. curvas1: (cnpj, cpd_p_efetiva, cpd_q) em T = 1."""
+    x = d[na_estimacao(d) & d.residuo_bps.notna()]
+    g = x.groupby('cnpj_kmv').agg(papeis=('papel', 'size'), residuo_medio_bps=('residuo_bps', 'mean')).reset_index()
+    g = g.merge(curvas1[['cnpj', 'ticker', 'empresa', 'grau', 'cpd_p_efetiva', 'cpd_q']].rename(columns={'cnpj': 'cnpj_kmv'}), on='cnpj_kmv', how='left')
+    g['pd1_p_pct'] = 100 * g.cpd_p_efetiva; g['pd1_implicita_pct'] = 100 * g.cpd_q; g['gap_pd_pp'] = g.pd1_implicita_pct - g.pd1_p_pct
+    return g.drop(columns=['cpd_p_efetiva', 'cpd_q']).sort_values('residuo_medio_bps', ascending=False).reset_index(drop=True)
 
 def metricas(d):
     """RMSE em log e em bps, erro absoluto médio, Spearman geral, entre emissores (spread médio por emissor) e dentro do emissor (desvios da média, emissores com ≥ 2 papéis)."""

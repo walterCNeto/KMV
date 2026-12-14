@@ -111,9 +111,12 @@ DIV = pd.read_csv(_fd, dtype={'cnpj': str}) if os.path.exists(_fd) else pd.DataF
 CAL_DF = pd.DataFrame({'Calibragem DD→EDF': ['Sem calibragem: rode python run_painel.py']}) if not CAL else None
 
 path = os.path.join(OUT, f"KMV_B3_{an.data_preco.max()}.xlsx")
+import fontes  # aba Fontes: status de cada fonte externa na rodada (src/fontes.py)
+FONTES = fontes.tabela().rename(columns={'fonte': 'Fonte', 'status': 'Status', 'data_dado': 'Data do dado usado', 'defasagem': 'Defasagem', 'unidade': 'Unidade (du = dias úteis; dc = corridos)',
+                                         'tolerancia': 'Tolerância', 'criticidade': 'Criticidade', 'mensagem': 'Motivo / observação', 'registrado_em': 'Registrado em'})
 with pd.ExcelWriter(path, engine='openpyxl') as xw:
     for nome, df in [('Resultado', A), ('Excluídas', X), ('Top 30 PD', top), ('Setores', setor), ('Exclusões e flags', mot),
-                     ('Consistência RJ-estresse', san), ('Eventos de crédito', EV), ('Escores contábeis', ESC), ('Matrizes de PD por escore', MZ), ('Calibragem EDF', CAL_DF if CAL_DF is not None else pd.DataFrame()), ('Divergências', DIV), ('Tratamento de preços', TRAT), ('Parâmetros', par)]:
+                     ('Consistência RJ-estresse', san), ('Eventos de crédito', EV), ('Escores contábeis', ESC), ('Matrizes de PD por escore', MZ), ('Calibragem EDF', CAL_DF if CAL_DF is not None else pd.DataFrame()), ('Divergências', DIV), ('Tratamento de preços', TRAT), ('Fontes', FONTES), ('Parâmetros', par)]:
         df.to_excel(xw, sheet_name=nome, index=False)
         if nome == 'Exclusões e flags': fl.to_excel(xw, sheet_name=nome, index=False, startcol=3)
         if nome == 'Consistência RJ-estresse': grp.to_excel(xw, sheet_name=nome, index=False, startrow=len(df) + 3)

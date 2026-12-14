@@ -1,19 +1,25 @@
 """Curvas de crédito por emissor (P, Q e spread), sob demanda: não faz parte do run_all diário (que só acumula o histórico da ANBIMA). Uso: python run_aplicacoes.py [data-base AAAA-MM-DD]
 (padrão: último resultado_). Lê saida/historico/ (resultado_, params_, kmv_painel, eventos_credito), src/escala_mestra.csv e src/aplicacoes/grupos.csv; baixa curva e debêntures para raw/.
-Grava em saida/historico/: curvas_credito_<data>.parquet (parcela de crédito e ℓ contínuos, em decimal), debentures_spread_<data>.csv (spreads efetivos anuais, em bps),
+Fontes passam pela contingência de src/fontes.py: sem ETTJ, debêntures ou SND dentro da tolerância, as aplicações são puladas (o KMV não depende delas); sem CRI/CRA, só eles.
+Grava em saida/historico/: instrumentos_<data>.parquet e fluxos_instrumentos_<data>.parquet (carteira consolidada), grupos_<data>.csv, sinal_emissor_<data>.csv, liquidez_<data>.csv,
+fontes_<data>.csv, curvas_credito_<data>.parquet (parcela de crédito e ℓ contínuos, em decimal), debentures_spread_<data>.csv (spreads efetivos anuais, em bps),
 curvas_comparacao_<data>.csv, diagnostico_intra_emissor_<data>.csv, estabilidade_spread.csv, estabilidade_fora_amostra.csv, curvas_credito_<data>_validacao.txt; e
 src/aplicacoes/calibragem_spread.json."""
 import glob, json, os, sys
+try: sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+except Exception: pass
 import numpy as np, pandas as pd
 from scipy.stats import norm
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(BASE, 'src'))
-from aplicacoes import calibra_spread as cal, curvas as cv, debentures as db, diagnostico as dg, estabilidade as est, historico, juros
+from aplicacoes import calibra_spread as cal, carteira, cri_cra, curvas as cv, debentures as db, diagnostico as dg, ecl, estabilidade as est, grupos, historico, juros
+import fontes
 
 HIST = os.path.join(BASE, 'saida', 'historico')
 INDEXADORES = ('DI', 'IPCA', 'PRE')
-FORMAS = (('p', 'Q = P'), ('kappa', 'κ'), ('alpha', 'β = 1, α livre'), ('q', 'Q implícita (α, β)'))
+PD_IMPLICITA = 'PD implícita de mercado (convenção LGD)'
+FORMAS = (('p', 'Q = P'), ('kappa', 'κ'), ('alpha', 'β = 1, α livre'), ('q', PD_IMPLICITA + ': α, β'))
 LGD_SENSIBILIDADE = (0.45, 0.60, 0.70)
 
 def monta_saida(x, data, curva, lgd):
@@ -26,12 +32,12 @@ def monta_saida(x, data, curva, lgd):
     x['na_estimacao'] = cal.na_estimacao(x)
     x['flags'] = ['; '.join(f for f, v in (('incentivada', l.incentivada), ('emissor em default', l.em_default), ('sem emissor no KMV', pd.isna(l.cnpj_kmv)), ('sem spread', pd.isna(l.spread_mercado)),
                                            ('spread não positivo', l.spread_mercado <= 0), ('curva no 1º vértice', l.duration_anos < juros.T_MIN), (curva.flag, bool(curva.flag)),
-                                           ('suporte de grupo', l.suporte in ('forte', 'moderado')), ('Q(1) < P(1)', l.q1_menor_p1),
+                                           ('suporte de grupo', l.suporte in ('forte', 'moderado')),
                                            ('spread de emissão (SND)', l.indexador == 'emissão')) if v) for l in x.itertuples()]
     x.insert(0, 'data', data)
     return x[['data', 'papel', 'emissor', 'cnpj_emissor', 'cnpj_kmv', 'ticker', 'empresa', 'setor', 'grau', 'em_default', 'suporte', 'ticker_ctl', 'especie', 'incentivada', 'amortizacao',
               'resgate_antecipado', 'indexador', 'indice', 'taxa_indicativa', 'duration_anos', 'faixa', 'vencimento', 'spread_mercado_bps', 'l_bps', 'credito_bps', 'spread_modelo_bps', 'residuo_bps',
-              'credito_p_bps', 'spread_modelo_p_bps', 'gap_pq_bps', 'q1_menor_p1', 'hazard_q_implicito', 'hazard_mercado_cds', 'na_estimacao', 'flags']]
+              'credito_p_bps', 'spread_modelo_p_bps', 'gap_pq_bps', 'hazard_q_implicito', 'hazard_mercado_cds', 'na_estimacao', 'flags']]
 
 def roda_forma(d, E, r, lgd, z, forma):
     C = cal.estima(d, E, r, lgd, z, forma=forma); x = cal.aplica(d, E, r, lgd, z, C); x['na_estimacao'] = cal.na_estimacao(x)
@@ -40,19 +46,49 @@ def roda_forma(d, E, r, lgd, z, forma):
 def l_resumo(tab): return {f'ℓ {t["indexador"]} {t["faixa"]}': 1e4 * t['l'] for t in tab}
 
 def main(data=None):
+    fontes.limpa(BASE)
+    try: _roda(data)
+    except fontes.FonteDegradada as e:
+        print('APLICAÇÕES PULADAS (fonte além da tolerância):', e)
+    finally:
+        fontes.grava(HIST, data or sorted(glob.glob(os.path.join(HIST, 'resultado_????-??-??.csv')))[-1][-14:-4])
+
+def _roda(data=None):
     data = data or sorted(glob.glob(os.path.join(HIST, 'resultado_????-??-??.csv')))[-1][-14:-4]
     R = pd.read_csv(os.path.join(HIST, f'resultado_{data}.csv'), dtype={'cnpj': str})
     P = json.load(open(os.path.join(HIST, f'params_{data}.json'), encoding='utf-8'))
     r, lgd = P['r_continuo'], cv.carrega_lgd()
     E0 = cv.emissores(R, data, os.path.join(HIST, 'eventos_credito.csv'))
-    G = cv.carrega_grupos(); Es = {'sem suporte': cv.efetivos(E0), 'com suporte': cv.efetivos(E0, G)}; E = Es['com suporte']
     historico.atualiza(BASE)
-    curva = juros.carrega_curva(BASE, data, P['cdi_pct'])
+    curva = juros.carrega_curva(BASE, data)
     taxas, snd, fonte_deb = db.baixa_dados(BASE, data)
+    agenda = db.baixa_agenda(BASE, data)
+    try: cri = cri_cra.carrega(BASE, data)
+    except fontes.FonteDegradada as e: print('AVISO: CRI/CRA pulados:', e); cri = None
+    # emissores a cobrir: debêntures com taxa e devedores de CRI/CRA
+    base_deb = db.monta(taxas, snd, curva, cv.efetivos(E0))
+    emis = base_deb[base_deb.cnpj_emissor.str.len() == 14][['cnpj_emissor', 'emissor']].drop_duplicates('cnpj_emissor').rename(columns={'cnpj_emissor': 'cnpj', 'emissor': 'nome'})
+    if cri is not None:
+        cad = grupos.cadastro(BASE); fre = grupos.le_fre(BASE, (int(data[:4]) - 1, int(data[:4])))[1]
+        sn = snd[snd.cnpj_emissor.str.len() == 14]
+        mapa = cri_cra.mapa_nomes([(sn.emissor, sn.cnpj_emissor), (cad.DENOM_SOCIAL, cad.CNPJ_CIA), (cad.DENOM_COMERC, cad.CNPJ_CIA), (fre.Razao_Social, fre.CNPJ)])
+        cri = cri_cra.casa(cri, mapa)
+        novos = cri.dropna(subset=['cnpj_emissor'])[['cnpj_emissor', 'devedor']].drop_duplicates('cnpj_emissor').rename(columns={'cnpj_emissor': 'cnpj', 'devedor': 'nome'})
+        emis = pd.concat([emis, novos[~novos.cnpj.isin(emis.cnpj)]], ignore_index=True)
+    carteira_emp, sintetica = ecl.carrega(data)
+    G = grupos.gera(BASE, data, emis, E0)
+    G.to_csv(os.path.join(HIST, f'grupos_{data}.csv'), index=False)
+    Es = {'sem suporte': cv.efetivos(E0), 'só grupos.csv': cv.efetivos(E0, cv.carrega_grupos()), 'com suporte': cv.efetivos(E0, G)}; E = Es['com suporte']
     Gs, rot = cv.gerador_do_painel(BASE); z = cv.z_efetiva(Gs, rot)
     ds = {k: db.monta(taxas, snd, curva, e) for k, e in Es.items()}; d = ds['com suporte']
     res = {(k, f): roda_forma(ds[k], Es[k], r, lgd, z, f) for k in Es for f, _ in FORMAS}
-    C, xa = res['com suporte', 'q']
+    C, xa = res['com suporte', 'q']; xs = xa
+    # fator de liquidez/porte: testa o resíduo do modelo sem o fator nos dias do histórico; se mantido, o ℓ passa a depender do porte do emissor
+    vm = pd.Series(R.E.values, index=R.cnpj).dropna().groupby(level=0).first(); aplicados = {}
+    est.roda(BASE, E, snd, r, lgd, z, log=lambda *a: None, aplicados=aplicados)
+    D_liq, R_liq = dg.liquidez(aplicados, snd, vm); porte = None
+    if R_liq.mantido[R_liq.fator == dg.FATORES[1]].any():
+        C, porte = cal.estima_porte(d, E, r, lgd, z, vm.to_dict()); xa = cal.aplica(d, E, r, lgd, z, C, porte); xa['na_estimacao'] = cal.na_estimacao(xa)
     x = monta_saida(xa, data, curva, lgd); x.to_csv(os.path.join(HIST, f'debentures_spread_{data}.csv'), index=False)
 
     # ------------------------------------------------ curvas por emissor
@@ -68,32 +104,34 @@ def main(data=None):
     p(f'Curvas de crédito, data-base {data}'); p(f'Curva: {curva.fonte} {curva.flag}'); p(f'Debêntures: {fonte_deb}')
     p(f'Emissores: {len(E)} ({int(E.em_default.sum())} em default). Debêntures: {len(x)}; na estimação {C["n_papeis"]} ({C["n_emissores"]} emissores)')
 
-    p('\n== 1. Suporte de grupo ==')
-    ap = G[G.suporte != 'nenhum']; p(ap[['emissor', 'controlador', 'suporte']].to_string(index=False)); p(f'Candidatos para revisão em src/aplicacoes/grupos.csv (suporte = nenhum): {int((G.suporte == "nenhum").sum())}')
-    forte = cv.efetivos(E0, G.assign(suporte=G.suporte.replace('moderado', 'forte'))); df_ = db.monta(taxas, snd, curva, forte)
-    variantes = [('sem suporte', res['sem suporte', 'q']), ('com suporte', res['com suporte', 'q']), ('Simpar forte', roda_forma(df_, forte, r, lgd, z, 'q'))]
-    alvo = E0[E0.cnpj.str.replace(r'\D', '', regex=True).str[:8].isin(ap.cnpj_emissor.str[:8])]
-    linhas = []
-    for e in alvo.itertuples():
-        for nome, (C_, y) in variantes:
-            u = y[cal.elegivel(y) & (y.cnpj_kmv == e.cnpj)]
-            if not len(u): continue
-            ee = (forte if nome == 'Simpar forte' else Es[nome]).set_index('cnpj').loc[e.cnpj]
-            linhas.append(dict(ticker=e.ticker, variante=nome, papeis=len(u), pd1_efetiva_pct=100 * ee.EDF_ef, mercado_bps=u.spread_mercado_bps.mean(), modelo_p_bps=u.spread_modelo_p_bps.mean(),
-                               modelo_q_bps=u.spread_modelo_bps.mean(), residuo_medio_bps=u.residuo_bps.mean(), residuo_abs_medio_bps=u.residuo_bps.abs().mean()))
-    p('Efeito nos resíduos (média dos papéis elegíveis, Q implícita reestimada em cada variante):'); tab(linhas)
+    p('\n== 0. Fontes da rodada ==')
+    T_f = fontes.tabela(BASE); p(T_f[['fonte', 'status', 'data_dado', 'defasagem', 'unidade', 'tolerancia']].to_string(index=False))
+    p('Em contingência ou falha: ' + ('; '.join(fontes.avisos(T_f)) or 'nenhuma'))
+
+    p('\n== 1. Suporte de grupo (regra sobre o FRE) ==')
+    p(f'Emissores com controlador no KMV: {len(G)}; ' + ', '.join(f'{k} {v}' for k, v in G.suporte.value_counts().items()))
+    raiz = lambda v: v.astype(str).str.replace(r'\D', '', regex=True).str[:8]
+    fora = set(raiz(ds['sem suporte'][ds['sem suporte'].cnpj_kmv.isna() & (ds['sem suporte'].cnpj_emissor.str.len() == 14)].cnpj_emissor))
+    for k in ('só grupos.csv', 'com suporte'):
+        ganhou = fora & set(raiz(ds[k][ds[k].cnpj_kmv.notna()].cnpj_emissor))
+        p(f'{k}: {len(ganhou)} dos {len(fora)} emissores de debêntures fora do KMV passam a ter curva ({int(raiz(ds[k].cnpj_emissor).isin(ganhou).sum())} papéis)')
+    p('Efeito nas métricas da calibragem (PD implícita reestimada em cada variante, não incentivadas):')
+    tab([dict(grupo=k, alpha=res[k, 'q'][0]['alpha'], beta=res[k, 'q'][0]['beta'], **cal.metricas(res[k, 'q'][1][res[k, 'q'][1].na_estimacao])) for k in Es])
+    p('Na mesma amostra de papéis (os que já estavam na estimação sem suporte):')
+    base_ids = set(res['sem suporte', 'q'][1].papel[res['sem suporte', 'q'][1].na_estimacao])
+    tab([dict(grupo=k, **cal.metricas(res[k, 'q'][1][res[k, 'q'][1].papel.isin(base_ids)])) for k in Es])
 
     p('\n== 2. α, β, ℓ e métricas (não incentivadas) ==')
     linhas = []
     for f, nome in FORMAS:
-        for k in Es:
+        for k in ('sem suporte', 'com suporte'):
             C_, y = res[k, f]
             linhas.append(dict(forma=nome, grupo=k, alpha=C_['alpha'], beta=C_['beta'], kappa=C_['kappa'], limite=C_['no_limite'], **cal.metricas(y[y.na_estimacao])))
     tab(linhas)
     p('Incentivadas (mesmo Q, ℓ próprio):')
     inc = lambda y: y[y.incentivada.astype(bool) & ~y.em_default.astype(bool) & cal.amostra(y)]
-    tab([dict(forma=nome, grupo=k, **cal.metricas(inc(res[k, f][1]))) for f, nome in FORMAS for k in Es])
-    for titulo, t_ in (('ℓ (bps, contínuo), Q implícita com suporte, não incentivadas', C['l']), ('ℓ das incentivadas', C['l_incentivada'])):
+    tab([dict(forma=nome, grupo=k, **cal.metricas(inc(res[k, f][1]))) for f, nome in FORMAS for k in ('sem suporte', 'com suporte')])
+    for titulo, t_ in ((f'ℓ (bps, contínuo), {PD_IMPLICITA} com suporte, não incentivadas', C['l']), ('ℓ das incentivadas', C['l_incentivada'])):
         p(titulo + ':'); tab(pd.DataFrame(t_).assign(l=lambda t: 1e4 * t.l))
     p('ℓ (bps) por forma, com suporte, todas as faixas do indexador:')
     tab([dict(forma=nome, **{k: v for k, v in l_resumo(res['com suporte', f][0]['l']).items() if k.endswith('todas')}) for f, nome in FORMAS])
@@ -106,36 +144,51 @@ def main(data=None):
                            rmse_log=m['rmse_log'], rmse_bps=m['rmse_bps'], spearman=m['spearman'], kappa=Ki['kappa'], rmse_log_kappa=cal.metricas(yk[yk.na_estimacao])['rmse_log']))
     tab(linhas)
 
-    p('\n== 4. Emissores com Q(1) < P(1) ==')
-    if C['beta'] != 1:
-        corte = 100 * norm.cdf(C['alpha'] / (1 - C['beta']))
-        p(f'Com α = {C["alpha"]:.3f} e β = {C["beta"]:.3f}, Q < P quando a PD efetiva de 1 ano está {"acima" if C["beta"] < 1 else "abaixo"} de {corte:.3f}%')
-    um = S[S['T'] == 1][['cnpj', 'ticker', 'empresa', 'grau', 'cpd_p_efetiva', 'cpd_q', 'q_menor_p']]
-    n_pap = xa[cal.amostra(xa)].groupby('cnpj_kmv').size()
-    q_ = um[um.q_menor_p].assign(papeis=um.cnpj.map(n_pap).fillna(0).astype(int), pd1_p_pct=100 * um.cpd_p_efetiva, pd1_q_pct=100 * um.cpd_q)
-    p(f'{len(q_)} das {len(um)} companhias; {int((q_.papeis > 0).sum())} com debênture (lista abaixo)')
-    tab(q_[q_.papeis > 0].sort_values('pd1_p_pct', ascending=False)[['ticker', 'grau', 'papeis', 'pd1_p_pct', 'pd1_q_pct']])
-    p('gap P–Q (bps; spread do modelo com Q − com P) por grau, na estimação:')
+    p('\n== 4. Sinal por emissor: resíduo médio (mercado − modelo, bps) e gap entre a PD implícita de mercado e a P do modelo (1 ano) ==')
+    sinal = cal.sinal_emissor(xa, S[S['T'] == 1]); sinal.to_csv(os.path.join(HIST, f'sinal_emissor_{data}.csv'), index=False)
+    ver_s = ['ticker', 'grau', 'papeis', 'residuo_medio_bps', 'pd1_p_pct', 'pd1_implicita_pct', 'gap_pd_pp']
+    p(f'{len(sinal)} emissores; mercado acima do modelo em {int((sinal.residuo_medio_bps > 0).sum())}; PD implícita abaixo da P em {int((sinal.gap_pd_pp < 0).sum())}')
+    p('10 maiores resíduos:'); tab(sinal.head(10)[ver_s]); p('10 menores:'); tab(sinal.tail(10)[ver_s])
+    p('Spread do modelo com a PD implícita − com a P (bps) por grau, na estimação:')
     u = x[x.na_estimacao]
     p(u.groupby('grau').gap_pq_bps.agg(['size', 'median', 'mean']).reindex([g for g in rot if g in set(u.grau)]).round(3).to_string())
 
-    p('\n== 5. Resíduos (Q implícita com suporte) ==')
+    p(f'\n== 5. Resíduos ({PD_IMPLICITA}, com suporte) ==')
     ver = ['papel', 'ticker', 'grau', 'suporte', 'indexador', 'duration_anos', 'spread_mercado_bps', 'l_bps', 'credito_bps', 'residuo_bps']
     p('10 mais baratos:'); tab(u.nlargest(10, 'residuo_bps')[ver]); p('10 mais ricos:'); tab(u.nsmallest(10, 'residuo_bps')[ver])
     reg = dg.regressao(xa); reg.to_csv(os.path.join(HIST, f'diagnostico_intra_emissor_{data}.csv'), index=False)
     p('Regressão intra-emissor do resíduo (bps):'); tab(reg)
 
     p('\n== 6. Estabilidade ==')
-    serie, fora = est.roda(BASE, E, snd, r, lgd, z, log=p)
+    serie, fora = est.roda(BASE, E, snd, r, lgd, z, log=p, porte=porte)
     serie.to_csv(os.path.join(HIST, 'estabilidade_spread.csv'), index=False); fora.to_csv(os.path.join(HIST, 'estabilidade_fora_amostra.csv'), index=False)
     p(serie.round(3).T.to_string(header=False))
     if len(fora): p('Fora da amostra (média por horizonte; "dentro" = calibrado no próprio dia):'); p(fora.groupby('h')[['rmse_log', 'rmse_log_dentro', 'rmse_bps', 'rmse_bps_dentro']].mean().assign(pares=fora.groupby('h').size()).round(3).to_string())
 
+    p('\n== 7. Fator de liquidez/porte no ℓ ==')
+    D_liq.to_csv(os.path.join(HIST, f'liquidez_{data}.csv'), index=False); tab(R_liq)
+    p('Mantidos: ' + (', '.join(R_liq.fator[R_liq.mantido]) or 'nenhum (ℓ continua só por indexador e faixa de duration)'))
+    if porte:
+        p(f'No modelo final: ℓ = ℓ(indexador, faixa) × exp(γ·(ln E − média)), γ = {porte["gamma"]:.3f} (emissor sem valor de mercado: multiplicador 1). Métricas:')
+        tab([dict(l='sem porte', **cal.metricas(xs[xs.na_estimacao])), dict(l='com porte', **cal.metricas(xa[xa.na_estimacao]))])
+    else: p('Fator não mantido no modelo.')
+
+    # ------------------------------------------------ carteira consolidada
+    K = carteira.Curvas(E, Gs, rot, r, C['alpha'], C['beta']); cdi = juros.serie_cdi(BASE, data)
+    deb = carteira.debentures(d, snd, agenda, K, C, curva, data, lgd, cdi, porte)
+    cr = carteira.cri_cra(cri, K, C, curva, data, lgd, porte) if cri is not None else ([], [])
+    emp = carteira.emprestimos(carteira_emp, K, curva, data, lgd, sintetica)
+    I, F = carteira.consolida(deb, cr, emp, K, curva, data, fontes_flag=fontes.flag(fontes.tabela(BASE)))
+    destino = HIST if sintetica else os.path.join(BASE, 'work')      # carteira real nunca vai para saida/historico
+    I.to_parquet(os.path.join(destino, f'instrumentos_{data}.parquet'), index=False)
+    F.to_parquet(os.path.join(destino, f'fluxos_instrumentos_{data}.parquet'), index=False)
+    p(carteira.relatorio(I, rot))
+
     p('\n== Curvas ==')
-    p(f'Q >= P: {100 * (S.cpd_q >= S.cpd_p_efetiva - 1e-12).mean():.3f}% das linhas; Q crescente no prazo em todas as companhias: {bool(S.sort_values("T").groupby("cnpj").cpd_q.apply(lambda v: v.is_monotonic_increasing).all())}')
+    p(f'PD implícita >= P: {100 * (S.cpd_q >= S.cpd_p_efetiva - 1e-12).mean():.3f}% das linhas; PD implícita crescente no prazo em todas as companhias: {bool(S.sort_values("T").groupby("cnpj").cpd_q.apply(lambda v: v.is_monotonic_increasing).all())}')
 
     final = cal.metricas(u)
-    resumo = dict(data=data, fonte_curva=curva.fonte, flag_curva=curva.flag, fonte_debentures=fonte_deb, **C, metricas=final, comparacao_kappa=dict(kappa=Ck['kappa'], erro_log=Ck['erro_log'], no_limite=Ck['no_limite']))
+    resumo = dict(data=data, fonte_curva=curva.fonte, flag_curva=curva.flag, fonte_debentures=fonte_deb, **C, metricas=final, porte=None if porte is None else dict(gamma=porte['gamma'], media_lnE=porte['media']), comparacao_kappa=dict(kappa=Ck['kappa'], erro_log=Ck['erro_log'], no_limite=Ck['no_limite']))
     with open(os.path.join(BASE, 'src', 'aplicacoes', 'calibragem_spread.json'), 'w', encoding='utf-8') as f: json.dump(resumo, f, ensure_ascii=False, indent=1)
     txt = '\n'.join(L)
     with open(os.path.join(HIST, f'curvas_credito_{data}_validacao.txt'), 'w', encoding='utf-8') as f: f.write(txt + '\n')

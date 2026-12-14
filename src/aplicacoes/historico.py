@@ -5,6 +5,7 @@ import os, sys
 import numpy as np, pandas as pd
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from aplicacoes import debentures as db, juros
+import fontes
 
 JANELA = 7             # dias úteis para trás: cobre a janela pública e rodadas perdidas
 MIN_PAPEIS = 100       # papéis com taxa indicativa num arquivo válido
@@ -81,5 +82,16 @@ def carrega(base):
             out[pd.Timestamp(dia)] = (t.drop(columns='data').reset_index(drop=True), juros.curva_de_params(tuple(C.loc[(dia, 'pre')]), tuple(C.loc[(dia, 'ipca')]), pd.Timestamp(dia)))
     return out
 
+def registra_fontes(base, hoje=None):
+    """Status das fontes ANBIMA na rodada diária, pela data mais recente acumulada."""
+    from aplicacoes import cri_cra
+    for fonte, arq in (('anbima_debentures', ARQ_DEB), ('anbima_ettj', ARQ_ETTJ), ('anbima_cri_cra', cri_cra.HISTORICO)):
+        d = _datas(os.path.join(base, 'saida', 'historico', arq))
+        if not d: fontes.registra(fonte, 'falha', mensagem='nenhum dia gravado', base=base); continue
+        lag = fontes.defasagem(fonte, max(d), hoje); ok = lag <= 1
+        status = 'ok' if ok else 'contingência' if lag <= fontes.TOLERANCIA[fonte][0] else 'falha'
+        fontes.registra(fonte, status, max(d), hoje, '' if ok else 'sem arquivo novo da ANBIMA', base=base)
+
 if __name__ == '__main__':
-    atualiza(sys.argv[1])
+    from aplicacoes import cri_cra
+    atualiza(sys.argv[1]); cri_cra.atualiza(sys.argv[1], esperas=fontes.ESPERAS); registra_fontes(sys.argv[1])

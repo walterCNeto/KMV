@@ -4,6 +4,7 @@ import os, re, json, numpy as np, pandas as pd
 import matplotlib; matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 import comum, conhecidos, formato
+import fontes
 
 a = comum.args(); DATA, H, OUT = a.data, a.hist, a.out
 os.makedirs(f'{OUT}/tex', exist_ok=True); os.makedirs(f'{OUT}/fig', exist_ok=True)
@@ -337,6 +338,11 @@ else:
     print('AVISO: sem calibragem DD→EDF (rode python run_painel.py); a seção do artigo fica sem números.')
 
 # nomes de macro: só letras e sem colisão
+# nota automática da seção de dados: fontes em contingência na rodada (saida/historico/fontes_<data>.csv)
+_fc = os.path.join(a.hist, f'fontes_{a.data}.csv')
+_av = fontes.avisos(pd.read_csv(_fc)) if os.path.exists(_fc) else []
+_tex = lambda t: ''.join('\\' + c if c in '&%$#_{}' else ' ' if c in '\\~^<>' else c for c in t)
+M['NotaFontes'] = ('Nesta rodada, as seguintes fontes operaram em contingência, com o último dado gravado dentro da tolerância: ' + _tex('; '.join(x.split('; motivo:')[0] for x in _av)) + '.') if _av else ''
 with open(f'{OUT}/tex/stats.tex', 'w', encoding='utf-8') as f:
     for k, v in M.items(): f.write(f'\\newcommand{{\\st{k}}}{{{v}}}\n')
 json.dump(M, open(f'{OUT}/tex/stats.json', 'w', encoding='utf-8'), indent=1, ensure_ascii=False)
