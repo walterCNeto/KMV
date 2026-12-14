@@ -185,7 +185,7 @@ def filtra(D):
 
 F = filtra(R); A = R[R.status == 'analisada']; FA = F[F.status == 'analisada']
 params = carrega_opc('params', data + '.json') or {}
-tabs = st.tabs(['Visão geral', 'Tabela', 'Empresa', 'Ranking', 'Consistência', 'Tratamento de preços e exclusões', 'Eventos de crédito', 'Escores e matrizes', 'Artigo'])
+tabs = st.tabs(['Visão geral', 'Tabela', 'Empresa', 'Ranking', 'Consistência', 'Tratamento de preços e exclusões', 'Eventos de crédito', 'Escores e matrizes', 'Artigo', 'Curvas de crédito'])
 
 # ---------------------------------------------------------------- 1. visão geral
 with tabs[0]:
@@ -546,3 +546,51 @@ with tabs[8]:
     else:
         st.info('O PDF do artigo ainda não foi gerado. Rode `python run_all.py --artigo` (ou `python artigo/gerar_artigo.py`); é preciso ter o MiKTeX instalado (https://miktex.org). '
                 'O agendamento (`run_kmv.bat`) gera o PDF às sextas-feiras.')
+
+# ---------------------------------------------------------------- 10. curvas de crédito (run_aplicacoes.py; sob demanda, fora da rodada diária)
+with tabs[9]:
+    st.subheader('Curvas de crédito por emissor')
+    arqs = sorted(glob.glob(os.path.join(HIST, 'curvas_credito_????-??-??.parquet')))
+    if not arqs: st.info('Ainda não há curvas de crédito. Rode `python run_aplicacoes.py`.')
+    else:
+        dc = arqs[-1][-18:-8]; CC = pd.read_parquet(arqs[-1]); DB = pd.read_csv(os.path.join(HIST, f'debentures_spread_{dc}.csv'), dtype={'cnpj_kmv': str, 'cnpj_emissor': str})
+        with open(os.path.join(BASE, 'src', 'aplicacoes', 'calibragem_spread.json'), encoding='utf-8') as fh: CAL = json.load(fh)
+        st.caption(f'Data-base {dc}. Curva: {CAL["fonte_curva"]}. Debêntures: {CAL["fonte_debentures"]}. κ = {fmt.num(CAL["kappa"])}, erro (RMSE do log-spread) {fmt.num(CAL["erro_log"])}, '
+                   f'{CAL["n_papeis"]} papéis de {CAL["n_emissores"]} emissores. P: Merton ancorada na EDF e migração da escala mestra; Q: Merton com o prêmio de mercado. Spreads efetivos ao ano, em bps.')
+        nomes = CC.drop_duplicates('cnpj').sort_values('empresa'); rot_ = {c: f'{e} ({t})' for c, e, t in zip(nomes.cnpj, nomes.empresa, nomes.ticker)}
+        com_deb = DB.cnpj_kmv.dropna().value_counts()
+        cnpj = st.selectbox('Emissor', list(rot_), index=list(rot_).index(com_deb.index[0]) if len(com_deb) and com_deb.index[0] in rot_ else 0, format_func=rot_.get, key='cc_emissor')
+        g = CC[CC.cnpj == cnpj].sort_values('T'); db_ = DB[(DB.cnpj_kmv == cnpj) & DB.spread_mercado_bps.notna()]
+        aviso = '; '.join(sorted({x for f in g['flags'] for x in f.split('; ') if x}))
+        st.write(f'Grau **{g.grau.iloc[0]}**' + (f' · {aviso}' if aviso else ''))
+        c1, c2 = st.columns(2)
+        with c1:
+            f1 = go.Figure()
+            for col, nome, estilo in (('cpd_p_merton', 'P: Merton', 'solid'), ('cpd_p_migracao', 'P: migração', 'dash'), ('cpd_q', 'Q', 'dot')):
+                f1.add_scatter(x=g['T'], y=g[col], mode='lines+markers', name=nome, line=dict(dash=estilo), hovertemplate=f'{nome}<br>%{{x}} anos: %{{y:.3%}}<extra></extra>')
+            graf(f1.update_layout(title='PD acumulada por prazo', xaxis_title='Prazo (anos)', yaxis=dict(tickformat='.1%'), legend=dict(orientation='h', y=-0.25)))
+        with c2:
+            f2 = go.Figure()
+            for esp, nome in (('quirografaria', 'Quirografária'), ('garantia_real', 'Garantia real'), ('flutuante', 'Flutuante'), ('subordinada', 'Subordinada')):
+                f2.add_scatter(x=g['T'], y=np.expm1(g[f'spread_{esp}']) * 1e4, mode='lines', name=nome, hovertemplate=f'{nome}<br>%{{x}} anos: %{{y:.0f}} bps<extra></extra>')
+            for inc_, nome, simbolo in ((False, 'Debêntures', 'circle'), (True, 'Debêntures incentivadas', 'diamond-open')):
+                p_ = db_[db_.incentivada == inc_]
+                if len(p_): f2.add_scatter(x=p_.duration_anos, y=p_.spread_mercado_bps, mode='markers', name=nome, marker=dict(symbol=simbolo, size=9), customdata=p_[['papel', 'especie', 'indexador']].values,
+                                           hovertemplate='%{customdata[0]} (%{customdata[1]}, %{customdata[2]})<br>duration %{x:.2f}: %{y:.0f} bps<extra></extra>')
+            graf(f2.update_layout(title='Curva de spread por senioridade', xaxis_title='Prazo ou duration (anos)', yaxis_title='bps', legend=dict(orientation='h', y=-0.25)))
+        st.dataframe(pd.DataFrame({'Prazo (anos)': [fmt.num(t) for t in g['T']], 'CPD P Merton': g.cpd_p_merton.map(fmt.pct).values, 'CPD P migração': g.cpd_p_migracao.map(fmt.pct).values,
+                                   'CPD Q': g.cpd_q.map(fmt.pct).values, 'Hazard P': g.hazard_p.map(fmt.pct).values, 'Hazard Q': g.hazard_q.map(fmt.pct).values}), hide_index=True, width='stretch')
+        st.markdown('**Rico e barato** (resíduo = spread de mercado − spread do modelo; positivo = barato)')
+        T_ = DB[DB.residuo_bps.notna()]
+        f_ = st.columns(5)
+        setor_ = f_[0].multiselect('Setor do emissor', sorted(T_.setor.dropna().unique()), key='cc_setor'); grau_ = f_[1].multiselect('Grau', sorted(T_.grau.dropna().unique()), key='cc_grau')
+        esp_ = f_[2].multiselect('Espécie', sorted(T_.especie.dropna().unique()), key='cc_especie'); idx_ = f_[3].multiselect('Indexador', sorted(T_.indexador.dropna().unique()), key='cc_idx')
+        inc_ = f_[4].selectbox('Incentivadas', ['excluir', 'somente', 'incluir'], key='cc_inc')
+        for col, sel in (('setor', setor_), ('grau', grau_), ('especie', esp_), ('indexador', idx_)):
+            if sel: T_ = T_[T_[col].isin(sel)]
+        if inc_ != 'incluir': T_ = T_[T_.incentivada == (inc_ == 'somente')]
+        T_ = T_.sort_values('residuo_bps', ascending=False)
+        st.dataframe(pd.DataFrame({'Papel': T_.papel, 'Ticker': T_.ticker, 'Grau': T_.grau, 'Espécie': T_.especie, 'Indexador': T_.indexador, 'Duration (anos)': T_.duration_anos,
+                                   'Mercado (bps)': T_.spread_mercado_bps, 'Modelo (bps)': T_.spread_modelo_bps, 'Resíduo (bps)': T_.residuo_bps, 'Observação': T_['flags'].fillna('')})
+                     .style.format({'Duration (anos)': '{:.2f}', 'Mercado (bps)': '{:.0f}', 'Modelo (bps)': '{:.0f}', 'Resíduo (bps)': '{:+.0f}'}, decimal=',', thousands='.'), hide_index=True, width='stretch')
+

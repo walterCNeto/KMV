@@ -74,9 +74,13 @@ def validacao(pd_prevista, alvo, grade=None, escore=None):
     return S
 
 # ------------------------------------------------------------------ cap. 10: CDS
-def hazard_de_cds(prazos, spreads, taxa, recuperacao=0.40):
+def hazard_de_cds(prazos, spreads, taxa, recuperacao=0.40, por_ano=4):
     """Cap. 10 `pricing.cds.bootstrap_hazards`: curva de hazard a partir de spreads de CDS (decimais)."""
-    return _c10.bootstrap_hazards(np.asarray(prazos, float), np.asarray(spreads, float), taxa, recuperacao)
+    return _c10.bootstrap_hazards(np.asarray(prazos, float), np.asarray(spreads, float), taxa, recuperacao, por_ano)
+
+def spread_cds(prazo, vertices, hazards, taxa, recuperacao=0.40, por_ano=4):
+    """Cap. 10 `pricing.cds.spread_justo`: spread par do CDS para uma curva de hazard por trechos (taxa de desconto contínua)."""
+    return _c10.spread_justo(float(prazo), np.asarray(hazards, float), np.asarray(vertices, float), taxa, recuperacao, por_ano)
 
 # ------------------------------------------------------------------ cap. 11: tranche
 def tranches_gaussiana(pd_inc, rho, lgd=0.6, estrutura=None):

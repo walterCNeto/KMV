@@ -1,0 +1,85 @@
+{
+ "data": "2026-12-10",
+ "fonte_curva": "ETTJ ANBIMA de 10/12/2026",
+ "flag_curva": "",
+ "fonte_debentures": "ANBIMA mercado secundário de 10/12/2026 + SND",
+ "n_papeis": 293,
+ "n_emissores": 69,
+ "kappa": 0.7812965844188047,
+ "erro_log": 1.6243889502737623,
+ "erro_log_por_grau": 1.5538584984433483,
+ "kappa_por_grau": {
+  "G1": {
+   "kappa": 0.7812965844188047,
+   "erro_log": 3.4447041724762344,
+   "n_papeis": 4,
+   "n_emissores": 2,
+   "proprio": false
+  },
+  "G2": {
+   "kappa": 7.6111232534318,
+   "erro_log": 0.5638447258968277,
+   "n_papeis": 7,
+   "n_emissores": 2,
+   "proprio": true
+  },
+  "G3": {
+   "kappa": 3.1143573306970964,
+   "erro_log": 2.9198520888212953,
+   "n_papeis": 20,
+   "n_emissores": 4,
+   "proprio": true
+  },
+  "G4": {
+   "kappa": 1.0472851667661134,
+   "erro_log": 0.7448978635869282,
+   "n_papeis": 42,
+   "n_emissores": 9,
+   "proprio": true
+  },
+  "G5": {
+   "kappa": 0.555509906462102,
+   "erro_log": 2.00633753819614,
+   "n_papeis": 50,
+   "n_emissores": 10,
+   "proprio": true
+  },
+  "G6": {
+   "kappa": 0.6180080928313609,
+   "erro_log": 1.8699207915541103,
+   "n_papeis": 45,
+   "n_emissores": 13,
+   "proprio": true
+  },
+  "G7": {
+   "kappa": 0.0,
+   "erro_log": 1.5470029343310716,
+   "n_papeis": 29,
+   "n_emissores": 10,
+   "proprio": true
+  },
+  "G8": {
+   "kappa": 0.0,
+   "erro_log": 0.5531217821509562,
+   "n_papeis": 73,
+   "n_emissores": 14,
+   "proprio": true
+  },
+  "G9": {
+   "kappa": 0.2854319487424023,
+   "erro_log": 0.7684784381071741,
+   "n_papeis": 23,
+   "n_emissores": 5,
+   "proprio": true
+  }
+ },
+ "kappa_no_limite": false,
+ "sem_duration_curta": {
+  "corte_anos": 0.25,
+  "n_papeis": 288,
+  "kappa": 0.7037259522868673,
+  "erro_log": 0.9124585304594898
+ },
+ "spearman": 0.5924619103022211,
+ "erro_abs_medio_bps": 94.1859057743452
+}

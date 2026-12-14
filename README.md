@@ -115,3 +115,14 @@ python run_painel.py --atualiza    # incrementa os preços já em cache
 
 `run_painel.py` estima a EDF ao fim do painel (ou `python src/edf.py`). Modelo A: logit(EDF) = a + b·DD (DD winsorizado em [−2, 10]); modelo B soma o Z″-EM. Erro-padrão agrupado por companhia, piso `EDF_PISO` = 0,05%, validação fora do tempo (treino com rótulo fechado até dez/2019, teste depois). Saídas: `src/edf_calibragem.json` (lido pela rodada), `saida/historico/edf_calibragem.*` e `edf_calibragem_*.csv`.
 A rodada diária (`kmv.py` e `run_all.py`) traz as colunas `EDF` (modelo A), `EDF_DD_Z` (modelo B, quando há Z″-EM) e `edf_flag` (DD fora da faixa observada na calibragem); `PD_RN` e `PD_RW` não mudam. O app mostra a EDF em Visão geral, Tabela, Ranking e Empresa, a seção "Calibragem DD→EDF" na aba Consistência e o filtro "Divergências" na aba Escores e matrizes; a planilha tem as colunas e a aba "Calibragem EDF"; o artigo tem a seção "Calibragem DD→EDF".
+
+## Curvas de crédito por emissor (sob demanda)
+
+`python run_aplicacoes.py [data-base]` (não faz parte do `run_all.py` diário). Usa o resultado do KMV da data-base, baixa a ETTJ e as taxas de debêntures da ANBIMA e o cadastro do SND (cache em `raw/curvas/` e `raw/debentures/`) e grava em `saida/historico/`:
+
+- `curvas_credito_<data>.parquet`: PD acumulada em P (Merton ancorada e migração), em Q, hazards e spread por senioridade (contínuo, decimal);
+- `debentures_spread_<data>.csv`: spread de mercado, do modelo e resíduo por papel (efetivo ao ano, bps);
+- `curvas_comparacao_<data>.csv` e `curvas_credito_<data>_validacao.txt`.
+
+Ancoragem: CPD_P(T) = N(N⁻¹(CPD_M(T)) + k/√T), com k tal que CPD_P(1) = EDF. O deslocamento constante no lugar de k/√T invertia a ordem de risco nos prazos longos.
+LGD por senioridade em `src/aplicacoes/lgd.csv`; κ calibrado em `src/aplicacoes/calibragem_spread.json`. Na aba **Curvas de crédito** do app.

@@ -1,0 +1,78 @@
+Curvas de crédito, data-base 2026-12-10
+Curva: ETTJ ANBIMA de 10/12/2026 
+Debêntures: ANBIMA mercado secundário de 10/12/2026 + SND
+Emissores KMV: 255 (14 em episódio de default)
+Debêntures no arquivo: 1250; com taxa: 1199; com spread: 1198; com taxa e emissor no KMV: 504 (81 emissores)
+Na estimação: 293 (69 emissores). Fora, entre as casadas com spread: incentivadas 211; em default 0; spread <= 0 0
+κ global = 0.781; RMSE log-spread = 1.624; com κ por grau = 1.554
+Sensibilidade, sem duration < 0.25 ano (5 papéis fora): κ = 0.704, RMSE = 0.912, n 288
+  G1: κ = 0.781 (global), RMSE 3.445, 4 papéis, 2 emissores
+  G2: κ = 7.611, RMSE 0.564, 7 papéis, 2 emissores
+  G3: κ = 3.114, RMSE 2.920, 20 papéis, 4 emissores
+  G4: κ = 1.047, RMSE 0.745, 42 papéis, 9 emissores
+  G5: κ = 0.556, RMSE 2.006, 50 papéis, 10 emissores
+  G6: κ = 0.618, RMSE 1.870, 45 papéis, 13 emissores
+  G7: κ = 0.000, RMSE 1.547, 29 papéis, 10 emissores
+  G8: κ = 0.000, RMSE 0.553, 73 papéis, 14 emissores
+  G9: κ = 0.285, RMSE 0.768, 23 papéis, 5 emissores
+Geral (estimação): n 293 (69 emissores), Spearman 0.592, erro abs. médio 94.2 bps (mediano 67.4), resíduo mediano -22.9 bps
+Por emissor (mediana dos papéis, 69): Spearman 0.559
+Spread mediano (estimação): mercado 98.7 bps, modelo 126.0 bps; modelo < 1 bp em 4 papéis
+Variante κ por grau: n 293 (69 emissores), Spearman 0.549, erro abs. médio 78.4 bps (mediano 53.9), resíduo mediano -21.7 bps
+Incentivadas (fora da estimação): n 211 (34 emissores), Spearman 0.353, erro abs. médio 50.4 bps (mediano 37.7), resíduo mediano 7.9 bps
+Por setor (estimação, setores com 5 papéis ou mais):
+  Serviços Transporte e Logística: n 55 (8 emissores), Spearman 0.619, erro abs. médio 187.9 bps (mediano 172.3), resíduo mediano -131.5 bps
+  Energia Elétrica: n 52 (13 emissores), Spearman 0.403, erro abs. médio 46.6 bps (mediano 34.4), resíduo mediano 4.1 bps
+  Serviços Médicos: n 32 (4 emissores), Spearman 0.243, erro abs. médio 66.5 bps (mediano 33.5), resíduo mediano -20.5 bps
+  Saneamento, Serv. Água e Gás: n 31 (6 emissores), Spearman 0.143, erro abs. médio 49.2 bps (mediano 39.0), resíduo mediano -22.9 bps
+  Comércio (Atacado e Varejo): n 20 (5 emissores), Spearman 0.609, erro abs. médio 75.8 bps (mediano 61.7), resíduo mediano -56.4 bps
+  Educação: n 14 (4 emissores), Spearman 0.785, erro abs. médio 189.1 bps (mediano 197.0), resíduo mediano -197.0 bps
+  Agricultura (Açúcar, Álcool e Cana): n 12 (2 emissores), Spearman -0.573, erro abs. médio 50.4 bps (mediano 39.1), resíduo mediano -9.6 bps
+  Máquinas, Equipamentos, Veículos e Peças: n 12 (3 emissores), Spearman 0.490, erro abs. médio 55.8 bps (mediano 59.3), resíduo mediano 55.9 bps
+  Brinquedos e Lazer: n 10 (1 emissores), Spearman -0.915, erro abs. médio 108.0 bps (mediano 124.2), resíduo mediano -124.2 bps
+  Metalurgia e Siderurgia: n 10 (3 emissores), Spearman 0.273, erro abs. médio 52.3 bps (mediano 38.3), resíduo mediano 1.6 bps
+  Const. Civil, Mat. Const. e Decoração: n 7 (2 emissores), Spearman -0.393, erro abs. médio 52.8 bps (mediano 48.1), resíduo mediano -31.2 bps
+  Farmacêutico e Higiene: n 7 (2 emissores), Spearman -0.107, erro abs. médio 60.7 bps (mediano 65.1), resíduo mediano -54.2 bps
+  Petroquímicos e Borracha: n 7 (1 emissores), Spearman 0.000, erro abs. médio 130.2 bps (mediano 140.0), resíduo mediano 140.0 bps
+  Petróleo e Gás: n 5 (2 emissores), Spearman -0.100, erro abs. médio 45.2 bps (mediano 55.6), resíduo mediano 55.6 bps
+  Têxtil e Vestuário: n 5 (3 emissores), Spearman 0.400, erro abs. médio 171.0 bps (mediano 150.0), resíduo mediano -150.0 bps
+10 mais baratos (mercado acima do modelo):
+ papel ticker grau       especie indexador  duration_anos  spread_mercado_bps  spread_modelo_bps  residuo_bps
+MEAL14  MEAL3   G7 quirografaria       DI+          1.675             496.320            137.460      358.860
+JSMLB5  JSLG3   G8 quirografaria     IPCA+          3.149             637.285            281.110      356.175
+MOVI37  MOVI3   G9 quirografaria     IPCA+          3.155             699.232            344.622      354.610
+CASN13  CASN3   G5 garantia_real       DI+          0.863             345.630             38.279      307.351
+ARML25  ARML3   G8 quirografaria       DI+          4.010             649.610            368.109      281.501
+VAMO33  VAMO3   G9 quirografaria     IPCA+          2.964             664.387            416.280      248.107
+CVCB14  CVCB3   G9     flutuante       DI+          0.771             737.110            505.026      232.084
+VAMO34  VAMO3   G9     flutuante     IPCA+          3.253             565.381            333.740      231.641
+ARML15  ARML3   G8 quirografaria       DI+          3.307             633.780            403.039      230.741
+JSMLA5  JSLG3   G8 quirografaria       DI+          2.288             577.110            359.054      218.056
+10 mais ricos (mercado abaixo do modelo):
+ papel ticker grau       especie indexador  duration_anos  spread_mercado_bps  spread_modelo_bps  residuo_bps
+MOVI34  MOVI3   G9 quirografaria       DI+          0.584             133.060            755.623     -622.563
+MVLVA3  MOVI3   G9 quirografaria       DI+          0.622             230.320            762.293     -531.973
+MVLVA1  MOVI3   G9     flutuante       DI+          0.474             223.650            605.083     -381.433
+VAMO13  VAMO3   G9 quirografaria       DI+          1.255             181.620            552.731     -371.111
+MOVI27  MOVI3   G9 quirografaria       DI+          1.503             257.540            602.178     -344.638
+GUAR17  RIAA3   G8 quirografaria       DI+          1.228             121.250            452.864     -331.614
+DASAB5  DASA3   G8 quirografaria       DI+          1.678             230.050            518.133     -288.083
+ANIM15  ANIM3   G8 quirografaria       DI+          1.271             172.310            441.032     -268.722
+UNDAC3  RENT3   G8 quirografaria       %DI          1.609             107.801            369.477     -261.676
+CSED12  CSED3   G8 quirografaria       DI+          1.799              87.630            348.205     -260.575
+Spread de mercado -> hazard, bootstrap do cap. 10 × fórmula direta: n 471, diferença relativa mediana -0.007, percentil 95 do módulo 0.018
+Spread Q de 5 anos (quirografária), fórmula direta × CDS par do cap. 10: n 255, medianas 96.9 × 107.6 bps, razão CDS/direta mediana 1.164
+Forma Merton: curta invertida em 33 companhias, platô em 226; Q >= P em todas as linhas: True
+Mediana de CPD_P (%) por grau e prazo, Merton × migração:
+       n merton                         migracao                        
+T           1.0     3.0     5.0    10.0      1.0     3.0     5.0    10.0
+grau                                                                    
+G1     8  0.050   0.404   0.508   0.510    0.050   0.527   1.558   5.997
+G2     5  0.138   0.569   0.577   0.577    0.096   0.793   2.073   6.944
+G3    10  0.305   0.747   0.761   0.761    0.290   1.399   3.072   8.557
+G4    37  0.618   2.031   2.102   2.102    0.775   2.510   4.726  10.933
+G5    34  0.961   3.271   3.635   3.635    0.776   3.211   6.038  12.993
+G6    26  1.528   3.134   3.155   3.155    1.092   4.463   7.958  15.609
+G7    47  2.528   5.006   5.153   5.153    1.591   6.212  10.482  18.861
+G8    39  4.587   8.645   8.939   8.939    8.875  16.722  21.440  29.393
+G9    35  8.011  10.788  10.788  10.788    9.896  21.020  26.672  34.710

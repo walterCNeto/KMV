@@ -10,7 +10,7 @@ Pacote do curso: `credrisk` (repo `walterCNeto/Posch`). Ponte: `src/literatura.p
 | 6 | Correlação de default | ρ de ativos a partir do painel | `literatura.correlacao_default` | I4 | `correlation.vasicek.estimar_ml`, `estimar_momentos` | p(X) = Φ((Φ⁻¹(PD) − √ρ·X)/√(1−ρ)) |
 | 7 | Carteira | Perda e capital simulados com a EDF | `literatura.simular_carteira` | I4 | `portfolio.montecarlo.simular_perdas` | Z_i = √ρ·X + √(1−ρ)·ε_i; default se Z_i < Φ⁻¹(PD_i); L = Σ EAD·LGD·1{default} |
 | 8 | Validação | AUC, Brier, binomial, Hosmer-Lemeshow das EDFs e escores | `matrizes.py`, `edf.py`, `literatura.validacao` | I2, I5 | `validation.rating.auc`, `razao_de_acuracia`, `curva_cap`, `brier`, `teste_binomial_por_grade`, `hosmer_lemeshow` | AUC = P(s_default > s_não default); AR = 2·AUC − 1; B = média (p − y)² |
-| 10 | CDS | PD neutra ao risco de mercado × EDF | `literatura.hazard_de_cds` | I5 | `pricing.cds.bootstrap_hazards` | s ≈ h·(1−R); Q(t) = e^−∫h |
+| 10 | CDS | Curvas de crédito: spread ↔ hazard | `aplicacoes/curvas.py`, `run_aplicacoes.py`, `literatura.hazard_de_cds`, `literatura.spread_cds` | I5 | `pricing.cds.bootstrap_hazards`, `spread_justo` | s ≈ h·(1−R); Q(t) = e^−∫h |
 | 11 | Tranche | Perda de tranche com a EDF média | `literatura.tranches_gaussiana` | I5 | `structured.cdo.tabela_tranches` | EL_tranche = E[min(max(L−a,0), d−a)]/(d−a), cópula gaussiana de um fator |
 | 12 | Basileia IRB | Capital regulatório por grau da escala | `literatura.irb` | I5 | `regcap.irb.requerimento_capital`, `correlacao_prescrita` | K = LGD·[Φ((Φ⁻¹(PD)+√R·Φ⁻¹(0,999))/√(1−R)) − PD]·ajuste de maturidade |
 

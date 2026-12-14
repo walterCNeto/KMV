@@ -1,0 +1,5 @@
+especie,lgd,fonte
+quirografaria,0.70,"Premissa do projeto (sem estimativa propria de recuperacao no Brasil): sem garantia; acima dos 45% do IRB-fundacao de Basileia para divida senior"
+garantia_real,0.45,"Premissa do projeto: bem especifico vinculado a emissao; recuperacao maior que a quirografaria"
+flutuante,0.60,"Premissa do projeto: privilegio geral sobre o ativo, sem impedir a venda dos bens; entre a garantia real e a quirografaria"
+subordinada,0.85,"Premissa do projeto: paga depois dos quirografarios; Basileia IRB-fundacao usa 75% para subordinada"
