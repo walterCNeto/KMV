@@ -466,232 +466,357 @@ carteira (1 unidade de cada), R$             total             todos reavaliaç�
 carteira (1 unidade de cada), R$             total             todos       sensibilidades todos os pares        1.453    5     0.900 0.400 em acompanhamento                     NaN
      mediana por papel (4+ dias)             total             todos       sensibilidades todos os pares        1.453 1168     0.500 0.400                                       NaN
 
-== 12. Backtest da hierarquia (leave-one-out a partir do nível 3; |erro| em bps de spread) ==
-isento: 852 papéis; níveis {0: 128, 3: 647, 4: 46, 5: 31}
+== 12. Backtest da hierarquia (leave-one-out a partir do degrau 3; |erro| em bps de spread) ==
+isento: 837 papéis; degraus {'3': 634, '4': 45, '5': 31, '6': 127}
   amostra: cobertura própria
-                        metodo   n  mediana_abs_bp  p90_abs_bp
-             (a) mesmo emissor 647           8.858      80.138
-    (b) comparáveis sem filtro 396          27.229     182.071
-    (b) comparáveis com filtro 329          21.013     141.447
-                    (c) modelo 526          32.081     211.811
-          (4) combinação b + c 526          31.173     201.351
-hierarquia a partir do nível 3 724          11.007      99.406
+                          metodo   n  mediana_abs_bp  p90_abs_bp
+               (a) mesmo emissor 634           8.841      81.231
+      (b) comparáveis sem filtro 386          25.541     143.472
+      (b) comparáveis com filtro 328          20.852     137.890
+                      (c) modelo 514          31.229     191.520
+            (4) combinação b + c 514          30.577     184.506
+             (6) curva de spread 837          49.603     331.615
+(6) curva, sem o próprio emissor 837          54.375     341.147
+ hierarquia a partir do degrau 3 837          16.497     131.425
   amostra: comum (b com filtro e c)
-                        metodo   n  mediana_abs_bp  p90_abs_bp
-             (a) mesmo emissor 283           5.137      54.885
-    (b) comparáveis sem filtro 316          20.838     113.851
-    (b) comparáveis com filtro 329          21.013     141.447
-                    (c) modelo 329          20.825     105.919
-          (4) combinação b + c 329          18.822     111.499
-hierarquia a partir do nível 3 329           7.250      79.147
-  por nível (cobertura própria):
-faixa                         metodo   n  mediana_abs_bp  p90_abs_bp
-    3              (a) mesmo emissor 647           8.858      80.138
-    3     (b) comparáveis sem filtro 342          24.985     181.644
-    3     (b) comparáveis com filtro 283          17.419      93.900
-    3                     (c) modelo 449          29.492     205.834
-    3           (4) combinação b + c 449          27.285     190.025
-    3 hierarquia a partir do nível 3 647           8.858      80.138
-    4     (b) comparáveis sem filtro  45          44.812     222.936
-    4     (b) comparáveis com filtro  46          66.858     266.411
-    4                     (c) modelo  46          36.884     222.631
-    4           (4) combinação b + c  46          51.199     202.238
-    4 hierarquia a partir do nível 3  46          51.199     202.238
-    5     (b) comparáveis sem filtro   9          47.020     136.044
-    5                     (c) modelo  31          67.663     205.661
-    5           (4) combinação b + c  31          67.663     205.661
-    5 hierarquia a partir do nível 3  31          67.663     205.661
+                          metodo   n  mediana_abs_bp  p90_abs_bp
+               (a) mesmo emissor 283           5.137      54.885
+      (b) comparáveis sem filtro 315          20.729     108.579
+      (b) comparáveis com filtro 328          20.852     137.890
+                      (c) modelo 328          20.706     104.976
+            (4) combinação b + c 328          18.630     111.964
+             (6) curva de spread 328          19.324     128.852
+(6) curva, sem o próprio emissor 328          24.759     129.831
+ hierarquia a partir do degrau 3 328           7.170      79.248
+  por degrau (cobertura própria):
+faixa                           metodo   n  mediana_abs_bp  p90_abs_bp
+    3                (a) mesmo emissor 634           8.841      81.231
+    3       (b) comparáveis sem filtro 333          23.813     131.409
+    3       (b) comparáveis com filtro 283          17.419      93.900
+    3                       (c) modelo 438          28.857     161.507
+    3             (4) combinação b + c 438          26.603     160.174
+    3              (6) curva de spread 634          38.108     336.455
+    3 (6) curva, sem o próprio emissor 634          45.198     343.140
+    3  hierarquia a partir do degrau 3 634           8.841      81.231
+    4       (b) comparáveis sem filtro  44          40.630     186.010
+    4       (b) comparáveis com filtro  45          65.076     240.246
+    4                       (c) modelo  45          36.569     228.608
+    4             (4) combinação b + c  45          51.991     207.088
+    4              (6) curva de spread  45          42.766     174.577
+    4 (6) curva, sem o próprio emissor  45          48.857     174.577
+    4  hierarquia a partir do degrau 3  45          51.991     207.088
+    5       (b) comparáveis sem filtro   9          47.020     136.044
+    5                       (c) modelo  31          77.454     276.200
+    5             (4) combinação b + c  31          77.454     276.200
+    5              (6) curva de spread  31         126.896     272.994
+    5 (6) curva, sem o próprio emissor  31         126.896     272.994
+    5  hierarquia a partir do degrau 3  31          77.454     276.200
+    6              (6) curva de spread 127          74.615     381.293
+    6 (6) curva, sem o próprio emissor 127          74.615     381.293
+    6  hierarquia a partir do degrau 3 127          74.615     381.293
   por papéis do emissor (cobertura própria):
-faixa                         metodo   n  mediana_abs_bp  p90_abs_bp
-    1     (b) comparáveis sem filtro  37          33.334     127.694
-    1     (b) comparáveis com filtro  31          35.273     131.453
-    1                     (c) modelo  38          35.175     142.177
-    1           (4) combinação b + c  38          45.095     138.568
-    1 hierarquia a partir do nível 3  38          45.095     138.568
-  2-3              (a) mesmo emissor  93          28.324     121.382
-  2-3     (b) comparáveis sem filtro  40          52.885     198.151
-  2-3     (b) comparáveis com filtro  32          36.465     321.303
-  2-3                     (c) modelo  53          74.391     258.475
-  2-3           (4) combinação b + c  53          66.944     258.475
-  2-3 hierarquia a partir do nível 3 105          30.610     182.118
-  4-6              (a) mesmo emissor 113          18.762      97.551
-  4-6     (b) comparáveis sem filtro  52          29.629     129.480
-  4-6     (b) comparáveis com filtro  45          18.453     178.917
-  4-6                     (c) modelo  71          32.331     169.017
-  4-6           (4) combinação b + c  71          32.331      85.873
-  4-6 hierarquia a partir do nível 3 124          21.372     102.270
-   7+              (a) mesmo emissor 441           6.440      60.920
-   7+     (b) comparáveis sem filtro 267          24.799     205.470
-   7+     (b) comparáveis com filtro 221          17.618      91.627
-   7+                     (c) modelo 364          28.937     311.354
-   7+           (4) combinação b + c 364          25.787     300.916
-   7+ hierarquia a partir do nível 3 457           6.969      67.440
+faixa                           metodo   n  mediana_abs_bp  p90_abs_bp
+    1       (b) comparáveis sem filtro  37          33.334     127.694
+    1       (b) comparáveis com filtro  31          35.273     131.453
+    1                       (c) modelo  38          35.175     142.177
+    1             (4) combinação b + c  38          45.095     138.568
+    1              (6) curva de spread 135          62.651     242.330
+    1 (6) curva, sem o próprio emissor 135          62.651     242.330
+    1  hierarquia a partir do degrau 3 135          62.511     247.549
+  2-3                (a) mesmo emissor  93          28.324     121.382
+  2-3       (b) comparáveis sem filtro  40          52.885     198.151
+  2-3       (b) comparáveis com filtro  32          36.465     321.303
+  2-3                       (c) modelo  53          74.391     258.475
+  2-3             (4) combinação b + c  53          66.944     258.475
+  2-3              (6) curva de spread 124          80.667     353.806
+  2-3 (6) curva, sem o próprio emissor 124          81.568     353.947
+  2-3  hierarquia a partir do degrau 3 124          37.467     262.436
+  4-6                (a) mesmo emissor 111          19.821      98.439
+  4-6       (b) comparáveis sem filtro  51          28.228     107.433
+  4-6       (b) comparáveis com filtro  44          17.072     159.471
+  4-6                       (c) modelo  67          32.331     159.178
+  4-6             (4) combinação b + c  67          32.331      95.266
+  4-6              (6) curva de spread 127          57.261     603.368
+  4-6 (6) curva, sem o próprio emissor 127          57.261     603.569
+  4-6  hierarquia a partir do degrau 3 127          23.624     121.072
+   7+                (a) mesmo emissor 430           6.435      62.916
+   7+       (b) comparáveis sem filtro 258          23.380     150.368
+   7+       (b) comparáveis com filtro 221          17.618      91.627
+   7+                       (c) modelo 356          26.509     193.896
+   7+             (4) combinação b + c 356          24.492     192.089
+   7+              (6) curva de spread 451          35.349     306.450
+   7+ (6) curva, sem o próprio emissor 451          42.945     319.690
+   7+  hierarquia a partir do degrau 3 451           7.071      77.455
   por valor de mercado (cobertura própria):
-            faixa                         metodo   n  mediana_abs_bp  p90_abs_bp
-1º tercil (menor)              (a) mesmo emissor  71          21.118     266.350
-1º tercil (menor)     (b) comparáveis sem filtro  70         136.353     288.451
-1º tercil (menor)     (b) comparáveis com filtro  34         152.007     529.974
-1º tercil (menor)                     (c) modelo  91         179.755     500.722
-1º tercil (menor)           (4) combinação b + c  91         150.004     500.722
-1º tercil (menor) hierarquia a partir do nível 3  91          29.149     301.751
-        2º tercil              (a) mesmo emissor 118           6.981      56.576
-        2º tercil     (b) comparáveis sem filtro  66          19.995     129.170
-        2º tercil     (b) comparáveis com filtro  64          28.653     105.486
-        2º tercil                     (c) modelo 131          32.142     105.995
-        2º tercil           (4) combinação b + c 131          32.722     115.217
-        2º tercil hierarquia a partir do nível 3 131           8.455      79.478
-3º tercil (maior)              (a) mesmo emissor 112           5.339      55.154
-3º tercil (maior)     (b) comparáveis sem filtro  79          33.876      80.314
-3º tercil (maior)     (b) comparáveis com filtro  64          36.089     135.916
-3º tercil (maior)                     (c) modelo 115          29.492      74.902
-3º tercil (maior)           (4) combinação b + c 115          36.929      80.398
-3º tercil (maior) hierarquia a partir do nível 3 115           5.376      56.866
-        sem ações              (a) mesmo emissor 346           9.565      80.138
-        sem ações     (b) comparáveis sem filtro 181          18.230      58.919
-        sem ações     (b) comparáveis com filtro 167          12.304      70.714
-        sem ações                     (c) modelo 189          18.594      96.249
-        sem ações           (4) combinação b + c 189          16.085      83.724
-        sem ações hierarquia a partir do nível 3 387          13.400      88.804
-tributado: 560 papéis; níveis {0: 41, 3: 482, 4: 24, 5: 13}
+            faixa                           metodo   n  mediana_abs_bp  p90_abs_bp
+1º tercil (menor)                (a) mesmo emissor  62          24.862     266.350
+1º tercil (menor)       (b) comparáveis sem filtro  60         120.468     292.075
+1º tercil (menor)       (b) comparáveis com filtro  33         149.735     532.922
+1º tercil (menor)                       (c) modelo  81         144.806     528.929
+1º tercil (menor)             (4) combinação b + c  81         107.060     528.929
+1º tercil (menor)              (6) curva de spread  81         132.566     536.339
+1º tercil (menor) (6) curva, sem o próprio emissor  81         160.771     536.339
+1º tercil (menor)  hierarquia a partir do degrau 3  81          32.090     303.932
+        2º tercil                (a) mesmo emissor 116           7.061      56.579
+        2º tercil       (b) comparáveis sem filtro  66          19.995     129.170
+        2º tercil       (b) comparáveis com filtro  64          28.653     105.486
+        2º tercil                       (c) modelo 129          32.722     110.382
+        2º tercil             (4) combinação b + c 129          33.157     117.760
+        2º tercil              (6) curva de spread 129          34.323     175.406
+        2º tercil (6) curva, sem o próprio emissor 129          48.372     192.450
+        2º tercil  hierarquia a partir do degrau 3 129           8.697      80.414
+3º tercil (maior)                (a) mesmo emissor 112           5.339      55.154
+3º tercil (maior)       (b) comparáveis sem filtro  79          33.876      80.314
+3º tercil (maior)       (b) comparáveis com filtro  64          36.089     135.916
+3º tercil (maior)                       (c) modelo 115          29.492      74.902
+3º tercil (maior)             (4) combinação b + c 115          36.929      80.398
+3º tercil (maior)              (6) curva de spread 115          38.179     118.476
+3º tercil (maior) (6) curva, sem o próprio emissor 115          42.945     130.672
+3º tercil (maior)  hierarquia a partir do degrau 3 115           5.376      56.866
+        sem ações                (a) mesmo emissor 344           9.340      80.138
+        sem ações       (b) comparáveis sem filtro 181          18.230      58.919
+        sem ações       (b) comparáveis com filtro 167          12.304      70.714
+        sem ações                       (c) modelo 189          18.594      96.249
+        sem ações             (4) combinação b + c 189          16.085      83.724
+        sem ações              (6) curva de spread 512          51.001     424.106
+        sem ações (6) curva, sem o próprio emissor 512          52.684     424.739
+        sem ações  hierarquia a partir do degrau 3 512          22.808     132.820
+tributado: 560 papéis; degraus {'3': 482, '4': 24, '5': 13, '6': 41}
   amostra: cobertura própria
-                        metodo   n  mediana_abs_bp  p90_abs_bp
-             (a) mesmo emissor 482           8.689      41.141
-    (b) comparáveis sem filtro 254          22.215     306.834
-    (b) comparáveis com filtro 230          15.308     114.440
-                    (c) modelo 396          30.958     146.821
-          (4) combinação b + c 396          25.362     124.862
-hierarquia a partir do nível 3 519           9.421      52.988
+                          metodo   n  mediana_abs_bp  p90_abs_bp
+               (a) mesmo emissor 482           8.689      41.141
+      (b) comparáveis sem filtro 254          22.215     306.834
+      (b) comparáveis com filtro 230          15.308     114.440
+                      (c) modelo 396          30.958     146.821
+            (4) combinação b + c 396          25.362     124.862
+             (6) curva de spread 560          30.316     197.120
+(6) curva, sem o próprio emissor 560          39.922     207.163
+ hierarquia a partir do degrau 3 560          10.185      71.074
   amostra: comum (b com filtro e c)
-                        metodo   n  mediana_abs_bp  p90_abs_bp
-             (a) mesmo emissor 206           6.025      36.664
-    (b) comparáveis sem filtro 213          18.870     413.860
-    (b) comparáveis com filtro 230          15.308     114.440
-                    (c) modelo 230          26.083     152.272
-          (4) combinação b + c 230          16.687      72.343
-hierarquia a partir do nível 3 230           6.999      47.452
-  por nível (cobertura própria):
-faixa                         metodo   n  mediana_abs_bp  p90_abs_bp
-    3              (a) mesmo emissor 482           8.689      41.141
-    3     (b) comparáveis sem filtro 227          20.340     318.316
-    3     (b) comparáveis com filtro 206          13.705      87.570
-    3                     (c) modelo 359          30.643     143.026
-    3           (4) combinação b + c 359          24.420     124.539
-    3 hierarquia a partir do nível 3 482           8.689      41.141
-    4     (b) comparáveis sem filtro  20          35.120     125.176
-    4     (b) comparáveis com filtro  24          24.705     148.663
-    4                     (c) modelo  24          28.193     143.654
-    4           (4) combinação b + c  24          20.394     100.563
-    4 hierarquia a partir do nível 3  24          20.394     100.563
-    5     (b) comparáveis sem filtro   7          25.040      74.732
-    5                     (c) modelo  13          47.938     243.152
-    5           (4) combinação b + c  13          47.938     243.152
-    5 hierarquia a partir do nível 3  13          47.938     243.152
+                          metodo   n  mediana_abs_bp  p90_abs_bp
+               (a) mesmo emissor 206           6.025      36.664
+      (b) comparáveis sem filtro 213          18.870     413.860
+      (b) comparáveis com filtro 230          15.308     114.440
+                      (c) modelo 230          26.083     152.272
+            (4) combinação b + c 230          16.687      72.343
+             (6) curva de spread 230          12.470     108.683
+(6) curva, sem o próprio emissor 230          16.026     144.543
+ hierarquia a partir do degrau 3 230           6.999      47.452
+  por degrau (cobertura própria):
+faixa                           metodo   n  mediana_abs_bp  p90_abs_bp
+    3                (a) mesmo emissor 482           8.689      41.141
+    3       (b) comparáveis sem filtro 227          20.340     318.316
+    3       (b) comparáveis com filtro 206          13.705      87.570
+    3                       (c) modelo 359          30.643     143.026
+    3             (4) combinação b + c 359          24.420     124.539
+    3              (6) curva de spread 482          28.715     184.120
+    3 (6) curva, sem o próprio emissor 482          39.198     202.101
+    3  hierarquia a partir do degrau 3 482           8.689      41.141
+    4       (b) comparáveis sem filtro  20          35.120     125.176
+    4       (b) comparáveis com filtro  24          24.705     148.663
+    4                       (c) modelo  24          28.193     143.654
+    4             (4) combinação b + c  24          20.394     100.563
+    4              (6) curva de spread  24          31.260     153.894
+    4 (6) curva, sem o próprio emissor  24          31.260     153.894
+    4  hierarquia a partir do degrau 3  24          20.394     100.563
+    5       (b) comparáveis sem filtro   7          25.040      74.732
+    5                       (c) modelo  13          47.938     243.152
+    5             (4) combinação b + c  13          47.938     243.152
+    5              (6) curva de spread  13          36.910     371.412
+    5 (6) curva, sem o próprio emissor  13          36.910     371.412
+    5  hierarquia a partir do degrau 3  13          47.938     243.152
+    6              (6) curva de spread  41          48.495     229.545
+    6 (6) curva, sem o próprio emissor  41          48.495     229.545
+    6  hierarquia a partir do degrau 3  41          48.495     229.545
   por papéis do emissor (cobertura própria):
-faixa                         metodo   n  mediana_abs_bp  p90_abs_bp
-    1     (b) comparáveis sem filtro  10          52.155      73.328
-    1     (b) comparáveis com filtro   9          39.770      69.582
-    1                     (c) modelo  16          48.319     220.808
-    1           (4) combinação b + c  16          46.575     193.729
-    1 hierarquia a partir do nível 3  16          46.575     193.729
-  2-3              (a) mesmo emissor  68          11.485      96.650
-  2-3     (b) comparáveis sem filtro  27          42.905     124.627
-  2-3     (b) comparáveis com filtro  15          42.310     232.445
-  2-3                     (c) modelo  47          44.379      89.832
-  2-3           (4) combinação b + c  47          45.656      76.803
-  2-3 hierarquia a partir do nível 3  80          14.170     120.420
-  4-6              (a) mesmo emissor 133          10.197      41.024
-  4-6     (b) comparáveis sem filtro  37          22.780     311.382
-  4-6     (b) comparáveis com filtro  33          22.700     405.458
-  4-6                     (c) modelo  73          24.431     462.377
-  4-6           (4) combinação b + c  73          21.823     472.145
-  4-6 hierarquia a partir do nível 3 137          10.220      40.785
-   7+              (a) mesmo emissor 281           6.791      36.426
-   7+     (b) comparáveis sem filtro 180          18.167     327.062
-   7+     (b) comparáveis com filtro 173          11.160      50.981
-   7+                     (c) modelo 260          30.690     133.917
-   7+           (4) combinação b + c 260          22.569     117.570
-   7+ hierarquia a partir do nível 3 286           6.807      37.593
+faixa                           metodo   n  mediana_abs_bp  p90_abs_bp
+    1       (b) comparáveis sem filtro  10          52.155      73.328
+    1       (b) comparáveis com filtro   9          39.770      69.582
+    1                       (c) modelo  16          48.319     220.808
+    1             (4) combinação b + c  16          46.575     193.729
+    1              (6) curva de spread  41          42.555     143.050
+    1 (6) curva, sem o próprio emissor  41          42.555     143.050
+    1  hierarquia a partir do degrau 3  41          45.213     134.390
+  2-3                (a) mesmo emissor  68          11.485      96.650
+  2-3       (b) comparáveis sem filtro  27          42.905     124.627
+  2-3       (b) comparáveis com filtro  15          42.310     232.445
+  2-3                       (c) modelo  47          44.379      89.832
+  2-3             (4) combinação b + c  47          45.656      76.803
+  2-3              (6) curva de spread  89          48.432     220.629
+  2-3 (6) curva, sem o próprio emissor  89          48.495     221.937
+  2-3  hierarquia a partir do degrau 3  89          17.690     142.918
+  4-6                (a) mesmo emissor 133          10.197      41.024
+  4-6       (b) comparáveis sem filtro  37          22.780     311.382
+  4-6       (b) comparáveis com filtro  33          22.700     405.458
+  4-6                       (c) modelo  73          24.431     462.377
+  4-6             (4) combinação b + c  73          21.823     472.145
+  4-6              (6) curva de spread 142          46.945     288.702
+  4-6 (6) curva, sem o próprio emissor 142          49.545     289.689
+  4-6  hierarquia a partir do degrau 3 142          10.352      52.691
+   7+                (a) mesmo emissor 281           6.791      36.426
+   7+       (b) comparáveis sem filtro 180          18.167     327.062
+   7+       (b) comparáveis com filtro 173          11.160      50.981
+   7+                       (c) modelo 260          30.690     133.917
+   7+             (4) combinação b + c 260          22.569     117.570
+   7+              (6) curva de spread 288          14.897     159.116
+   7+ (6) curva, sem o próprio emissor 288          25.604     181.515
+   7+  hierarquia a partir do degrau 3 288           6.863      37.126
   por valor de mercado (cobertura própria):
-            faixa                         metodo   n  mediana_abs_bp  p90_abs_bp
-1º tercil (menor)              (a) mesmo emissor  88          15.682      98.720
-1º tercil (menor)     (b) comparáveis sem filtro  48          80.950     367.160
-1º tercil (menor)     (b) comparáveis com filtro  36         131.822     462.955
-1º tercil (menor)                     (c) modelo  99          64.206     261.061
-1º tercil (menor)           (4) combinação b + c  99          59.536     277.859
-1º tercil (menor) hierarquia a partir do nível 3  99          16.859     113.552
-        2º tercil              (a) mesmo emissor  88           8.073      35.828
-        2º tercil     (b) comparáveis sem filtro  35          22.350      52.530
-        2º tercil     (b) comparáveis com filtro  32          16.473      50.439
-        2º tercil                     (c) modelo  95          26.291     113.052
-        2º tercil           (4) combinação b + c  95          23.552     113.052
-        2º tercil hierarquia a partir do nível 3  95           8.480      37.969
-3º tercil (maior)              (a) mesmo emissor  93           3.910      21.411
-3º tercil (maior)     (b) comparáveis sem filtro  78          23.012     475.972
-3º tercil (maior)     (b) comparáveis com filtro  72          12.835      45.352
-3º tercil (maior)                     (c) modelo  96          27.168      70.606
-3º tercil (maior)           (4) combinação b + c  96          22.206      50.499
-3º tercil (maior) hierarquia a partir do nível 3  96           3.952      21.570
-        sem ações              (a) mesmo emissor 213           9.361      43.173
-        sem ações     (b) comparáveis sem filtro  93          13.130      88.158
-        sem ações     (b) comparáveis com filtro  90           8.792      33.212
-        sem ações                     (c) modelo 106          23.662     167.169
-        sem ações           (4) combinação b + c 106          12.184      64.421
-        sem ações hierarquia a partir do nível 3 229          10.100      54.259
+            faixa                           metodo   n  mediana_abs_bp  p90_abs_bp
+1º tercil (menor)                (a) mesmo emissor  88          15.682      98.720
+1º tercil (menor)       (b) comparáveis sem filtro  48          80.950     367.160
+1º tercil (menor)       (b) comparáveis com filtro  36         131.822     462.955
+1º tercil (menor)                       (c) modelo  99          64.206     261.061
+1º tercil (menor)             (4) combinação b + c  99          59.536     277.859
+1º tercil (menor)              (6) curva de spread  99          49.580     255.719
+1º tercil (menor) (6) curva, sem o próprio emissor  99          61.875     306.723
+1º tercil (menor)  hierarquia a partir do degrau 3  99          16.859     113.552
+        2º tercil                (a) mesmo emissor  88           8.073      35.828
+        2º tercil       (b) comparáveis sem filtro  35          22.350      52.530
+        2º tercil       (b) comparáveis com filtro  32          16.473      50.439
+        2º tercil                       (c) modelo  95          26.291     113.052
+        2º tercil             (4) combinação b + c  95          23.552     113.052
+        2º tercil              (6) curva de spread  95          19.472      70.853
+        2º tercil (6) curva, sem o próprio emissor  95          30.760     124.538
+        2º tercil  hierarquia a partir do degrau 3  95           8.480      37.969
+3º tercil (maior)                (a) mesmo emissor  93           3.910      21.411
+3º tercil (maior)       (b) comparáveis sem filtro  78          23.012     475.972
+3º tercil (maior)       (b) comparáveis com filtro  72          12.835      45.352
+3º tercil (maior)                       (c) modelo  96          27.168      70.606
+3º tercil (maior)             (4) combinação b + c  96          22.206      50.499
+3º tercil (maior)              (6) curva de spread  96          13.245     166.248
+3º tercil (maior) (6) curva, sem o próprio emissor  96          29.618     183.935
+3º tercil (maior)  hierarquia a partir do degrau 3  96           3.952      21.570
+        sem ações                (a) mesmo emissor 213           9.361      43.173
+        sem ações       (b) comparáveis sem filtro  93          13.130      88.158
+        sem ações       (b) comparáveis com filtro  90           8.792      33.212
+        sem ações                       (c) modelo 106          23.662     167.169
+        sem ações             (4) combinação b + c 106          12.184      64.421
+        sem ações              (6) curva de spread 270          39.113     210.007
+        sem ações (6) curva, sem o próprio emissor 270          39.913     210.268
+        sem ações  hierarquia a partir do degrau 3 270          11.250      91.016
 
 == 13. Marcação a mercado ==
-1552 papéis; negócios convertidos em spread: 37637 linhas de 1435 papéis
-p90 do |erro| por método (todas as faixas; níveis 1 e 2 contra a indicativa e os negócios):
+1552 papéis; negócios convertidos em spread: 36719 linhas de 1413 papéis
+p90 do |erro| por método (todas as faixas; degraus 1 e 2 contra a indicativa e os negócios):
    classe            metodo faixa_papeis faixa_valor    n  mediana_abs_bp  p90_abs_bp       mse
-   isento        combinacao        todas       todas  329          18.822     111.499 12118.226
-   isento       comparaveis        todas       todas  329          21.013     141.447 13589.484
-   isento comparaveis_comum        todas       todas  329          21.013     141.447 13589.484
-   isento           emissor        todas       todas  647           8.858      80.138  9502.656
-   isento        indicativa        todas       todas 4269          12.980     101.199  9882.636
-   isento            modelo        todas       todas  526          32.081     211.811 22792.290
-   isento      modelo_comum        todas       todas  329          20.825     105.919 13025.793
-   isento          negocios        todas       todas 4137           8.468      39.531   555.799
+   isento        combinacao        todas       todas  328          18.630     111.964 12144.125
+   isento       comparaveis        todas       todas  328          20.852     137.890 13403.971
+   isento comparaveis_comum        todas       todas  328          20.852     137.890 13403.971
+   isento             curva        todas       todas  837          49.603     331.615 62237.373
+   isento           emissor        todas       todas  634           8.841      81.231  9691.740
+   isento        indicativa        todas       todas 4169          12.492      99.486  9963.508
+   isento        intragrupo        todas       todas 4062          10.297      73.287 20377.130
+   isento            modelo        todas       todas  514          31.229     191.520 19707.006
+   isento      modelo_comum        todas       todas  328          20.706     104.976 12966.995
+   isento          negocios        todas       todas 2699           8.816      39.633   603.855
 tributado        combinacao        todas       todas  230          16.687      72.343  9783.354
 tributado       comparaveis        todas       todas  230          15.308     114.440 14607.689
 tributado comparaveis_comum        todas       todas  230          15.308     114.440 14607.689
+tributado             curva        todas       todas  560          30.316     197.120 22158.025
 tributado           emissor        todas       todas  482           8.689      41.141  5811.289
 tributado        indicativa        todas       todas 1137           1.988      32.993  4369.342
+tributado        intragrupo        todas       todas  805           2.136      36.571  4733.919
 tributado            modelo        todas       todas  396          30.958     146.821 18468.669
 tributado      modelo_comum        todas       todas  230          26.083     152.272  9498.845
-tributado          negocios        todas       todas  986           2.221      19.741   209.812
-Distribuição dos níveis (todos os papéis):
-     tipo                            metodo  papeis
-  CRI/CRA             (1) negócios do papel     256
-  CRI/CRA             (2) indicativa ANBIMA      16
-  CRI/CRA                 (3) mesmo emissor      11
-  CRI/CRA          (4) comparáveis + modelo       1
-  CRI/CRA                        (5) modelo       5
-  CRI/CRA                      sem marcação      13
-debênture             (1) negócios do papel     887
-debênture             (2) indicativa ANBIMA     331
-debênture                 (3) mesmo emissor       6
-debênture          (4) comparáveis + modelo       4
-debênture (5) modelo: default (recuperação)       8
-debênture                      sem marcação      14
+tributado          negocios        todas       todas  640           3.340      28.434   307.649
+Preço intragrupo × extragrupo × indicativa (|erro| em bps de spread):
+                     alvo    classe           amostra                                               preco  papeis    n  mediana_abs_bp  p90_abs_bp  vies_mediano_bp
+        indicativa do dia    isento cobertura própria                          (i) só negócios extragrupo     746 3805          12.024     141.237            4.018
+        indicativa do dia    isento cobertura própria                         (ii) só negócios intragrupo     866 4826          10.755      87.755            1.709
+        indicativa do dia    isento cobertura própria (iv) todos os negócios (regra anterior do degrau 1)     869 4878           9.584      84.709            1.955
+        indicativa do dia    isento             comum                          (i) só negócios extragrupo     741 3753          12.098     139.712            4.122
+        indicativa do dia    isento             comum                         (ii) só negócios intragrupo     741 3753          11.336      82.428            2.474
+        indicativa do dia    isento             comum (iv) todos os negócios (regra anterior do degrau 1)     741 3753           9.727      77.963            2.714
+        indicativa do dia tributado cobertura própria                          (i) só negócios extragrupo     318 1354           3.564      28.406           -0.597
+        indicativa do dia tributado cobertura própria                         (ii) só negócios intragrupo     453 2152           1.576      26.273           -0.047
+        indicativa do dia tributado cobertura própria (iv) todos os negócios (regra anterior do degrau 1)     474 2368           1.963      22.160           -0.184
+        indicativa do dia tributado             comum                          (i) só negócios extragrupo     286 1138           3.638      32.054           -0.422
+        indicativa do dia tributado             comum                         (ii) só negócios intragrupo     286 1138           2.269      37.537           -0.166
+        indicativa do dia tributado             comum (iv) todos os negócios (regra anterior do degrau 1)     286 1138           2.930      29.233           -0.471
+negócio extragrupo do dia    isento cobertura própria                          (i) só negócios extragrupo     633 5860          15.049      80.665            1.980
+negócio extragrupo do dia    isento cobertura própria                         (ii) só negócios intragrupo     773 7235          21.167     119.428           -2.089
+negócio extragrupo do dia    isento cobertura própria                  (iii) indicativa ANBIMA da véspera     667 1974          12.111     123.753           -1.861
+negócio extragrupo do dia    isento cobertura própria            (iii b) indicativa ANBIMA do próprio dia     696 2420          12.232     116.885           -2.560
+negócio extragrupo do dia    isento cobertura própria (iv) todos os negócios (regra anterior do degrau 1)     782 7356          18.512     118.818           -0.805
+negócio extragrupo do dia    isento             comum                          (i) só negócios extragrupo     477 1554          10.670      55.434           -0.206
+negócio extragrupo do dia    isento             comum                         (ii) só negócios intragrupo     477 1554          13.885      59.102           -1.392
+negócio extragrupo do dia    isento             comum                  (iii) indicativa ANBIMA da véspera     477 1554          11.040      63.855           -0.910
+negócio extragrupo do dia    isento             comum            (iii b) indicativa ANBIMA do próprio dia     477 1554          10.865      63.720           -1.873
+negócio extragrupo do dia    isento             comum (iv) todos os negócios (regra anterior do degrau 1)     477 1554          11.946      54.877           -0.969
+negócio extragrupo do dia tributado cobertura própria                          (i) só negócios extragrupo     234  940           4.261      29.569            0.161
+negócio extragrupo do dia tributado cobertura própria                         (ii) só negócios intragrupo     262 1118           6.691      54.404           -0.107
+negócio extragrupo do dia tributado cobertura própria                  (iii) indicativa ANBIMA da véspera     243  498           3.307      27.267            0.771
+negócio extragrupo do dia tributado cobertura própria            (iii b) indicativa ANBIMA do próprio dia     256  571           3.543      26.561            0.906
+negócio extragrupo do dia tributado cobertura própria (iv) todos os negócios (regra anterior do degrau 1)     306 1351           4.684      38.044           -0.144
+negócio extragrupo do dia tributado             comum                          (i) só negócios extragrupo     107  212           3.712      27.004            0.117
+negócio extragrupo do dia tributado             comum                         (ii) só negócios intragrupo     107  212           5.769      34.483            0.417
+negócio extragrupo do dia tributado             comum                  (iii) indicativa ANBIMA da véspera     107  212           3.322      29.995            0.015
+negócio extragrupo do dia tributado             comum            (iii b) indicativa ANBIMA do próprio dia     107  212           3.595      26.373            0.315
+negócio extragrupo do dia tributado             comum (iv) todos os negócios (regra anterior do degrau 1)     107  212           3.836      31.483           -0.226
+Fração intragrupo do volume na janela, por tipo:
+tipo       volume  pct_intragrupo
+ CRA 1.413084e+09          76.531
+ CRI 4.154865e+09          60.648
+ DEB 2.131809e+10          56.602
+Exceções: 18 CRI/CRA sem indexador, por volume na janela:
+      papel                                            emissor      volume  pct_intragrupo
+CRA02500AHU               C. Vale - Cooperativa Agroindustrial 12218942.38          99.765
+ 25H0243071                                                     4067173.22          97.609
+CRA02300G7D                          MARFRIG GLOBAL FOODS S.A.  4035295.28          78.421
+ 23K0022041                                              Cogna  3875287.04          89.195
+CRA02300SPD FS Agrisolutions Indústria de Biocombustíveis LTDA  3325412.72          98.055
+CRA024002S3                                       MINERVA S.A.  3284897.25          99.886
+CRA02500001                            BOA SAFRA SEMENTES S.A.  3248169.65          85.625
+CRA02400AYM                                       MINERVA S.A.  3083448.44          96.464
+CRA025005V8                                        MINERVA S.A  3010452.46          97.744
+CRA02300NX8                                    BTG Pactual III  2610560.86          89.653
+CRA025005EH                        GDM GENÉTICA DO BRASIL S.A.  2446989.28          58.307
+CRA025005V7                                       MINERVA S.A.  2316883.08          81.094
+CRA02400AYP                                       MINERVA S.A.  2257282.00          93.804
+ 25A1946535                                               Cury  2191584.89          68.047
+CRA0250018I                           Marfrig Global Foods S.A  1715426.55          99.143
+CRA024001P5                                           JSL S.A.  1593115.86         100.000
+ 24D3313888                                               Cury  1511420.57          82.989
+CRA02300TSF                                     BTG PACTUAL IV   790881.29          74.081
+Distribuição por degrau e nível CPC 46 (todos os papéis):
+                                                        degrau  nível 1  nível 2  nível 3  sem nível  total
+                                         (1) negócios do papel      280      397        0          0    677
+                                         (2) indicativa ANBIMA        0      782        0          0    782
+                                      (2b) negócios intragrupo        0       11        0          0     11
+                                             (3) mesmo emissor        0       17        0          0     17
+                                      (4) comparáveis + modelo        0        0        5          0      5
+                                                    (5) modelo        0        0        5          0      5
+               (6) curva de spread por rating/setor e duration        0        0       24          0     24
+                                               (D) recuperação        0        0       11          0     11
+                        sem marcação: indexador não cadastrado        0        0        0         18     18
+                       sem marcação: indexador não precificado        0        0        0          1      1
+sem marcação: sem negócios, indicativa, pares, modelo ou curva        0        0        0          1      1
+                                                         total      280     1207       45         20   1552
 Carteira consolidada (1501 títulos):
-                   nivel  papeis    pct
-   (1) negócios do papel    1124 74.883
-   (2) indicativa ANBIMA     347 23.118
-            sem marcação      13  0.866
-       (3) mesmo emissor      11  0.733
-              (5) modelo       5  0.333
-(4) comparáveis + modelo       1  0.067
+                                                        degrau  nível 1  nível 2  nível 3  sem nível  total
+                                         (1) negócios do papel      278      392        0          0    670
+                                         (2) indicativa ANBIMA        0      782        0          0    782
+                                      (2b) negócios intragrupo        0        2        0          0      2
+                                             (3) mesmo emissor        0       11        0          0     11
+                                      (4) comparáveis + modelo        0        0        1          0      1
+                                                    (5) modelo        0        0        5          0      5
+               (6) curva de spread por rating/setor e duration        0        0       11          0     11
+                        sem marcação: indexador não cadastrado        0        0        0         18     18
+sem marcação: sem negócios, indicativa, pares, modelo ou curva        0        0        0          1      1
+                                                         total      278     1187       17         19   1501
 10 exemplos:
-      papel      tipo indexador  taxa_pct  taxa_pct_di       pu  pct_par                            metodo  p90_bps  faixa_pu  dif_modelo_bps
-     HVSP11 debênture     IPCA+     9.916      117.210 1203.777   93.296             (1) negócios do papel   48.054    25.368         191.246
-     ELET14 debênture     IPCA+     7.812      102.461 1120.179   95.478             (1) negócios do papel   21.120     7.796          -3.866
-     ACOV15 debênture       DI+     1.800      113.532  984.214   98.367             (2) indicativa ANBIMA   99.651    22.888             NaN
-     QUAL17 debênture       DI+     4.949      137.817  514.690   99.033                 (3) mesmo emissor  172.830     5.914             NaN
-     BCBF16 debênture       DI+     2.205      117.100  339.744   99.421          (4) comparáveis + modelo  286.496     7.467          22.204
-     AERI11 debênture       DI+   106.224      660.287  249.111   30.000 (5) modelo: default (recuperação)      NaN       NaN       10301.171
-CRA024004SC   CRI/CRA     IPCA+     9.727      115.427  890.343   79.184             (1) negócios do papel   35.620    27.436             NaN
- 23F2455004   CRI/CRA       PRE    17.601      127.097 1017.161   97.201             (1) negócios do papel   26.394     1.441         256.812
-CRA02300KOH   CRI/CRA       DI+     2.910      122.496  660.574  102.060             (2) indicativa ANBIMA  143.798     7.620             NaN
- 22B0006022   CRI/CRA     IPCA+    17.094      172.651 1103.945   86.430             (2) indicativa ANBIMA  276.652    42.768         858.000
+      papel      tipo indexador  taxa_pct  taxa_pct_di       pu  pct_par                                          metodo  nivel_cpc46  p90_bps  faixa_pu  dif_modelo_bps
+     PAXA12 debênture     IPCA+     9.397      113.669 1278.725  101.015                           (1) negócios do papel            2   61.905    46.093             NaN
+     AEGPA4 debênture       DI+     4.582      134.881  668.479   98.673                           (2) indicativa ANBIMA            2   52.481     4.188             NaN
+     CSNAA1 debênture       DI+    19.285      237.322  826.954   81.660                        (2b) negócios intragrupo            2   26.215     2.261             NaN
+     QUAL17 debênture       DI+     4.949      137.817  514.690   99.033                               (3) mesmo emissor            2  172.830     5.914             NaN
+     CSNAA6 debênture     IPCA+     8.520      107.283 1046.345   94.924 (6) curva de spread por rating/setor e duration            3  462.795   296.472             NaN
+     BRKMA6 debênture       DI+       NaN          NaN  592.074   54.281                                 (D) recuperação            3      NaN       NaN             NaN
+ 22C1235206   CRI/CRA       DI+     0.261      102.040 1011.190  100.433                           (1) negócios do papel            1   61.905     2.205             NaN
+CRA022008NF   CRI/CRA       DI+     0.791      106.181 1050.306  100.389                           (1) negócios do papel            1   41.254     2.747          62.857
+ 22J0306938   CRI/CRA     IPCA+    13.308      139.019  956.572   78.440                           (2) indicativa ANBIMA            2  216.653    78.937         450.142
+CRA025002S5   CRI/CRA       DI+     4.597      133.282  856.132   83.676                        (2b) negócios intragrupo            2  214.577    83.558         381.972
 
 == Semáforo ==
                                            meta  valor          semaforo
