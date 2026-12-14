@@ -10,7 +10,7 @@ TOLERANCIA = {
     'acoes_yahoo': (10, 'du'), 'fundamentus': (10, 'du'),
     'cdi_sgs': (5, 'du'), 'ibovespa': (5, 'du'),
     'cvm': (45, 'dc'),                # ITR, DFP, FCA, IPE e cadastro
-    'anbima_ettj': (3, 'du'), 'anbima_titulos': (3, 'du'), 'anbima_debentures': (3, 'du'), 'snd': (3, 'du'), 'anbima_cri_cra': (3, 'du'),
+    'anbima_ettj': (3, 'du'), 'anbima_titulos': (3, 'du'), 'anbima_debentures': (3, 'du'), 'snd': (3, 'du'), 'anbima_cri_cra': (3, 'du'), 'b3_negocios': (3, 'du'),
 }
 FONTES_KMV = ('precos_yahoo', 'acoes_yahoo', 'fundamentus', 'cdi_sgs', 'ibovespa', 'cvm')      # as demais são das aplicações
 ESPERAS = (10, 30, 60, 120)           # s antes de cada nova tentativa

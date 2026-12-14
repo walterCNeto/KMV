@@ -157,7 +157,22 @@ Reproduzir o mercado líquido antes de marcar o ilíquido. A rodada grava `consi
 - **Títulos públicos** (`src/aplicacoes/titulos.py`): LTN, NTN-F, NTN-B e LFT às taxas indicativas da ANBIMA, pelas regras oficiais de base 252, truncamento e arredondamento; VNA da NTN-B (com a projeção de IPCA) e da LFT publicados pela ANBIMA; e preço pela ETTJ, com o erro em taxa por vértice. Fonte `anbima_titulos` (tolerância de 3 dias úteis), acumulada em `anbima_titulos_publicos.parquet` e `anbima_vna.parquet`.
 - **Debêntures** (`preco.py`, `consistencia.py`): fator DI realizado dia a dia (TDI na 8ª casa, produto truncado na 16ª), incorporação de juros, IPCA do índice vigente entre aniversários, amortização sobre o VNE corrigido, preço até a repactuação e projeção flat-forward 252. Quando o VNA do SND não reproduz o PU par publicado pela ANBIMA (mais de 1 bp), vale o VNA implícito no PU par, com flag. Meta por indexador: mediana ≤ 1 bp e p90 ≤ 3 bp, sem papéis com evento extraordinário.
 - **Backtest:** cada debênture não incentivada é escondida e marcada por (a) outros papéis do emissor, interpolados na duration, (b) comparáveis de mesmo setor, indexador e grau e (c) PD implícita + ℓ calibrados sem o emissor.
-- **PLA:** ΔPU diário observado × explicado por DV01·Δcurva + CS01·Δspread do emissor, com Spearman e KS e as zonas do FRTB (Spearman verde ≥ 0,80 e vermelho < 0,70; KS verde ≤ 0,09 e vermelho > 0,12). Preliminar enquanto o histórico for curto.
+- **PLA:** P&L só de risco nos dois lados (sem juros/correção do dia e sem cupons e amortizações). Observado: ΔPU da ANBIMA menos o que o motor acumula e paga no dia à curva e taxa da véspera (os eventos já pagos vêm do "PU de Eventos" do SND, porque a agenda só traz os futuros; prêmios, resgates e pagamentos não liquidados tiram o par da amostra). Explicado: reavaliação completa com a curva e o spread (do emissor) do dia seguinte; a versão por sensibilidades (DV01·Δcurva + CS01·Δspread) fica para comparação. Segmentado por indexador, nº de papéis do emissor e valor de mercado, com e sem os pares de taxa indicativa inalterada. O semáforo do FRTB (Spearman verde ≥ 0,80 e vermelho < 0,70; KS verde ≤ 0,09 e vermelho > 0,12) só vale a partir de 60 dias de histórico; antes, "em acompanhamento".
 - **Regressão:** `tests/data/` congela um dia; `tests/test_consistencia_precos.py` exige as metas. Mudança no motor que as quebre não passa.
 - **Suporte de grupo:** vale só para quem não tem KMV próprio; companhia listada usa a própria curva, salvo linha em `grupos.csv`.
+
+## Marcação a mercado de debêntures, CRI e CRA (`src/aplicacoes/marcacao.py`)
+
+Hierarquia do CPC 46 / IFRS 13, com spread efetivo sobre a curva do indexador na duration:
+
+1. negócios do próprio papel nos últimos *n* dias úteis (padrão 5), média ponderada por volume, sem os que se afastam da indicativa mais que o filtro (100 bps), com pelo menos 3 negócios;
+2. taxa indicativa ANBIMA do papel;
+3. mesmo emissor: outros papéis do emissor interpolados na duration;
+4. comparáveis (mesmo setor, indexador e tratamento fiscal, grau ± 1, duration ± 2 anos, pelo menos 5) combinados com o modelo, com pesos pelo inverso do erro quadrático do backtest na faixa de liquidez do emissor;
+5. modelo sozinho (PD implícita + ℓ).
+
+- **Negócios:** tabela "Negociação consolidada" do Boletim Diário da B3 (pública, cerca de 18 meses), acumulada em `saida/historico/negocios_b3.parquet` pela rodada diária (`negocios.py`). As taxas de CRI/CRA da ANBIMA seguem em `anbima_cri_cra.parquet`.
+- **Saídas de `run_aplicacoes.py`:** `marcacao_<data>.csv`, `laudos_marcacao_<data>.txt`, `backtest_hierarquia*_<data>.csv`, os insumos `marcacao_{insumos,fluxos,negocios}_<data>.parquet` (lidos pela calculadora da aba **Instrumentos**) e `src/aplicacoes/tolerancias_marcacao.csv` (p90 do erro por método e faixa de liquidez, que dá a faixa de incerteza do laudo).
+- **Níveis 1 e 2:** o erro é medido entre negócios e indicativa nos dias do histórico; **níveis 3 a 5:** leave-one-out (o próprio papel fica sem negócios e sem indicativa).
+- **Sem cadastro:** CRI/CRA são precificados pelo fluxo equivalente na duration; sem taxa/PU, ou com lastro pulverizado, por um cronograma sintético (mensal com SAC e CPR no pulverizado).
 

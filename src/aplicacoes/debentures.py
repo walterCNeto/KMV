@@ -8,6 +8,7 @@ from aplicacoes import juros
 URL_ANBIMA = 'https://www.anbima.com.br/informacoes/merc-sec-debentures/arqs/db{d:%y%m%d}.txt'
 URL_SND = 'https://www.debentures.com.br/exploreosnd/consultaadados/emissoesdedebentures/caracteristicas_e.asp?tip_deb=publicas&op_exc=Nada'
 URL_AGENDA = 'https://www.debentures.com.br/exploreosnd/consultaadados/eventosfinanceiros/agenda_e.asp?op_exc=Nada&emissor=&ativo=&evento=&dt_ini={ini:%d/%m/%Y}&dt_fim=31/12/2070'
+URL_PAGOS = 'https://www.debentures.com.br/exploreosnd/consultaadados/eventosfinanceiros/pudeeventos_e.asp?op_exc=Nada&emissor=&ativo=&dt_ini={ini:%d/%m/%Y}&dt_fim={fim:%d/%m/%Y}&Submit.x=1'
 OVERRIDE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'emissores_override.csv')
 ESPECIES = {'quirografária': 'quirografaria', 'real': 'garantia_real', 'flutuante': 'flutuante', 'subordinada': 'subordinada'}
 
@@ -35,6 +36,17 @@ def spread_credito(idx, taxa, T, curva):
         return (1 + d * x) ** 252 / (1 + i) - 1
     if idx == 'IPCA+': return float('nan') if curva.ipca is None else (1 + x) / (1 + float(curva.ipca(T))) - 1
     if idx == 'PRE': return (1 + x) / (1 + float(curva.pre(T))) - 1
+    return float('nan')
+
+def taxa_de_spread(idx, s, T, curva):
+    """Inverso de spread_credito: taxa na convenção da indicativa, em %, que dá o spread efetivo s (decimal) no prazo T."""
+    if not np.isfinite(s) or not np.isfinite(T) or T <= 0: return float('nan')
+    if idx == 'DI+': return 100 * s
+    if idx == '%DI':
+        i = float(curva.pre(T)); d = (1 + i) ** (1 / 252) - 1
+        return 100 * (((1 + i) * (1 + s)) ** (1 / 252) - 1) / d
+    if idx == 'IPCA+': return float('nan') if curva.ipca is None else 100 * ((1 + float(curva.ipca(T))) * (1 + s) - 1)
+    if idx == 'PRE': return 100 * ((1 + float(curva.pre(T))) * (1 + s) - 1)
     return float('nan')
 
 def le_anbima(texto):
@@ -114,6 +126,37 @@ def baixa_agenda(base, data, log=print, esperas=fontes.ESPERAS):
     """Eventos futuros (a partir do dia seguinte à data-base) de todos os papéis do SND."""
     d = pd.Timestamp(data)
     return _snd(os.path.join(base, 'raw', 'debentures'), 'agenda', URL_AGENDA.format(ini=d + pd.Timedelta(days=1)), d, lambda b: b'Data do Evento' in b and len(b) > 100_000, le_agenda, esperas, log)
+
+def le_pagos(texto):
+    """'PU de Eventos' do SND: pagamentos já ocorridos (data, papel, evento, valor pago por unidade, liquidado)."""
+    linhas = texto.splitlines(); h = next(i for i, l in enumerate(linhas) if l.startswith('Data\t'))
+    d = pd.read_csv(io.StringIO('\n'.join(linhas[h:])), sep='\t', dtype=str, quoting=3, index_col=False, on_bad_lines='skip')
+    d.columns = [' '.join(c.split()) for c in d.columns]
+    out = pd.DataFrame(dict(data=pd.to_datetime(d['Data'], format='%d/%m/%Y', errors='coerce'), papel=d['Ativo'].str.strip(), evento=d['Tipo de Evento'].str.strip(),
+                            valor=d['PU de Evento'].map(numero), liquidado=~d['Liquidação'].fillna('').str.upper().str.startswith('NÃO'),
+                            ativo=d['Situação'].fillna('').str.strip() != 'Excluído'))
+    return out[out.ativo].drop(columns='ativo').dropna(subset=['data']).reset_index(drop=True)
+
+def baixa_pagos(base, ini, data, log=print, esperas=fontes.ESPERAS):
+    """Eventos pagos de ini até a data-base (a agenda do SND só traz os futuros)."""
+    d, ini = pd.Timestamp(data), pd.Timestamp(ini)
+    return _snd(os.path.join(base, 'raw', 'debentures'), f'pagos{ini:%y%m%d}', URL_PAGOS.format(ini=ini, fim=d), d, lambda b: b'PU   de Evento' in b or b'PU de Evento' in b, le_pagos, esperas, log)
+
+def agenda_com_pagos(agenda, pagos, snd):
+    """Agenda futura + os juros, amortizações e incorporações já pagos, no formato da agenda. A fração amortizada é o valor pago sobre o saldo antes dele
+    (VNA atual do SND mais as amortizações desde então)."""
+    nomes = {'JUROS': 'Juros', 'AMORTIZAÇÃO': 'Amortização', 'AMORTIZACAO EXTRAORDINARIA': 'Amortização', 'INCORPORACAO DE JUROS': 'Incorporação de juros'}
+    p = pagos.assign(evento=pagos.evento.str.upper().map(nomes)).dropna(subset=['evento'])
+    p = p.groupby(['papel', 'data', 'evento'], as_index=False).valor.sum().sort_values(['papel', 'data'])
+    am = p[p.evento == 'Amortização']
+    depois = am[::-1].groupby('papel').valor.cumsum()[::-1]      # amortizações da própria data em diante
+    vna = snd.drop_duplicates('papel').set_index('papel').vna
+    frac = 100 * am.valor / (am.papel.map(vna) + depois)
+    p = p.assign(valor=np.where(p.evento == 'Amortização', frac.reindex(p.index), 0.0), tipo='')
+    p = p[np.isfinite(p.valor)]
+    ja = set(zip(agenda.papel, agenda.data))
+    p = p[[(a, b) not in ja for a, b in zip(p.papel, p.data)]]
+    return pd.concat([agenda, p[[c for c in agenda.columns]]], ignore_index=True) if len(p) else agenda
 
 def monta(taxas, snd, curva, E, override=OVERRIDE):
     """Uma linha por papel com taxa: características, spread de mercado e o emissor do KMV (E: cnpj) casado pela raiz de 8 dígitos do CNPJ. override: CSV (papel, cnpj) que corrige o

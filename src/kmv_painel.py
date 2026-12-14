@@ -104,7 +104,8 @@ def cdi_sgs4389(raw, ate, get=None):
         novos += [dict(data=pd.to_datetime(x['data'], format='%d/%m/%Y'), valor=float(x['valor'])) for x in j]
         ini = fim + pd.Timedelta(days=1)
     if novos:
-        S = pd.concat([S, pd.DataFrame(novos)], ignore_index=True).drop_duplicates('data').sort_values('data'); os.makedirs(raw, exist_ok=True); S.to_csv(f, index=False)
+        partes = [x for x in (S, pd.DataFrame(novos)) if not x.dropna(how='all').empty]      # vazio ou só NA muda o dtype do concat
+        S = pd.concat(partes, ignore_index=True).drop_duplicates('data').sort_values('data'); os.makedirs(raw, exist_ok=True); S.to_csv(f, index=False)
     return S.set_index('data').valor
 
 def cdi_em(S, t):

@@ -8,6 +8,7 @@ Emissores: 341 (14 em default). Debêntures: 1250; na estimação 399 (110 emiss
    anbima_cri_cra     ok 2026-12-11          0      du           3
 anbima_debentures     ok 2026-12-11          0      du           3
       anbima_ettj     ok 2026-12-11          0      du           3
+      b3_negocios     ok 2026-12-11          0      du           3
               snd     ok 2026-12-11          0      du           3
 Em contingência ou falha: nenhuma
 
@@ -397,34 +398,309 @@ valor de mercado:
         sem ações     amostra comum   (b) comparáveis  80        100.000          12.170      94.739            1.410
         sem ações     amostra comum        (c) modelo  80        100.000          21.488     228.965           20.321
 
-== 11. Explicação de P&L (PLA), preliminar ==
-6 dias de histórico, 5 variações diárias, 5817 pares papel-dia. Limites FRTB (MAR32, calibrados para 250 dias): Spearman verde >= 0.80, vermelho < 0.70; KS verde <= 0.09, vermelho > 0.12; zona = a pior das duas.
-                       nivel grupo                                          base    n  spearman    ks     zona  mediana_abs_residuo_bp
-                   papel-dia todos                só risco (sem carry), bp do PU 5817     0.414 0.078 vermelho                   5.227
-                   papel-dia todos                       ΔPU com carry, bp do PU 5817     0.414 0.073 vermelho                   5.227
-carteira (1 unidade de cada) todos                      só risco (sem carry), R$    5     0.900 0.400 vermelho                     NaN
-                   papel-dia   %DI                só risco (sem carry), bp do PU   15     0.086 0.200 vermelho                   0.837
-                   papel-dia   %DI                       ΔPU com carry, bp do PU   15    -0.271 0.400 vermelho                   0.837
-carteira (1 unidade de cada)   %DI                      só risco (sem carry), R$    5    -0.700 0.600 vermelho                     NaN
-                   papel-dia   DI+                só risco (sem carry), bp do PU 2589     0.146 0.085 vermelho                   2.524
-                   papel-dia   DI+                       ΔPU com carry, bp do PU 2589     0.131 0.088 vermelho                   2.524
-carteira (1 unidade de cada)   DI+                      só risco (sem carry), R$    5     0.900 0.600 vermelho                     NaN
-                   papel-dia IPCA+                só risco (sem carry), bp do PU 3105     0.495 0.148 vermelho                   9.501
-                   papel-dia IPCA+                       ΔPU com carry, bp do PU 3105     0.509 0.139 vermelho                   9.501
-carteira (1 unidade de cada) IPCA+                      só risco (sem carry), R$    5     1.000 0.400 vermelho                     NaN
-                   papel-dia   PRE                só risco (sem carry), bp do PU  108     0.352 0.296 vermelho                  17.528
-                   papel-dia   PRE                       ΔPU com carry, bp do PU  108     0.349 0.296 vermelho                  17.528
-carteira (1 unidade de cada)   PRE                      só risco (sem carry), R$    5     0.400 0.400 vermelho                     NaN
-           mediana por papel todos 1168 papéis com 4+ dias; zonas: vermelho 1168 1168     0.500 0.400                              NaN
+== 11. Explicação de P&L (PLA): só risco nos dois lados ==
+6 dias de histórico (semáforo a partir de 60), 5 variações diárias, 5851 pares papel-dia; 32 com cupom ou amortização no dia; 1.453% com taxa indicativa inalterada. Limites FRTB (MAR32, calibrados para 250 dias): Spearman verde >= 0.80, vermelho < 0.70; KS verde <= 0.09, vermelho > 0.12; zona = a pior das duas.
+                           nivel             corte             grupo               metodo        amostra  empates_pct    n  spearman    ks              zona  mediana_abs_residuo_bp
+                       papel-dia             total             todos reavaliação completa todos os pares        1.453 5851     0.422 0.070 em acompanhamento                   5.094
+                       papel-dia             total             todos reavaliação completa    sem empates        1.453 5766     0.425 0.071 em acompanhamento                   5.182
+                       papel-dia         indexador               %DI reavaliação completa todos os pares        6.667   15    -0.039 0.400 em acompanhamento                   1.386
+                       papel-dia         indexador               %DI reavaliação completa    sem empates        6.667   14    -0.064 0.429 em acompanhamento                   1.481
+                       papel-dia         indexador               DI+ reavaliação completa todos os pares        3.087 2624     0.150 0.076 em acompanhamento                   2.394
+                       papel-dia         indexador               DI+ reavaliação completa    sem empates        3.087 2543     0.153 0.085 em acompanhamento                   2.432
+                       papel-dia         indexador             IPCA+ reavaliação completa todos os pares        0.097 3104     0.504 0.140 em acompanhamento                   9.370
+                       papel-dia         indexador             IPCA+ reavaliação completa    sem empates        0.097 3101     0.504 0.140 em acompanhamento                   9.379
+                       papel-dia         indexador               PRE reavaliação completa todos os pares        0.000  108     0.368 0.306 em acompanhamento                  18.110
+                       papel-dia         indexador               PRE reavaliação completa    sem empates        0.000  108     0.368 0.306 em acompanhamento                  18.110
+                       papel-dia papéis do emissor                 1 reavaliação completa todos os pares        0.000  789     0.451 0.252 em acompanhamento                   6.348
+                       papel-dia papéis do emissor                 1 reavaliação completa    sem empates        0.000  789     0.451 0.252 em acompanhamento                   6.348
+                       papel-dia papéis do emissor               2-3 reavaliação completa todos os pares        0.703  854     0.247 0.033 em acompanhamento                   6.202
+                       papel-dia papéis do emissor               2-3 reavaliação completa    sem empates        0.703  848     0.248 0.032 em acompanhamento                   6.268
+                       papel-dia papéis do emissor               4-6 reavaliação completa todos os pares        2.412 1161     0.302 0.069 em acompanhamento                   4.848
+                       papel-dia papéis do emissor               4-6 reavaliação completa    sem empates        2.412 1133     0.304 0.071 em acompanhamento                   5.091
+                       papel-dia papéis do emissor                7+ reavaliação completa todos os pares        1.675 3044     0.511 0.086 em acompanhamento                   4.657
+                       papel-dia papéis do emissor                7+ reavaliação completa    sem empates        1.675 2993     0.516 0.089 em acompanhamento                   4.690
+                       papel-dia papéis do emissor fora da data-base reavaliação completa todos os pares        0.000    3    -1.000 0.667 em acompanhamento                   0.012
+                       papel-dia papéis do emissor fora da data-base reavaliação completa    sem empates        0.000    3    -1.000 0.667 em acompanhamento                   0.012
+                       papel-dia  valor de mercado 1º tercil (menor) reavaliação completa todos os pares        2.435  575     0.183 0.068 em acompanhamento                   3.952
+                       papel-dia  valor de mercado 1º tercil (menor) reavaliação completa    sem empates        2.435  561     0.186 0.071 em acompanhamento                   4.147
+                       papel-dia  valor de mercado         2º tercil reavaliação completa todos os pares        0.867  923     0.506 0.080 em acompanhamento                   4.494
+                       papel-dia  valor de mercado         2º tercil reavaliação completa    sem empates        0.867  915     0.510 0.084 em acompanhamento                   4.496
+                       papel-dia  valor de mercado 3º tercil (maior) reavaliação completa todos os pares        1.042  960     0.493 0.092 em acompanhamento                   3.439
+                       papel-dia  valor de mercado 3º tercil (maior) reavaliação completa    sem empates        1.042  950     0.496 0.093 em acompanhamento                   3.451
+                       papel-dia  valor de mercado fora da data-base reavaliação completa todos os pares        0.000    3    -1.000 0.667 em acompanhamento                   0.012
+                       papel-dia  valor de mercado fora da data-base reavaliação completa    sem empates        0.000    3    -1.000 0.667 em acompanhamento                   0.012
+                       papel-dia  valor de mercado         sem ações reavaliação completa todos os pares        1.563 3390     0.408 0.076 em acompanhamento                   5.898
+                       papel-dia  valor de mercado         sem ações reavaliação completa    sem empates        1.563 3337     0.410 0.078 em acompanhamento                   5.988
+carteira (1 unidade de cada), R$             total             todos reavaliação completa todos os pares        1.453    5     0.900 0.400 em acompanhamento                     NaN
+     mediana por papel (4+ dias)             total             todos reavaliação completa todos os pares        1.453 1168     0.500 0.400                                       NaN
+                       papel-dia             total             todos       sensibilidades todos os pares        1.453 5851     0.420 0.077 em acompanhamento                   5.092
+                       papel-dia             total             todos       sensibilidades    sem empates        1.453 5766     0.423 0.079 em acompanhamento                   5.158
+                       papel-dia         indexador               %DI       sensibilidades todos os pares        6.667   15    -0.189 0.333 em acompanhamento                   1.085
+                       papel-dia         indexador               %DI       sensibilidades    sem empates        6.667   14    -0.209 0.357 em acompanhamento                   1.091
+                       papel-dia         indexador               DI+       sensibilidades todos os pares        3.087 2624     0.150 0.076 em acompanhamento                   2.402
+                       papel-dia         indexador               DI+       sensibilidades    sem empates        3.087 2543     0.153 0.085 em acompanhamento                   2.429
+                       papel-dia         indexador             IPCA+       sensibilidades todos os pares        0.097 3104     0.503 0.149 em acompanhamento                   9.347
+                       papel-dia         indexador             IPCA+       sensibilidades    sem empates        0.097 3101     0.503 0.149 em acompanhamento                   9.368
+                       papel-dia         indexador               PRE       sensibilidades todos os pares        0.000  108     0.354 0.296 em acompanhamento                  17.518
+                       papel-dia         indexador               PRE       sensibilidades    sem empates        0.000  108     0.354 0.296 em acompanhamento                  17.518
+                       papel-dia papéis do emissor                 1       sensibilidades todos os pares        0.000  789     0.450 0.252 em acompanhamento                   6.448
+                       papel-dia papéis do emissor                 1       sensibilidades    sem empates        0.000  789     0.450 0.252 em acompanhamento                   6.448
+                       papel-dia papéis do emissor               2-3       sensibilidades todos os pares        0.703  854     0.248 0.030 em acompanhamento                   6.069
+                       papel-dia papéis do emissor               2-3       sensibilidades    sem empates        0.703  848     0.248 0.029 em acompanhamento                   6.156
+                       papel-dia papéis do emissor               4-6       sensibilidades todos os pares        2.412 1161     0.302 0.077 em acompanhamento                   4.799
+                       papel-dia papéis do emissor               4-6       sensibilidades    sem empates        2.412 1133     0.305 0.079 em acompanhamento                   5.053
+                       papel-dia papéis do emissor                7+       sensibilidades todos os pares        1.675 3044     0.506 0.092 em acompanhamento                   4.676
+                       papel-dia papéis do emissor                7+       sensibilidades    sem empates        1.675 2993     0.511 0.095 em acompanhamento                   4.745
+                       papel-dia papéis do emissor fora da data-base       sensibilidades todos os pares        0.000    3    -1.000 0.667 em acompanhamento                   0.012
+                       papel-dia papéis do emissor fora da data-base       sensibilidades    sem empates        0.000    3    -1.000 0.667 em acompanhamento                   0.012
+                       papel-dia  valor de mercado 1º tercil (menor)       sensibilidades todos os pares        2.435  575     0.180 0.071 em acompanhamento                   4.132
+                       papel-dia  valor de mercado 1º tercil (menor)       sensibilidades    sem empates        2.435  561     0.183 0.073 em acompanhamento                   4.181
+                       papel-dia  valor de mercado         2º tercil       sensibilidades todos os pares        0.867  923     0.499 0.086 em acompanhamento                   4.485
+                       papel-dia  valor de mercado         2º tercil       sensibilidades    sem empates        0.867  915     0.503 0.090 em acompanhamento                   4.493
+                       papel-dia  valor de mercado 3º tercil (maior)       sensibilidades todos os pares        1.042  960     0.491 0.096 em acompanhamento                   3.358
+                       papel-dia  valor de mercado 3º tercil (maior)       sensibilidades    sem empates        1.042  950     0.494 0.097 em acompanhamento                   3.445
+                       papel-dia  valor de mercado fora da data-base       sensibilidades todos os pares        0.000    3    -1.000 0.667 em acompanhamento                   0.012
+                       papel-dia  valor de mercado fora da data-base       sensibilidades    sem empates        0.000    3    -1.000 0.667 em acompanhamento                   0.012
+                       papel-dia  valor de mercado         sem ações       sensibilidades todos os pares        1.563 3390     0.406 0.085 em acompanhamento                   5.884
+                       papel-dia  valor de mercado         sem ações       sensibilidades    sem empates        1.563 3337     0.409 0.087 em acompanhamento                   5.997
+carteira (1 unidade de cada), R$             total             todos       sensibilidades todos os pares        1.453    5     0.900 0.400 em acompanhamento                     NaN
+     mediana por papel (4+ dias)             total             todos       sensibilidades todos os pares        1.453 1168     0.500 0.400                                       NaN
+
+== 12. Backtest da hierarquia (leave-one-out a partir do nível 3; |erro| em bps de spread) ==
+isento: 852 papéis; níveis {0: 128, 3: 647, 4: 46, 5: 31}
+  amostra: cobertura própria
+                        metodo   n  mediana_abs_bp  p90_abs_bp
+             (a) mesmo emissor 647           8.858      80.138
+    (b) comparáveis sem filtro 396          27.229     182.071
+    (b) comparáveis com filtro 329          21.013     141.447
+                    (c) modelo 526          32.081     211.811
+          (4) combinação b + c 526          31.173     201.351
+hierarquia a partir do nível 3 724          11.007      99.406
+  amostra: comum (b com filtro e c)
+                        metodo   n  mediana_abs_bp  p90_abs_bp
+             (a) mesmo emissor 283           5.137      54.885
+    (b) comparáveis sem filtro 316          20.838     113.851
+    (b) comparáveis com filtro 329          21.013     141.447
+                    (c) modelo 329          20.825     105.919
+          (4) combinação b + c 329          18.822     111.499
+hierarquia a partir do nível 3 329           7.250      79.147
+  por nível (cobertura própria):
+faixa                         metodo   n  mediana_abs_bp  p90_abs_bp
+    3              (a) mesmo emissor 647           8.858      80.138
+    3     (b) comparáveis sem filtro 342          24.985     181.644
+    3     (b) comparáveis com filtro 283          17.419      93.900
+    3                     (c) modelo 449          29.492     205.834
+    3           (4) combinação b + c 449          27.285     190.025
+    3 hierarquia a partir do nível 3 647           8.858      80.138
+    4     (b) comparáveis sem filtro  45          44.812     222.936
+    4     (b) comparáveis com filtro  46          66.858     266.411
+    4                     (c) modelo  46          36.884     222.631
+    4           (4) combinação b + c  46          51.199     202.238
+    4 hierarquia a partir do nível 3  46          51.199     202.238
+    5     (b) comparáveis sem filtro   9          47.020     136.044
+    5                     (c) modelo  31          67.663     205.661
+    5           (4) combinação b + c  31          67.663     205.661
+    5 hierarquia a partir do nível 3  31          67.663     205.661
+  por papéis do emissor (cobertura própria):
+faixa                         metodo   n  mediana_abs_bp  p90_abs_bp
+    1     (b) comparáveis sem filtro  37          33.334     127.694
+    1     (b) comparáveis com filtro  31          35.273     131.453
+    1                     (c) modelo  38          35.175     142.177
+    1           (4) combinação b + c  38          45.095     138.568
+    1 hierarquia a partir do nível 3  38          45.095     138.568
+  2-3              (a) mesmo emissor  93          28.324     121.382
+  2-3     (b) comparáveis sem filtro  40          52.885     198.151
+  2-3     (b) comparáveis com filtro  32          36.465     321.303
+  2-3                     (c) modelo  53          74.391     258.475
+  2-3           (4) combinação b + c  53          66.944     258.475
+  2-3 hierarquia a partir do nível 3 105          30.610     182.118
+  4-6              (a) mesmo emissor 113          18.762      97.551
+  4-6     (b) comparáveis sem filtro  52          29.629     129.480
+  4-6     (b) comparáveis com filtro  45          18.453     178.917
+  4-6                     (c) modelo  71          32.331     169.017
+  4-6           (4) combinação b + c  71          32.331      85.873
+  4-6 hierarquia a partir do nível 3 124          21.372     102.270
+   7+              (a) mesmo emissor 441           6.440      60.920
+   7+     (b) comparáveis sem filtro 267          24.799     205.470
+   7+     (b) comparáveis com filtro 221          17.618      91.627
+   7+                     (c) modelo 364          28.937     311.354
+   7+           (4) combinação b + c 364          25.787     300.916
+   7+ hierarquia a partir do nível 3 457           6.969      67.440
+  por valor de mercado (cobertura própria):
+            faixa                         metodo   n  mediana_abs_bp  p90_abs_bp
+1º tercil (menor)              (a) mesmo emissor  71          21.118     266.350
+1º tercil (menor)     (b) comparáveis sem filtro  70         136.353     288.451
+1º tercil (menor)     (b) comparáveis com filtro  34         152.007     529.974
+1º tercil (menor)                     (c) modelo  91         179.755     500.722
+1º tercil (menor)           (4) combinação b + c  91         150.004     500.722
+1º tercil (menor) hierarquia a partir do nível 3  91          29.149     301.751
+        2º tercil              (a) mesmo emissor 118           6.981      56.576
+        2º tercil     (b) comparáveis sem filtro  66          19.995     129.170
+        2º tercil     (b) comparáveis com filtro  64          28.653     105.486
+        2º tercil                     (c) modelo 131          32.142     105.995
+        2º tercil           (4) combinação b + c 131          32.722     115.217
+        2º tercil hierarquia a partir do nível 3 131           8.455      79.478
+3º tercil (maior)              (a) mesmo emissor 112           5.339      55.154
+3º tercil (maior)     (b) comparáveis sem filtro  79          33.876      80.314
+3º tercil (maior)     (b) comparáveis com filtro  64          36.089     135.916
+3º tercil (maior)                     (c) modelo 115          29.492      74.902
+3º tercil (maior)           (4) combinação b + c 115          36.929      80.398
+3º tercil (maior) hierarquia a partir do nível 3 115           5.376      56.866
+        sem ações              (a) mesmo emissor 346           9.565      80.138
+        sem ações     (b) comparáveis sem filtro 181          18.230      58.919
+        sem ações     (b) comparáveis com filtro 167          12.304      70.714
+        sem ações                     (c) modelo 189          18.594      96.249
+        sem ações           (4) combinação b + c 189          16.085      83.724
+        sem ações hierarquia a partir do nível 3 387          13.400      88.804
+tributado: 560 papéis; níveis {0: 41, 3: 482, 4: 24, 5: 13}
+  amostra: cobertura própria
+                        metodo   n  mediana_abs_bp  p90_abs_bp
+             (a) mesmo emissor 482           8.689      41.141
+    (b) comparáveis sem filtro 254          22.215     306.834
+    (b) comparáveis com filtro 230          15.308     114.440
+                    (c) modelo 396          30.958     146.821
+          (4) combinação b + c 396          25.362     124.862
+hierarquia a partir do nível 3 519           9.421      52.988
+  amostra: comum (b com filtro e c)
+                        metodo   n  mediana_abs_bp  p90_abs_bp
+             (a) mesmo emissor 206           6.025      36.664
+    (b) comparáveis sem filtro 213          18.870     413.860
+    (b) comparáveis com filtro 230          15.308     114.440
+                    (c) modelo 230          26.083     152.272
+          (4) combinação b + c 230          16.687      72.343
+hierarquia a partir do nível 3 230           6.999      47.452
+  por nível (cobertura própria):
+faixa                         metodo   n  mediana_abs_bp  p90_abs_bp
+    3              (a) mesmo emissor 482           8.689      41.141
+    3     (b) comparáveis sem filtro 227          20.340     318.316
+    3     (b) comparáveis com filtro 206          13.705      87.570
+    3                     (c) modelo 359          30.643     143.026
+    3           (4) combinação b + c 359          24.420     124.539
+    3 hierarquia a partir do nível 3 482           8.689      41.141
+    4     (b) comparáveis sem filtro  20          35.120     125.176
+    4     (b) comparáveis com filtro  24          24.705     148.663
+    4                     (c) modelo  24          28.193     143.654
+    4           (4) combinação b + c  24          20.394     100.563
+    4 hierarquia a partir do nível 3  24          20.394     100.563
+    5     (b) comparáveis sem filtro   7          25.040      74.732
+    5                     (c) modelo  13          47.938     243.152
+    5           (4) combinação b + c  13          47.938     243.152
+    5 hierarquia a partir do nível 3  13          47.938     243.152
+  por papéis do emissor (cobertura própria):
+faixa                         metodo   n  mediana_abs_bp  p90_abs_bp
+    1     (b) comparáveis sem filtro  10          52.155      73.328
+    1     (b) comparáveis com filtro   9          39.770      69.582
+    1                     (c) modelo  16          48.319     220.808
+    1           (4) combinação b + c  16          46.575     193.729
+    1 hierarquia a partir do nível 3  16          46.575     193.729
+  2-3              (a) mesmo emissor  68          11.485      96.650
+  2-3     (b) comparáveis sem filtro  27          42.905     124.627
+  2-3     (b) comparáveis com filtro  15          42.310     232.445
+  2-3                     (c) modelo  47          44.379      89.832
+  2-3           (4) combinação b + c  47          45.656      76.803
+  2-3 hierarquia a partir do nível 3  80          14.170     120.420
+  4-6              (a) mesmo emissor 133          10.197      41.024
+  4-6     (b) comparáveis sem filtro  37          22.780     311.382
+  4-6     (b) comparáveis com filtro  33          22.700     405.458
+  4-6                     (c) modelo  73          24.431     462.377
+  4-6           (4) combinação b + c  73          21.823     472.145
+  4-6 hierarquia a partir do nível 3 137          10.220      40.785
+   7+              (a) mesmo emissor 281           6.791      36.426
+   7+     (b) comparáveis sem filtro 180          18.167     327.062
+   7+     (b) comparáveis com filtro 173          11.160      50.981
+   7+                     (c) modelo 260          30.690     133.917
+   7+           (4) combinação b + c 260          22.569     117.570
+   7+ hierarquia a partir do nível 3 286           6.807      37.593
+  por valor de mercado (cobertura própria):
+            faixa                         metodo   n  mediana_abs_bp  p90_abs_bp
+1º tercil (menor)              (a) mesmo emissor  88          15.682      98.720
+1º tercil (menor)     (b) comparáveis sem filtro  48          80.950     367.160
+1º tercil (menor)     (b) comparáveis com filtro  36         131.822     462.955
+1º tercil (menor)                     (c) modelo  99          64.206     261.061
+1º tercil (menor)           (4) combinação b + c  99          59.536     277.859
+1º tercil (menor) hierarquia a partir do nível 3  99          16.859     113.552
+        2º tercil              (a) mesmo emissor  88           8.073      35.828
+        2º tercil     (b) comparáveis sem filtro  35          22.350      52.530
+        2º tercil     (b) comparáveis com filtro  32          16.473      50.439
+        2º tercil                     (c) modelo  95          26.291     113.052
+        2º tercil           (4) combinação b + c  95          23.552     113.052
+        2º tercil hierarquia a partir do nível 3  95           8.480      37.969
+3º tercil (maior)              (a) mesmo emissor  93           3.910      21.411
+3º tercil (maior)     (b) comparáveis sem filtro  78          23.012     475.972
+3º tercil (maior)     (b) comparáveis com filtro  72          12.835      45.352
+3º tercil (maior)                     (c) modelo  96          27.168      70.606
+3º tercil (maior)           (4) combinação b + c  96          22.206      50.499
+3º tercil (maior) hierarquia a partir do nível 3  96           3.952      21.570
+        sem ações              (a) mesmo emissor 213           9.361      43.173
+        sem ações     (b) comparáveis sem filtro  93          13.130      88.158
+        sem ações     (b) comparáveis com filtro  90           8.792      33.212
+        sem ações                     (c) modelo 106          23.662     167.169
+        sem ações           (4) combinação b + c 106          12.184      64.421
+        sem ações hierarquia a partir do nível 3 229          10.100      54.259
+
+== 13. Marcação a mercado ==
+1552 papéis; negócios convertidos em spread: 37637 linhas de 1435 papéis
+p90 do |erro| por método (todas as faixas; níveis 1 e 2 contra a indicativa e os negócios):
+   classe            metodo faixa_papeis faixa_valor    n  mediana_abs_bp  p90_abs_bp       mse
+   isento        combinacao        todas       todas  329          18.822     111.499 12118.226
+   isento       comparaveis        todas       todas  329          21.013     141.447 13589.484
+   isento comparaveis_comum        todas       todas  329          21.013     141.447 13589.484
+   isento           emissor        todas       todas  647           8.858      80.138  9502.656
+   isento        indicativa        todas       todas 4269          12.980     101.199  9882.636
+   isento            modelo        todas       todas  526          32.081     211.811 22792.290
+   isento      modelo_comum        todas       todas  329          20.825     105.919 13025.793
+   isento          negocios        todas       todas 4137           8.468      39.531   555.799
+tributado        combinacao        todas       todas  230          16.687      72.343  9783.354
+tributado       comparaveis        todas       todas  230          15.308     114.440 14607.689
+tributado comparaveis_comum        todas       todas  230          15.308     114.440 14607.689
+tributado           emissor        todas       todas  482           8.689      41.141  5811.289
+tributado        indicativa        todas       todas 1137           1.988      32.993  4369.342
+tributado            modelo        todas       todas  396          30.958     146.821 18468.669
+tributado      modelo_comum        todas       todas  230          26.083     152.272  9498.845
+tributado          negocios        todas       todas  986           2.221      19.741   209.812
+Distribuição dos níveis (todos os papéis):
+     tipo                            metodo  papeis
+  CRI/CRA             (1) negócios do papel     256
+  CRI/CRA             (2) indicativa ANBIMA      16
+  CRI/CRA                 (3) mesmo emissor      11
+  CRI/CRA          (4) comparáveis + modelo       1
+  CRI/CRA                        (5) modelo       5
+  CRI/CRA                      sem marcação      13
+debênture             (1) negócios do papel     887
+debênture             (2) indicativa ANBIMA     331
+debênture                 (3) mesmo emissor       6
+debênture          (4) comparáveis + modelo       4
+debênture (5) modelo: default (recuperação)       8
+debênture                      sem marcação      14
+Carteira consolidada (1501 títulos):
+                   nivel  papeis    pct
+   (1) negócios do papel    1124 74.883
+   (2) indicativa ANBIMA     347 23.118
+            sem marcação      13  0.866
+       (3) mesmo emissor      11  0.733
+              (5) modelo       5  0.333
+(4) comparáveis + modelo       1  0.067
+10 exemplos:
+      papel      tipo indexador  taxa_pct  taxa_pct_di       pu  pct_par                            metodo  p90_bps  faixa_pu  dif_modelo_bps
+     HVSP11 debênture     IPCA+     9.916      117.210 1203.777   93.296             (1) negócios do papel   48.054    25.368         191.246
+     ELET14 debênture     IPCA+     7.812      102.461 1120.179   95.478             (1) negócios do papel   21.120     7.796          -3.866
+     ACOV15 debênture       DI+     1.800      113.532  984.214   98.367             (2) indicativa ANBIMA   99.651    22.888             NaN
+     QUAL17 debênture       DI+     4.949      137.817  514.690   99.033                 (3) mesmo emissor  172.830     5.914             NaN
+     BCBF16 debênture       DI+     2.205      117.100  339.744   99.421          (4) comparáveis + modelo  286.496     7.467          22.204
+     AERI11 debênture       DI+   106.224      660.287  249.111   30.000 (5) modelo: default (recuperação)      NaN       NaN       10301.171
+CRA024004SC   CRI/CRA     IPCA+     9.727      115.427  890.343   79.184             (1) negócios do papel   35.620    27.436             NaN
+ 23F2455004   CRI/CRA       PRE    17.601      127.097 1017.161   97.201             (1) negócios do papel   26.394     1.441         256.812
+CRA02300KOH   CRI/CRA       DI+     2.910      122.496  660.574  102.060             (2) indicativa ANBIMA  143.798     7.620             NaN
+ 22B0006022   CRI/CRA     IPCA+    17.094      172.651 1103.945   86.430             (2) indicativa ANBIMA  276.652    42.768         858.000
 
 == Semáforo ==
-                                           meta  valor semaforo
-            títulos públicos: |erro| <= 0,01 bp  0.000    verde
-  debêntures %DI: mediana <= 1 bp e p90 <= 3 bp  0.346    verde
-  debêntures DI+: mediana <= 1 bp e p90 <= 3 bp  0.141    verde
-debêntures IPCA+: mediana <= 1 bp e p90 <= 3 bp  0.002    verde
-  debêntures PRE: mediana <= 1 bp e p90 <= 3 bp  0.000    verde
-                       PLA (preliminar, 5 dias)  0.414 vermelho
+                                           meta  valor          semaforo
+            títulos públicos: |erro| <= 0,01 bp  0.000             verde
+  debêntures %DI: mediana <= 1 bp e p90 <= 3 bp  0.346             verde
+  debêntures DI+: mediana <= 1 bp e p90 <= 3 bp  0.141             verde
+debêntures IPCA+: mediana <= 1 bp e p90 <= 3 bp  0.002             verde
+  debêntures PRE: mediana <= 1 bp e p90 <= 3 bp  0.000             verde
+                      PLA (6 dias de histórico)  0.422 em acompanhamento
 
 == Curvas ==
 PD implícita >= P: 0.000% das linhas; PD implícita crescente no prazo em todas as companhias: True

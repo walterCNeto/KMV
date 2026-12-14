@@ -10,7 +10,8 @@ def test_override_manual(tmp_path):
     with open(src / 'qtd_manual.csv', 'a', encoding='utf-8') as f: f.write('GFSA3,100000000,50000000,2026-09-30,RI teste,\n')
     h = sorted(glob.glob(os.path.join(BASE, 'saida', 'historico', 'params_*.json')))[-1]
     cdi = json.load(open(h))['cdi_pct']
-    r = subprocess.run([sys.executable, str(src / 'kmv.py'), str(w), str(w / 'precos.csv'), str(cdi), str(w / 'ibov.csv'), '0.05'], capture_output=True, text=True, encoding='utf-8')
+    r = subprocess.run([sys.executable, str(src / 'kmv.py'), str(w), str(w / 'precos.csv'), str(cdi), str(w / 'ibov.csv'), '0.05'], capture_output=True, text=True, encoding='utf-8', errors='replace',
+                       env={**os.environ, 'PYTHONIOENCODING': 'utf-8'})
     assert r.returncode == 0, r.stderr[-1500:]
     x = pd.read_csv(w / 'resultado.csv').set_index('ticker').loc['GFSA3']
     assert x['decisao_qtd'] == 'manual' and 'qtd manual (RI teste)' in x['flags'] and 'sem resolução' not in x['flags']

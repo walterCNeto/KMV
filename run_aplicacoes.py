@@ -4,7 +4,9 @@ Fontes passam pela contingência de src/fontes.py: sem ETTJ, debêntures ou SND 
 Grava em saida/historico/: instrumentos_<data>.parquet e fluxos_instrumentos_<data>.parquet (carteira consolidada), grupos_<data>.csv, sinal_emissor_<data>.csv, liquidez_<data>.csv,
 fontes_<data>.csv, curvas_credito_<data>.parquet (parcela de crédito e ℓ contínuos, em decimal), debentures_spread_<data>.csv (spreads efetivos anuais, em bps),
 curvas_comparacao_<data>.csv, diagnostico_intra_emissor_<data>.csv, estabilidade_spread.csv, estabilidade_fora_amostra.csv, curvas_credito_<data>_validacao.txt; e
-src/aplicacoes/calibragem_spread.json."""
+src/aplicacoes/calibragem_spread.json.
+Marcação a mercado (aplicacoes/marcacao.py): acumula os negócios da B3 em negocios_b3.parquet, grava marcacao_<data>.csv, laudos, insumos da calculadora, o backtest da hierarquia
+e src/aplicacoes/tolerancias_marcacao.csv."""
 import glob, json, os, sys
 try: sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 except Exception: pass
@@ -15,6 +17,7 @@ BASE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(BASE, 'src'))
 from aplicacoes import calibra_spread as cal, carteira, cri_cra, curvas as cv, debentures as db, diagnostico as dg, ecl, estabilidade as est, grupos, historico, juros
 from aplicacoes import consistencia as cons, titulos
+from aplicacoes import marcacao as mc, marcacao_rodada as mr, negocios
 import fontes
 
 HIST = os.path.join(BASE, 'saida', 'historico')
@@ -46,7 +49,7 @@ def roda_forma(d, E, r, lgd, z, forma):
 
 def l_resumo(tab): return {f'ℓ {t["indexador"]} {t["faixa"]}': 1e4 * t['l'] for t in tab}
 
-def consistencia_precos(p, tab, data, dia, dias, d, E, r, lgd, z, snd, agenda, cdi, ipca, R, porte):
+def consistencia_precos(p, tab, data, dia, dias, d, E, r, lgd, z, snd, agenda, agenda_hist, pagos, cri, N, carteira_ids, C, cdi, ipca, R, porte):
     """Seções 8 a 11 do relatório: títulos públicos, debêntures, backtest e PLA; grava os CSV que o app lê."""
     out = lambda nome: os.path.join(HIST, f'{nome}_{data}.csv'); semaforo = []
     p('\n== 8. Títulos públicos: PU à taxa ANBIMA (regras oficiais) e preço pela ETTJ ==')
@@ -87,14 +90,19 @@ def consistencia_precos(p, tab, data, dia, dias, d, E, r, lgd, z, snd, agenda, c
     for corte in ('total', 'papéis do emissor', 'valor de mercado'):
         p(f'{corte}:'); tab(BR[BR.corte == corte].drop(columns='corte'))
 
-    p('\n== 11. Explicação de P&L (PLA), preliminar ==')
+    marc = mr.roda(BASE, HIST, data, d, Rd, snd, agenda_hist, dias, cri, N, E, r, lgd, z, C, porte, vm.to_dict(), cdi, ipca)
+
+    p('\n== 11. Explicação de P&L (PLA): só risco nos dois lados ==')
     ruins = set(Rd.papel[(Rd.evento != '') | (Rd.erro_bp.abs() > 10)])
-    P, S = cons.pla(BASE, dias, snd, agenda, cdi, ipca, ruins); P.to_csv(out('pla'), index=False); S.to_csv(out('pla_resumo'), index=False)
-    p(f'{len(dias)} dias de histórico, {P.data.nunique() if len(P) else 0} variações diárias, {len(P)} pares papel-dia. Limites FRTB (MAR32, calibrados para 250 dias): Spearman verde >= {cons.PLA_SPEARMAN[0]:.2f}, '
-      f'vermelho < {cons.PLA_SPEARMAN[1]:.2f}; KS verde <= {cons.PLA_KS[0]:.2f}, vermelho > {cons.PLA_KS[1]:.2f}; zona = a pior das duas.')
+    liq = marc['insumos'].set_index('papel')[['faixa_papeis', 'faixa_valor']]
+    P, S = cons.pla(BASE, dias, snd, agenda_hist, cdi, ipca, ruins, liq, cons.pares_fora(pagos)); P.to_csv(out('pla'), index=False); S.to_csv(out('pla_resumo'), index=False)
+    p(f'{len(dias)} dias de histórico (semáforo a partir de {cons.PLA_MIN_DIAS}), {P.data.nunique() if len(P) else 0} variações diárias, {len(P)} pares papel-dia; '
+      f'{int(P.evento.sum()) if len(P) else 0} com cupom ou amortização no dia; {100 * P.empate.mean() if len(P) else 0:.3f}% com taxa indicativa inalterada. Limites FRTB (MAR32, calibrados para 250 dias): '
+      f'Spearman verde >= {cons.PLA_SPEARMAN[0]:.2f}, vermelho < {cons.PLA_SPEARMAN[1]:.2f}; KS verde <= {cons.PLA_KS[0]:.2f}, vermelho > {cons.PLA_KS[1]:.2f}; zona = a pior das duas.')
     if len(S): tab(S)
-    t = S[(S.nivel == 'papel-dia') & (S.grupo == 'todos') & S.base.str.startswith('só risco')] if len(S) else S
-    if len(t): semaforo.append(dict(meta=f'PLA (preliminar, {P.data.nunique()} dias)', valor=float(t.spearman.iloc[0]), semaforo=t.zona.iloc[0]))
+    t = S[(S.nivel == 'papel-dia') & (S.corte == 'total') & (S.metodo == 'reavaliação completa') & (S.amostra == 'todos os pares')] if len(S) else S
+    if len(t): semaforo.append(dict(meta=f'PLA ({len(dias)} dias de histórico)', valor=float(t.spearman.iloc[0]), semaforo=t.zona.iloc[0]))
+    mr.relatorio(marc, p, tab, carteira_ids)
     pd.DataFrame(semaforo).to_csv(out('consistencia_semaforo'), index=False)
     p('\n== Semáforo =='); tab(semaforo)
 
@@ -116,6 +124,11 @@ def _roda(data=None):
     curva = juros.carrega_curva(BASE, data)
     taxas, snd, fonte_deb = db.baixa_dados(BASE, data)
     agenda = db.baixa_agenda(BASE, data)
+    hist_dias = sorted(historico.carrega(BASE))      # o PLA e os negócios precisam dos eventos já ocorridos na janela
+    pagos = db.baixa_pagos(BASE, min(hist_dias[:1] + [mc.inicio_janela(data, mr.JANELA_NEGOCIOS + 25)]), data)
+    agenda_hist = db.agenda_com_pagos(agenda, pagos, snd)
+    try: N = negocios.carrega(BASE, data)
+    except fontes.FonteDegradada as e: print('AVISO: negócios B3 pulados:', e); N = None
     try: cri = cri_cra.carrega(BASE, data)
     except fontes.FonteDegradada as e: print('AVISO: CRI/CRA pulados:', e); cri = None
     # emissores a cobrir: debêntures com taxa e devedores de CRI/CRA
@@ -242,7 +255,7 @@ def _roda(data=None):
     p(carteira.relatorio(I, rot))
 
     if dia is not None:
-        try: consistencia_precos(p, tab, data, dia, dias, d, E, r, lgd, z, snd, agenda, cdi, ipca, R, porte)
+        try: consistencia_precos(p, tab, data, dia, dias, d, E, r, lgd, z, snd, agenda, agenda_hist, pagos, cri, N, set(I.id[I.tipo != 'empréstimo']), C, cdi, ipca, R, porte)
         except fontes.FonteDegradada as e: p(f'\nConsistência de preços pulada: {e}')
     p('\n== Curvas ==')
     p(f'PD implícita >= P: {100 * (S.cpd_q >= S.cpd_p_efetiva - 1e-12).mean():.3f}% das linhas; PD implícita crescente no prazo em todas as companhias: {bool(S.sort_values("T").groupby("cnpj").cpd_q.apply(lambda v: v.is_monotonic_increasing).all())}')

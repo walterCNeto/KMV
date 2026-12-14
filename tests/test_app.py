@@ -87,3 +87,23 @@ def test_aba_escores_e_matrizes():
     A = _res(); A = A[A.status == 'analisada']; r = A[A.ticker == 'AZUL3'].iloc[0]
     at.selectbox(key='empresa_sel').select(f"{r.empresa} ({r.ticker})").run(); assert not at.exception, at.exception
     assert any(s.value == 'Escores contábeis' for s in at.tabs[2].subheader)
+
+
+def test_calculadora_de_marcacao():
+    """Aba Instrumentos: papel cadastrado e papel informado, sem exceção, com PU e nível."""
+    if not glob.glob(os.path.join(HIST, 'marcacao_insumos_*.parquet')): pytest.skip('sem insumos de marcação: rode run_aplicacoes.py')
+    at = _app()
+    assert _cartao(at.tabs[10], 'PU') and _cartao(at.tabs[10], 'Nível / método')
+    at.number_input(key='mc_n').set_value(10).run(); assert not at.exception, at.exception
+    at.radio(key='mc_modo').set_value('sem cadastro (informar)').run(); assert not at.exception, at.exception
+    P = pd.read_parquet(sorted(glob.glob(os.path.join(HIST, 'marcacao_insumos_*.parquet')))[-1])
+    listado = P[(P.raiz != '') & P.valor_mercado.notna() & P.s_modelo.notna() & (P.indexador == 'IPCA+')].sort_values('papel').raiz.iloc[0]
+    at.selectbox(key='mc_dev').set_value(listado).run(); assert not at.exception, at.exception      # devedor com ações: há modelo
+    for idx in ('%DI', 'IPCA+', 'DI+', 'PRE'):
+        at.selectbox(key='mc_idx').select(idx).run(); assert not at.exception, (idx, at.exception)
+        assert _cartao(at.tabs[10], 'PU') != '–', idx
+    sem = P[(P.raiz != '') & (P.groupby('raiz').cnpj_kmv.transform('count') == 0) & (P.groupby('raiz').indexador.transform(lambda s: s.isin(['%DI', 'DI+']).sum()) == 0)].sort_values('papel').raiz.iloc[0]
+    at.selectbox(key='mc_dev').set_value(sem).run()
+    at.selectbox(key='mc_idx').select('%DI').run(); assert not at.exception, at.exception              # sem informação alguma: avisa em vez de inventar preço
+    assert _cartao(at.tabs[10], 'PU') == '–' and any('Sem marcação' in i.value for i in at.tabs[10].info)
+    at.checkbox(key='mc_pulv').check().run(); assert not at.exception, at.exception

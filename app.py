@@ -14,6 +14,7 @@ import formato as fmt  # formatação pt-BR só para exibição (src/formato.py)
 import edf as edf_mod  # calibragem DD→EDF e divergências (src/edf.py)
 import fontes  # contingência das fontes externas (src/fontes.py)
 import matrizes as mz  # zonas e faixas das matrizes de PD por escore (src/matrizes.py)
+from aplicacoes import consistencia as cons, curvas as cv, historico, juros, marcacao as marc_mod, marcacao_rodada as marc_rod  # marcação a mercado (aplicações)
 sys.path.insert(0, os.path.join(BASE, 'artigo'))
 import matplotlib.pyplot as plt
 import figs  # figuras do artigo (artigo/figs.py): fichas de Merton
@@ -121,6 +122,102 @@ def auc(score, y):
     ok = np.isfinite(score); s, y = np.asarray(score)[ok], np.asarray(y)[ok]
     n1 = int(y.sum()); n0 = len(y) - n1
     return np.nan if n1 == 0 or n0 == 0 else (rankdata(s)[y == 1].sum() - n1 * (n1 + 1) / 2) / (n1 * n0)
+
+@st.cache_data
+def carrega_marcacao(dm):
+    """Insumos da calculadora na data-base: papéis, fluxos, negócios em spread, curvas de crédito, calibragem e parâmetros da ETTJ gravada (a curva em si não vai para o cache)."""
+    le = lambda n: pd.read_parquet(os.path.join(HIST, f'{n}_{dm}.parquet'))
+    Q = pd.read_parquet(os.path.join(HIST, 'anbima_ettj.parquet')); Q = Q[Q.data == dm].set_index('curva')[historico.PARAMS]
+    ettj = (tuple(Q.loc['pre']), tuple(Q.loc['ipca']))
+    C_ = json.load(open(os.path.join(BASE, 'src', 'aplicacoes', 'calibragem_spread.json'), encoding='utf-8'))
+    P = le('marcacao_insumos')
+    for c_ in ('evento', 'raiz', 'flags'): P[c_] = P[c_].fillna('')
+    return P, le('marcacao_fluxos'), le('marcacao_negocios'), le('curvas_credito'), C_, ettj
+
+def calculadora_marcacao():
+    """Calculadora da aba Instrumentos. Em função: os nomes daqui (P, F, m...) não podem sobrescrever os globais das outras abas."""
+    # ------------------------------------------------------------ calculadora de marcação (aplicacoes/marcacao.py)
+    st.markdown('---')
+    st.subheader('Calculadora de marcação a mercado')
+    bases = sorted((re.search(r'(\d{4}-\d{2}-\d{2})', f).group(1) for f in glob.glob(os.path.join(HIST, 'marcacao_insumos_????-??-??.parquet'))), reverse=True)
+    if not bases: st.info('Ainda não há insumos de marcação. Rode `python run_aplicacoes.py`.')
+    else:
+        c_ = st.columns(4)
+        dm = c_[0].selectbox('Data-base', bases, key='mc_data')
+        n_dias = int(c_[1].number_input('Janela de negócios n (dias úteis)', 1, 20, marc_mod.N_DIAS, key='mc_n'))
+        filtro = float(c_[2].number_input('Filtro contra a indicativa (bps)', 10.0, 1000.0, marc_mod.FILTRO_BP, 10.0, key='mc_filtro'))
+        minimo = int(c_[3].number_input('Mínimo de negócios', 1, 100, marc_mod.MIN_NEGOCIOS, key='mc_min'))
+        P, FX, NG, S_, C_, ettj = carrega_marcacao(dm)
+        curva = juros.flat_forward(juros.curva_de_params(*ettj, dm))
+        T_ = marc_mod.carrega_tolerancias(); U = P[marc_rod.universo_mask(P)]
+        modo = st.radio('Papel', ['cadastrado', 'sem cadastro (informar)'], horizontal=True, key='mc_modo')
+        alvo = F = neg = None
+        if modo == 'cadastrado':
+            nomes_mc = dict(zip(P.papel, P.emissor.fillna('')))
+            k = st.selectbox('Escolher papel', sorted(nomes_mc), format_func=lambda v, n_=nomes_mc: f'{v} · {n_[v]}', key='mc_papel')
+            alvo = P[P.papel == k].iloc[0].to_dict(); F = FX[FX.papel == k]; neg = NG[NG.papel == k]
+        else:
+            dev = P[P.raiz != ''].drop_duplicates('raiz').sort_values('emissor')
+            rotulo_mc = dict(zip(dev.raiz, dev.emissor.astype(str)))
+            c_ = st.columns(4)
+            rz = c_[0].selectbox('Devedor / emissor', list(rotulo_mc), format_func=lambda v, r_=rotulo_mc: r_[v], key='mc_dev')
+            idx = c_[1].selectbox('Indexador', list(marc_mod.IDX), key='mc_idx')
+            venc = c_[2].date_input('Vencimento', datetime.date.fromisoformat(dm) + datetime.timedelta(days=5 * 365), min_value=datetime.date.fromisoformat(dm) + datetime.timedelta(days=30),
+                                    max_value=datetime.date(2070, 12, 31), format='DD/MM/YYYY', key='mc_venc')
+            dur = float(c_[3].number_input('Duration (anos)', 0.1, 40.0, 3.0, 0.1, key='mc_dur'))
+            c_ = st.columns(4)
+            taxa_em = float(c_[0].number_input('Taxa de emissão (% a.a.; no %DI, o percentual)', 0.0, 300.0, 100.0 if idx == '%DI' else 2.0 if idx == 'DI+' else 6.0, key=f'mc_taxa_{idx}'))
+            vna = float(c_[1].number_input('VNA (saldo atualizado)', 0.01, 1e9, 1000.0, key='mc_vna'))
+            pulv = c_[2].checkbox('Lastro pulverizado (amortiza, com CPR)', key='mc_pulv')
+            cpr = float(c_[2].number_input('CPR (% a.a.)', 0.0, 60.0, 100 * marc_mod.CPR, key='mc_cpr')) / 100
+            isento = c_[3].checkbox('Isento (Lei 12.431, CRI/CRA)', value=True, key='mc_isento')
+            o = P[P.raiz == rz].iloc[0]
+            F = marc_mod.cronograma(vna, dm, venc, idx, curva, c=0.0 if idx == '%DI' else taxa_em / 100, p=taxa_em / 100 if idx == '%DI' else 1.0, cpr=cpr if pulv else 0.0, amortiza=pulv, meses=1 if pulv else 6)
+            lgd_q = cv.carrega_lgd()['quirografaria']
+            lnE = float(np.log(o.valor_mercado)) if pd.notna(o.valor_mercado) and o.valor_mercado > 0 else None
+            sm = marc_mod.spread_modelo_emissor(S_, o.cnpj_kmv, idx, dur, isento, C_, lgd_q, lnE)
+            alvo = marc_mod.alvo_sem_cadastro(P, U, rz, idx, isento, dur, sm, vna, lgd_q); neg = NG.iloc[:0]
+        if F is None or not len(F): st.warning('Papel sem fluxo de caixa: ' + str(alvo.get('flags') or 'sem cadastro'))
+        else:
+            m = marc_mod.marca(alvo, F, curva, neg, T_, dm, n=n_dias, filtro_bp=filtro, min_negocios=minimo)
+            nv = lambda v, d=3: '–' if v is None or not np.isfinite(v) else fmt.num(v, d)
+            cartoes([('Taxa em % do DI', nv(m['taxa_pct_di']) + ('%' if np.isfinite(m['taxa_pct_di']) else ''), ''), (f'Taxa na forma do papel ({alvo["indexador"]})', nv(m['taxa_pct']), ''),
+                     ('PU', nv(m['pu']), ''), ('% do PU par', nv(m['pct_par']), '')])
+            if not m['nivel']:
+                st.info('Sem marcação: não há negócios nem taxa indicativa do papel, outro papel do emissor no mesmo indexador, cinco comparáveis que passem no filtro de qualidade '
+                        'nem modelo estrutural (o devedor não está na base KMV ou não tem ações).')
+            cartoes([('Nível / método', m['metodo'], ''), ('Faixa de incerteza (p90)', f'±{nv(m["p90_bps"], 1)} bps · ±{nv(m["faixa_pu"])} PU', f'PU {nv(m["pu_min"])} a {nv(m["pu_max"])}'),
+                     ('Spread equivalente (bps)', nv(m['spread_bps'], 1), ''), ('Diferença contra o modelo', f'{nv(m["dif_modelo_pu"])} PU · {nv(m["dif_modelo_bps"], 1)} bps', f'preço de modelo {nv(m["pu_modelo"])}')])
+            pesos_ = '' if not np.isfinite(m['peso_comparaveis']) else f' Pesos: comparáveis {nv(m["peso_comparaveis"])}, modelo {nv(m["peso_modelo"])}.'
+            st.caption(f'Negócios usados na janela: {m["n_negocios"]}. Comparáveis: {m["n_comparaveis"]}. Outros papéis do emissor: {m["n_emissor"]}. Dispersão: {nv(m["dispersao_bps"], 1)} bps.{pesos_}')
+            e_, c2_ = marc_mod.conjunto_comparaveis(U, alvo)
+            fig = go.Figure()
+            for nome, x, cor in (('comparáveis (filtro de qualidade)', c2_, C_CZ), ('mesmo emissor', e_, C_AZ)):
+                fig.add_scatter(x=x.duration, y=x.spread_ind, mode='markers', name=nome, text=x.papel, marker=dict(color=cor, size=8))
+            if len(neg):
+                w = neg[neg.data >= f'{marc_mod.inicio_janela(dm, n_dias):%Y-%m-%d}']
+                fig.add_scatter(x=[alvo['duration']] * len(w), y=w.spread_bps, mode='markers', name='negócios do papel na janela', marker=dict(color=C_RD, symbol='x', size=7))
+            if isinstance(alvo.get('raiz'), str) and alvo['raiz']:
+                cnpj_k = P.cnpj_kmv[(P.raiz == alvo['raiz']) & P.cnpj_kmv.notna()]
+                if len(cnpj_k):
+                    o = P[P.cnpj_kmv == cnpj_k.iloc[0]].valor_mercado.iloc[0]; lnE = float(np.log(o)) if pd.notna(o) and o > 0 else None
+                    g = np.linspace(0.25, max(float(alvo['duration']) * 1.8, 5.0), 40)
+                    fig.add_scatter(x=g, y=[marc_mod.spread_modelo_emissor(S_, cnpj_k.iloc[0], alvo['indexador'], t_, alvo['classe'] == 'isento', C_, alvo['lgd'], lnE) for t_ in g], mode='lines',
+                                    name='modelo do emissor', line=dict(color=C_VM))
+            if np.isfinite(m['spread_bps']):
+                fig.add_scatter(x=[alvo['duration']], y=[m['spread_bps']], mode='markers', name='marcação', marker=dict(color=C_ESC, size=14, symbol='diamond'),
+                                error_y=dict(type='constant', value=m['p90_bps'] if np.isfinite(m['p90_bps']) else 0.0))
+            graf(fig.update_layout(title='Spread × duration', xaxis_title='duration (anos)', yaxis_title='spread sobre a curva do indexador (bps)', legend=dict(orientation='h', y=-0.25)))
+            if len(c2_) or len(e_):
+                x = pd.concat([e_.assign(grupo_=' mesmo emissor'), c2_.assign(grupo_=' comparável')])
+                st.dataframe(x[['grupo_', 'papel', 'emissor', 'grau', 'duration', 'spread_ind']].rename(columns={'grupo_': 'Uso', 'papel': 'Papel', 'emissor': 'Emissor', 'grau': 'Grau',
+                             'duration': 'Duration', 'spread_ind': 'Spread (bps)'}).style.format({'Duration': '{:.3f}', 'Spread (bps)': '{:.3f}'}, decimal=',', thousands='.'), hide_index=True, width='stretch', height=220)
+            if len(neg):
+                st.dataframe(neg.sort_values('data', ascending=False)[['data', 'quantidade', 'pu_medio', 'n_negocios', 'volume', 'classe', 'spread_bps']].rename(columns={'data': 'Data', 'quantidade': 'Quantidade',
+                             'pu_medio': 'PU médio', 'n_negocios': 'Negócios', 'volume': 'Volume (R$)', 'classe': 'Classificação', 'spread_bps': 'Spread (bps)'})
+                             .style.format({'PU médio': '{:,.3f}', 'Volume (R$)': '{:,.2f}', 'Spread (bps)': '{:.3f}', 'Quantidade': '{:,.0f}', 'Negócios': '{:.0f}'}, decimal=',', thousands='.'),
+                             hide_index=True, width='stretch', height=220)
+            if alvo.get('flags'): st.caption(f'Observações: {alvo["flags"]}')
 
 # ---------------------------------------------------------------- barra lateral
 datas = rodadas()
@@ -678,6 +775,8 @@ with tabs[10]:
             st.dataframe(g.rename(columns={'tipo': 'Tipo', 'estagio': 'Estágio', 'ead': 'EAD', 'ecl_base': 'Base', 'ecl_otimista': 'Otimista', 'ecl_adverso': 'Adverso', 'ecl': 'Ponderada'})
                          .style.format({c: '{:,.0f}' for c in ('EAD', 'Base', 'Otimista', 'Adverso', 'Ponderada')} | {'Estágio': '{:.0f}'}, decimal=',', thousands='.'), hide_index=True, width='stretch')
 
+    calculadora_marcacao()
+
 # ---------------------------------------------------------------- 12. consistência de preços (mercados líquidos; run_aplicacoes.py)
 with tabs[11]:
     st.subheader('Consistência de preços em mercados líquidos')
@@ -685,8 +784,8 @@ with tabs[11]:
     if not arqs: st.info('Ainda não há conferência de preços. Rode `python run_aplicacoes.py`.')
     else:
         dp = arqs[-1][-14:-4]; le = lambda n: carrega_opc(n, dp + '.csv')
-        st.caption(f'Data-base {dp}. Metas: títulos públicos |erro| ≤ 0,01 bp; debêntures mediana ≤ 1 bp e p90 ≤ 3 bp por indexador; PLA com os limites do FRTB (preliminar).')
-        icone = {'verde': '🟢', 'amarelo': '🟡', 'vermelho': '🔴'}
+        st.caption(f'Data-base {dp}. Metas: títulos públicos |erro| ≤ 0,01 bp; debêntures mediana ≤ 1 bp e p90 ≤ 3 bp por indexador; PLA com os limites do FRTB a partir de 60 dias de histórico.')
+        icone = {'verde': '🟢', 'amarelo': '🟡', 'vermelho': '🔴', 'em acompanhamento': '⚪'}
         SM = le('consistencia_semaforo')
         st.dataframe(pd.DataFrame({'': SM.semaforo.map(icone), 'Meta': SM.meta, 'Valor': SM.valor.map(lambda v: fmt.num(v, 3))}), hide_index=True, width='stretch')
         num3 = lambda T, cols: T.style.format({c: '{:.3f}' for c in cols if c in T}, decimal=',', thousands='.', na_rep='–')
@@ -708,11 +807,25 @@ with tabs[11]:
         corte = c_[0].selectbox('Corte', list(BR.corte.unique()), key='bt_corte'); am = c_[1].selectbox('Amostra', list(BR.amostra.unique()), key='bt_amostra')
         st.dataframe(num3(BR[(BR.corte == corte) & (BR.amostra == am)].drop(columns=['corte', 'amostra']).rename(columns={'faixa': 'Faixa', 'metodo': 'Método', 'n': 'Papéis', 'cobertura_pct': 'Cobertura (%)',
                           'mediana_abs_bp': 'Mediana |erro|', 'p90_abs_bp': 'P90 |erro|', 'vies_mediano_bp': 'Viés mediano'}), ['Cobertura (%)', 'Mediana |erro|', 'P90 |erro|', 'Viés mediano']), hide_index=True, width='stretch')
-        st.markdown('**Explicação de P&L (PLA)**')
-        PL = le('pla_resumo'); pla_ = le('pla'); nd = 0 if pla_ is None else pla_.data.nunique()
-        if PL is None or nd < 5: st.info(f'PLA exige ao menos 5 variações diárias; há {nd}.')
+        st.markdown('**Explicação de P&L (PLA): só risco nos dois lados**')
+        PL = le('pla_resumo'); pla_ = le('pla')
+        if PL is None or pla_ is None or 'metodo' not in PL: st.info('Ainda não há PLA. Rode `python run_aplicacoes.py`.')
         else:
-            st.caption(f'Preliminar: {nd} variações diárias (o FRTB calibra os limites para 250).')
-            st.dataframe(num3(PL.assign(zona=PL.zona.map(icone)).rename(columns={'nivel': 'Nível', 'grupo': 'Indexador', 'base': 'Base', 'spearman': 'Spearman', 'ks': 'KS', 'zona': 'Zona',
-                              'mediana_abs_residuo_bp': 'Resíduo mediano (bp do PU)'}), ['Spearman', 'KS', 'Resíduo mediano (bp do PU)']), hide_index=True, width='stretch')
-
+            nd = pla_.data.nunique() + 1
+            st.caption(f'{nd} dias de histórico ({nd - 1} variações diárias, {len(pla_)} pares papel-dia; {fmt.num(100 * pla_.empate.mean(), 3)}% com taxa indicativa inalterada). O semáforo do FRTB só vale a partir de '
+                       f'{cons.PLA_MIN_DIAS} dias; antes disso, "em acompanhamento". Observado e explicado não incluem juros/correção do dia nem cupons e amortizações.')
+            c_ = st.columns(3)
+            corte = c_[0].selectbox('Corte', list(PL.corte.unique()), key='pla_corte'); met = c_[1].selectbox('Explicado por', list(PL.metodo.unique()), key='pla_metodo')
+            am = c_[2].selectbox('Pares', ['todos os pares', 'sem empates'], key='pla_amostra')
+            V_ = PL[(PL.corte == corte) & (PL.metodo == met) & (PL.amostra == am)].drop(columns=['corte', 'metodo', 'amostra'])
+            V_ = V_.assign(zona=V_.zona.fillna('').map(lambda z: f'{icone.get(z, "")} {z}'.strip()))
+            st.dataframe(num3(V_.rename(columns={'nivel': 'Nível', 'grupo': 'Grupo', 'empates_pct': 'Empates (%)', 'spearman': 'Spearman', 'ks': 'KS', 'zona': 'Zona',
+                              'mediana_abs_residuo_bp': 'Resíduo mediano (bp do PU)'}), ['Empates (%)', 'Spearman', 'KS', 'Resíduo mediano (bp do PU)']), hide_index=True, width='stretch')
+        BH = le('backtest_hierarquia_resumo')
+        if BH is not None:
+            st.markdown('**Backtest da hierarquia de marcação** (a partir do nível 3; erro em bps de spread)')
+            c_ = st.columns(3)
+            cl = c_[0].selectbox('Tratamento', list(BH.classe.unique()), index=list(BH.classe.unique()).index('tributado'), key='bh_classe')
+            co = c_[1].selectbox('Corte', list(BH.corte.unique()), key='bh_corte'); am = c_[2].selectbox('Amostra', list(BH.amostra.unique()), key='bh_amostra')
+            st.dataframe(num3(BH[(BH.classe == cl) & (BH.corte == co) & (BH.amostra == am)].drop(columns=['classe', 'corte', 'amostra']).rename(columns={'faixa': 'Faixa', 'metodo': 'Método', 'n': 'Papéis',
+                              'mediana_abs_bp': 'Mediana |erro|', 'p90_abs_bp': 'P90 |erro|'}), ['Mediana |erro|', 'P90 |erro|']), hide_index=True, width='stretch')

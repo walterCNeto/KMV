@@ -1,4 +1,4 @@
-"""Histórico das taxas indicativas de debêntures e da ETTJ da ANBIMA, que só ficam cerca de 5 dias úteis no acesso público. Chamado pela rodada diária (run_all.py) depois das
+"""Histórico das taxas indicativas de debêntures e da ETTJ da ANBIMA (e, pela rodada diária, das taxas de CRI/CRA e dos negócios da B3), que só ficam cerca de 5 dias úteis no acesso público. Chamado pela rodada diária (run_all.py) depois das
 verificações de qualidade: baixa os dias que faltam, confere e acrescenta a saida/historico/anbima_debentures.parquet e anbima_ettj.parquet. Não calibra nada.
 Falha de download ou dado reprovado só gera aviso. Uso: python src/aplicacoes/historico.py <pasta do repo>."""
 import os, sys
@@ -97,8 +97,8 @@ def carrega(base):
 def registra_fontes(base, hoje=None):
     """Status das fontes ANBIMA na rodada diária, pela data mais recente acumulada."""
     from aplicacoes import cri_cra
-    from aplicacoes import titulos
-    for fonte, arq in (('anbima_titulos', titulos.ARQ_TAXAS), ('anbima_debentures', ARQ_DEB), ('anbima_ettj', ARQ_ETTJ), ('anbima_cri_cra', cri_cra.HISTORICO)):
+    from aplicacoes import negocios, titulos
+    for fonte, arq in (('anbima_titulos', titulos.ARQ_TAXAS), ('anbima_debentures', ARQ_DEB), ('anbima_ettj', ARQ_ETTJ), ('anbima_cri_cra', cri_cra.HISTORICO), ('b3_negocios', negocios.ARQUIVO)):
         d = _datas(os.path.join(base, 'saida', 'historico', arq))
         if not d: fontes.registra(fonte, 'falha', mensagem='nenhum dia gravado', base=base); continue
         lag = fontes.defasagem(fonte, max(d), hoje); ok = lag <= 1
@@ -106,5 +106,5 @@ def registra_fontes(base, hoje=None):
         fontes.registra(fonte, status, max(d), hoje, '' if ok else 'sem arquivo novo da ANBIMA', base=base)
 
 if __name__ == '__main__':
-    from aplicacoes import cri_cra, titulos
-    atualiza(sys.argv[1]); titulos.atualiza(sys.argv[1]); cri_cra.atualiza(sys.argv[1], esperas=fontes.ESPERAS); registra_fontes(sys.argv[1])
+    from aplicacoes import cri_cra, negocios, titulos
+    atualiza(sys.argv[1]); titulos.atualiza(sys.argv[1]); cri_cra.atualiza(sys.argv[1], esperas=fontes.ESPERAS); negocios.atualiza(sys.argv[1]); registra_fontes(sys.argv[1])
