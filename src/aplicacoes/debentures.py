@@ -6,6 +6,7 @@ from aplicacoes import juros
 
 URL_ANBIMA = 'https://www.anbima.com.br/informacoes/merc-sec-debentures/arqs/db{d:%y%m%d}.txt'
 URL_SND = 'https://www.debentures.com.br/exploreosnd/consultaadados/emissoesdedebentures/caracteristicas_e.asp?tip_deb=publicas&op_exc=Nada'
+OVERRIDE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'emissores_override.csv')
 ESPECIES = {'quirografária': 'quirografaria', 'real': 'garantia_real', 'flutuante': 'flutuante', 'subordinada': 'subordinada'}
 
 def numero(x):
@@ -51,6 +52,9 @@ def le_snd(texto):
     out = pd.DataFrame(dict(papel=d['Codigo do Ativo'], emissor=d['Empresa'], cnpj_emissor=d['CNPJ'].fillna('').str.replace(r'\D', '', regex=True), situacao=d['Situacao'],
                             especie=d['Garantia/Especie'].str.lower().map(ESPECIES), incentivada=d['Deb. Incent. (Lei 12.431)'].str.upper().eq('S'),
                             spread_emissao=d['Juros Criterio Novo - Taxa'].map(numero)))
+    col = lambda c: d[c] if c in d else pd.Series('', index=d.index)
+    out['amortizacao'] = np.where(col('Tipo de Amortizacao').fillna('-').isin(['-', '']), 'bullet', 'amortiza')
+    out['resgate_antecipado'] = col('Resgate Antecipado').fillna('').str.upper().eq('S')
     out['cnpj_emissor'] = [c.zfill(14) if c else '' for c in out.cnpj_emissor]
     out = out.assign(_o=(out.situacao != 'Registrado').astype(int)).sort_values('_o', kind='stable').drop_duplicates('papel')
     return out.drop(columns='_o').reset_index(drop=True)
@@ -68,9 +72,14 @@ def baixa_dados(base, data, log=print):
         T = pd.DataFrame(dict(papel=v.papel, nome=v.emissor, vencimento='', indice='emissão', indexador='emissão', taxa_indicativa=v.spread_emissao, duration_anos=np.nan))
         return T, snd, 'SND (spread de emissão; sem mercado secundário)'
 
-def monta(taxas, snd, curva, E):
-    """Uma linha por papel com taxa: características, spread de mercado e o emissor do KMV (E: cnpj) casado pela raiz de 8 dígitos do CNPJ."""
-    d = taxas.merge(snd[['papel', 'emissor', 'cnpj_emissor', 'especie', 'incentivada']], on='papel', how='left')
+def monta(taxas, snd, curva, E, override=OVERRIDE):
+    """Uma linha por papel com taxa: características, spread de mercado e o emissor do KMV (E: cnpj) casado pela raiz de 8 dígitos do CNPJ. override: CSV (papel, cnpj) que corrige o
+    CNPJ do SND; None desliga."""
+    cols = [c for c in ('papel', 'emissor', 'cnpj_emissor', 'especie', 'incentivada', 'amortizacao', 'resgate_antecipado') if c in snd]
+    d = taxas.merge(snd[cols], on='papel', how='left')
+    if override:
+        o = pd.read_csv(override, dtype=str).set_index('papel').cnpj
+        d['cnpj_emissor'] = d.papel.map(o).fillna(d.cnpj_emissor)
     d['emissor'] = d.emissor.fillna(d.nome); d['incentivada'] = d.incentivada.fillna(False).astype(bool)
     d['spread_mercado'] = [spread_credito(i, t, T, curva) for i, t, T in zip(d.indexador, d.taxa_indicativa, d.duration_anos)]
     raiz = lambda s: s.fillna('').str.replace(r'\D', '', regex=True).str[:8]

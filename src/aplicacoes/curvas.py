@@ -1,12 +1,15 @@
-"""Estrutura a termo de PD por companhia, em P (duas formas) e em Q, e curva de spread.
+"""Estrutura a termo de PD por companhia, em P e em Q, e a parcela de crédito do spread.
 
-Merton ancorada: DD_T = [ln(V/DP) + (μ − σ²/2)T]/(σ√T) (μ = m_CAPM, σ = σ_V), CPD_M(T) = N(−DD_T); k = N⁻¹(EDF) − N⁻¹(CPD_M(1)) e CPD_P(T) = N(N⁻¹(CPD_M(T)) + k/√T).
-O deslocamento é k/√T, e não k constante: equivale a trocar ln(V/DP)/σ, chamado a, pela alavancagem implícita na EDF, a' = a − k, e a curva fica N(−(a'/√T + b√T)), com
-b = (μ − σ²/2)/σ. Com k constante, empresas seguras (k grande) passavam as arriscadas em PD nos prazos longos.
-Monotonia: CPD_P(1) = EDF sempre. Acima de 1 ano vale o máximo acumulado desde 1 ano (flag 'platô'). Abaixo de 1 ano, se a curva do modelo não é monótona até o valor de 1 ano
-(a' < 0, ou 0 < a' < b: EDF alta e deriva alta), usa-se hazard constante, 1 − (1 − EDF)^T (flag 'curta invertida').
-Migração: grau atual (EDF) e gerador hazard do painel, ajustado linha a linha para que a PD de 1 ano seja pd_grau (ver gerador_ancorado); CPD(T) = exp(T·G)[grau, D].
-Q: CPD_Q(T) = N(N⁻¹(CPD_P(T)) + κ·(μ − r)/σ·√T). Hazard médio h(T) = −ln(1 − CPD)/T; spread s(T) = −ln(1 − LGD·CPD_Q(T))/T (contínuo)."""
+Curva de produção em P (híbrida): o formato vem da matriz de migração (hazard do grau atual, já ancorada em pd_grau) e o nível vem do emissor: CPD(T) = 1 − exp(−∫ fator·h_grau) =
+1 − (1 − CPD_mig(T))^fator, com fator = ln(1 − EDF)/ln(1 − pd_grau). Assim CPD(1) = EDF, a curva é monótona e a PD marginal é positiva em todo prazo.
+
+Diagnóstico, forma Merton ancorada: DD_T = [ln(V/DP) + (μ − σ²/2)T]/(σ√T) (μ = m_CAPM, σ = σ_V), CPD_M(T) = N(−DD_T); CPD(T) = N(N⁻¹(CPD_M(T)) + k/√T), k = N⁻¹(EDF) − N⁻¹(CPD_M(1)),
+isto é, N(−(a'/√T + b√T)) com a' = a − k (a = ln(V/DP)/σ, b = (μ − σ²/2)/σ). Razão do platô: o ponto de default é fixo e a deriva do ativo é positiva, então a distância ao default
+cresce com √T e a PD de "ativo abaixo da dívida em T" para de subir depois de poucos anos (PD marginal nula). Por isso ela não é a curva de produção. Abaixo de 1 ano, se a fórmula
+não é monótona até o valor de 1 ano (a' < 0 ou 0 < a' < b), usa hazard constante (flag 'curta invertida'); acima, o máximo acumulado (flag 'platô').
+
+Migração pura: CPD(T) = exp(T·G*)[grau, D], com o gerador ajustado linha a linha à pd_grau (gerador_ancorado).
+Q: CPD_Q(T) = N(N⁻¹(CPD_híbrida(T)) + κ·(μ − r)/σ·√T). Hazard médio h(T) = −ln(1 − CPD)/T; parcela de crédito do spread = LGD·h_Q(T) (contínua)."""
 import os, sys
 import numpy as np, pandas as pd
 from scipy.linalg import expm
@@ -31,6 +34,7 @@ def emissores(R, data_base, eventos=None, escala=None):
                           DP=a.DP.values.astype(float), mu=a.m_CAPM.values.astype(float), sigma=a.sigma_V.values.astype(float)))
     E['grau'] = mg.edf_para_grau(E.EDF.values, mg.carrega_escala() if escala is None else escala)
     E['em_default'] = kp.em_episodio(E.cnpj, [data_base] * len(E), kp.episodios_abertos(eventos)) if eventos else False
+    E['grau_edf'] = E.grau
     E.loc[E.em_default, 'grau'] = 'D'
     return E
 
@@ -71,12 +75,13 @@ def cpd_q(z, E, T, r, kappa):
     return norm.cdf(z + (k * premio_mercado(E, r))[:, None] * np.sqrt(np.asarray(T, float)))
 
 def hazard(cpd, T): return -np.log1p(-np.clip(cpd, 0, 1 - EPS)) / T
-def spread(q, lgd, T): return -np.log1p(-lgd * np.clip(q, 0, 1)) / T
+def spread(q, lgd, T):
+    """Parcela de crédito do spread (contínua): LGD × hazard médio neutro ao risco."""
+    return lgd * hazard(q, T)
 
-def hazard_do_spread(s, lgd, T):
-    """Inverso direto de `spread`: hazard médio a partir do spread contínuo (nan se o spread implica CPD ≥ 1)."""
-    q = -np.expm1(-np.asarray(s, float) * T) / lgd
-    return np.where(q < 1, -np.log1p(-np.minimum(q, 1 - EPS)) / T, np.nan)
+def hazard_do_spread(s, lgd):
+    """Inverso de `spread`: hazard implícito na parcela de crédito."""
+    return np.asarray(s, float) / lgd
 
 def gerador_ancorado(G, pd_grau):
     """Gerador com exp(G*)[i, D] = pd_grau[i]. Em cada linha não absorvente, um fator para as migrações (velocidade, mesmos destinos) e outro para a intensidade direta de default,
@@ -105,14 +110,33 @@ def gerador_do_painel(base):
     R = mg.migracao(pd.read_parquet(os.path.join(hist, 'kmv_painel.parquet')), mz.defaults_eventos(os.path.join(hist, 'eventos_credito.csv')), escala=escala)
     return gerador_ancorado(R['Q'].values, escala.pd_grau.values), rot
 
+def hibrida(E, Gs, rot, T):
+    """(CPD, fator): curva híbrida, companhia × prazo. T: prazos (os mesmos para todas) ou matriz companhia × prazo. Grau: o da EDF (grau_edf; para quem está em default, a curva
+    híbrida segue a EDF e o episódio fica na flag)."""
+    T = np.atleast_1d(np.asarray(T, float)); T = np.broadcast_to(T, (len(E), T.shape[-1])); idx = {g: i for i, g in enumerate(rot)}
+    g = np.array([idx[x] for x in (E['grau_edf'] if 'grau_edf' in E else E['grau'])])
+    u, inv = np.unique(T, return_inverse=True)
+    col = np.array([expm(Gs * t)[:, -1] for t in u])                                    # prazo × grau
+    mig = np.clip(col[inv.reshape(T.shape), g[:, None]], 0, 1 - EPS)
+    pd1 = expm(Gs)[:, -1]
+    fator = np.log1p(-np.clip(E.EDF.values, EPS, 1 - EPS)) / np.log1p(-pd1[g])
+    return -np.expm1(fator[:, None] * np.log1p(-mig)), fator
+
+def z_hibrida(Gs, rot):
+    """Função (E, T) -> N⁻¹(CPD híbrida)."""
+    return lambda E, T: norm.ppf(np.clip(hibrida(E, Gs, rot, T)[0], 1e-300, 1 - EPS))
+
+def z_merton(E, T): return z_p(E, T)[0]
+
 def estrutura(E, Gs, rot, r, kappa, lgd, T=VERTICES):
-    """Formato longo (uma linha por companhia × prazo). kappa: escalar ou array por companhia."""
-    T = np.asarray(T, float); z, curta, plato = z_p(E, T); n, m = len(E), len(T); rep = lambda c: np.repeat(E[c].values, m)
-    D = pd.DataFrame(dict(cnpj=rep('cnpj'), empresa=rep('empresa'), ticker=rep('ticker'), grau=rep('grau'), T=np.tile(T, n), cpd_merton_bruta=cpd_merton_bruta(E, T).ravel(),
-                          cpd_p_merton=norm.cdf(z).ravel(), cpd_p_migracao=cpd_migracao(Gs, rot, E.grau, T).ravel(), cpd_q=cpd_q(z, E, T, r, kappa).ravel()))
-    D['hazard_p'] = hazard(D.cpd_p_merton, D['T']); D['hazard_q'] = hazard(D.cpd_q, D['T'])
+    """Formato longo (uma linha por companhia × prazo). kappa: escalar ou array por companhia. spread_<espécie> = parcela de crédito (sem ℓ)."""
+    T = np.asarray(T, float); zm, curta, plato = z_p(E, T); H, fator = hibrida(E, Gs, rot, T); n, m = len(E), len(T); rep = lambda c: np.repeat(E[c].values, m)
+    q = cpd_q(norm.ppf(np.clip(H, 1e-300, 1 - EPS)), E, T, r, kappa)
+    D = pd.DataFrame(dict(cnpj=rep('cnpj'), empresa=rep('empresa'), ticker=rep('ticker'), grau=rep('grau'), T=np.tile(T, n), fator=np.repeat(fator, m), cpd_p_hibrida=H.ravel(),
+                          cpd_p_migracao=cpd_migracao(Gs, rot, E.grau, T).ravel(), cpd_p_merton=norm.cdf(zm).ravel(), cpd_merton_bruta=cpd_merton_bruta(E, T).ravel(), cpd_q=q.ravel()))
+    D['hazard_p'] = hazard(D.cpd_p_hibrida, D['T']); D['hazard_q'] = hazard(D.cpd_q, D['T'])
     for esp, l in lgd.items(): D[f'spread_{esp}'] = spread(D.cpd_q, l, D['T'])
-    f = np.where(curta, 'curta invertida: hazard constante', np.where(plato, 'platô: máximo acumulado', ''))
+    f = np.where(curta, 'Merton: curta invertida', np.where(plato, 'Merton: platô', ''))
     D['flags'] = ['; '.join(x for x in (a, 'episódio de default em curso' if d else '') if x) for a, d in zip(f.ravel(), rep('em_default'))]
     return D
 
@@ -123,8 +147,8 @@ def spread_cds(prazo, vertices, q, r, lgd):
     return lt.spread_cds(prazo, v, h, r, 1 - lgd)
 
 def comparacao(D, rot, prazos=(1, 3, 5, 10)):
-    """Mediana de CPD_P por grau e prazo, forma Merton × migração (sem o grau D)."""
+    """Mediana de CPD_P por grau e prazo: híbrida × migração × Merton (sem o grau D)."""
     g = D[D['T'].isin(prazos) & (D.grau != 'D')].groupby(['grau', 'T'])
-    C = pd.DataFrame(dict(n=g.size(), merton=g.cpd_p_merton.median(), migracao=g.cpd_p_migracao.median())).reset_index()
+    C = pd.DataFrame(dict(n=g.size(), hibrida=g.cpd_p_hibrida.median(), migracao=g.cpd_p_migracao.median(), merton=g.cpd_p_merton.median())).reset_index()
     C['_o'] = C.grau.map({x: i for i, x in enumerate(rot)})
     return C.sort_values(['_o', 'T']).drop(columns='_o').reset_index(drop=True)

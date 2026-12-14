@@ -6,6 +6,7 @@ import numpy as np, pandas as pd
 URL_ANBIMA = 'https://www.anbima.com.br/informacoes/est-termo/CZ-down.asp'
 URL_B3 = 'https://www2.bmf.com.br/pages/portal/bmfbovespa/lumis/lum-taxas-referenciais-bmf-ptBR.asp'
 AGENTE = {'User-Agent': 'Mozilla/5.0'}
+T_MIN = 126 / 252   # 1º vértice publicado da ETTJ: abaixo dele a taxa é a desse vértice (a Svensson extrapolada leva a taxa real curta a quase zero)
 
 def baixa(url, destino, dados=None, valida=lambda b: len(b) > 0, timeout=180):
     """Baixa para `destino` se ainda não existir; só grava se `valida(bytes)`. Retorna o caminho."""
@@ -35,11 +36,12 @@ def le_ettj(texto):
         return tuple(num(x) for x in l.split(';')[1:7])
     return params('PREFIXADOS'), params('IPCA')
 
-def ettj_anbima(data, cache):
+def ettj_anbima(data, cache, t_min=T_MIN):
     d = pd.Timestamp(data)
     arq = baixa(URL_ANBIMA, os.path.join(cache, f'ettj_{d:%Y-%m-%d}.csv'), dict(Idioma='PT', Dt_Ref=f'{d:%d/%m/%Y}', saida='csv'), lambda b: b'PREFIXADOS;' in b)
     pre, ipca = le_ettj(open(arq, encoding='latin-1').read())
-    return Curva(lambda T: svensson(pre, T), lambda T: svensson(ipca, T), f'ETTJ ANBIMA de {d:%d/%m/%Y}')
+    corta = lambda T: np.maximum(np.asarray(T, float), t_min)
+    return Curva(lambda T: svensson(pre, corta(T)), lambda T: svensson(ipca, corta(T)), f'ETTJ ANBIMA de {d:%d/%m/%Y}')
 
 def le_b3(html):
     """Tabela DI x pré: dias corridos e taxa base 252 (% a.a.) -> (prazos em anos, taxas decimais)."""

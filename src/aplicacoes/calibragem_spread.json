@@ -5,81 +5,190 @@
  "fonte_debentures": "ANBIMA mercado secundário de 10/12/2026 + SND",
  "n_papeis": 293,
  "n_emissores": 69,
- "kappa": 0.7812965844188047,
- "erro_log": 1.6243889502737623,
- "erro_log_por_grau": 1.5538584984433483,
+ "kappa": 0.0,
+ "erro_log": 0.6424339573958378,
+ "l": [
+  {
+   "indexador": "DI",
+   "faixa": "todas",
+   "l": 0.0016629349358670818,
+   "n": 278,
+   "agregado": false
+  },
+  {
+   "indexador": "DI",
+   "faixa": "< 1",
+   "l": 0.0016591867773056233,
+   "n": 25,
+   "agregado": false
+  },
+  {
+   "indexador": "DI",
+   "faixa": "1-3",
+   "l": 0.0018311682493766983,
+   "n": 151,
+   "agregado": false
+  },
+  {
+   "indexador": "DI",
+   "faixa": "3-5",
+   "l": 0.0013347036534585733,
+   "n": 101,
+   "agregado": false
+  },
+  {
+   "indexador": "DI",
+   "faixa": "> 5",
+   "l": 0.0016629349358670818,
+   "n": 1,
+   "agregado": true
+  },
+  {
+   "indexador": "IPCA",
+   "faixa": "todas",
+   "l": 0.0030430607517180452,
+   "n": 15,
+   "agregado": false
+  },
+  {
+   "indexador": "IPCA",
+   "faixa": "1-3",
+   "l": 0.0030430607517180452,
+   "n": 4,
+   "agregado": true
+  },
+  {
+   "indexador": "IPCA",
+   "faixa": "3-5",
+   "l": 0.0030861792133994336,
+   "n": 11,
+   "agregado": false
+  }
+ ],
+ "l_incentivada": [
+  {
+   "indexador": "IPCA",
+   "faixa": "todas",
+   "l": 0.0,
+   "n": 166,
+   "agregado": false
+  },
+  {
+   "indexador": "IPCA",
+   "faixa": "< 1",
+   "l": 0.006184538247924385,
+   "n": 5,
+   "agregado": false
+  },
+  {
+   "indexador": "IPCA",
+   "faixa": "1-3",
+   "l": 2.131050089357353e-06,
+   "n": 37,
+   "agregado": false
+  },
+  {
+   "indexador": "IPCA",
+   "faixa": "3-5",
+   "l": 0.0,
+   "n": 45,
+   "agregado": false
+  },
+  {
+   "indexador": "IPCA",
+   "faixa": "> 5",
+   "l": 0.0,
+   "n": 79,
+   "agregado": false
+  },
+  {
+   "indexador": "PRE",
+   "faixa": "todas",
+   "l": 0.0,
+   "n": 13,
+   "agregado": false
+  },
+  {
+   "indexador": "PRE",
+   "faixa": "1-3",
+   "l": 0.0,
+   "n": 6,
+   "agregado": false
+  },
+  {
+   "indexador": "PRE",
+   "faixa": "3-5",
+   "l": 0.0,
+   "n": 7,
+   "agregado": false
+  }
+ ],
+ "kappa_no_limite": true,
  "kappa_por_grau": {
   "G1": {
-   "kappa": 0.7812965844188047,
-   "erro_log": 3.4447041724762344,
+   "kappa": 0.0,
    "n_papeis": 4,
-   "n_emissores": 2,
-   "proprio": false
+   "proprio": false,
+   "erro_log": 0.7906682980565952
   },
   "G2": {
-   "kappa": 7.6111232534318,
-   "erro_log": 0.5638447258968277,
+   "kappa": 4.920658373319937,
    "n_papeis": 7,
-   "n_emissores": 2,
-   "proprio": true
+   "proprio": true,
+   "erro_log": 0.26850572811711665
   },
   "G3": {
-   "kappa": 3.1143573306970964,
-   "erro_log": 2.9198520888212953,
+   "kappa": 0.4146106110689348,
    "n_papeis": 20,
-   "n_emissores": 4,
-   "proprio": true
+   "proprio": true,
+   "erro_log": 0.321772866861222
   },
   "G4": {
-   "kappa": 1.0472851667661134,
-   "erro_log": 0.7448978635869282,
+   "kappa": 0.4432879257806545,
    "n_papeis": 42,
-   "n_emissores": 9,
-   "proprio": true
+   "proprio": true,
+   "erro_log": 0.4059476677688854
   },
   "G5": {
-   "kappa": 0.555509906462102,
-   "erro_log": 2.00633753819614,
+   "kappa": 0.0,
    "n_papeis": 50,
-   "n_emissores": 10,
-   "proprio": true
+   "proprio": true,
+   "erro_log": 0.49125425441003473
   },
   "G6": {
-   "kappa": 0.6180080928313609,
-   "erro_log": 1.8699207915541103,
+   "kappa": 0.0,
    "n_papeis": 45,
-   "n_emissores": 13,
-   "proprio": true
+   "proprio": true,
+   "erro_log": 0.7607555180393318
   },
   "G7": {
    "kappa": 0.0,
-   "erro_log": 1.5470029343310716,
    "n_papeis": 29,
-   "n_emissores": 10,
-   "proprio": true
+   "proprio": true,
+   "erro_log": 0.9398391300107173
   },
   "G8": {
    "kappa": 0.0,
-   "erro_log": 0.5531217821509562,
-   "n_papeis": 73,
-   "n_emissores": 14,
-   "proprio": true
+   "n_papeis": 71,
+   "proprio": true,
+   "erro_log": 0.4761692365384858
   },
   "G9": {
-   "kappa": 0.2854319487424023,
-   "erro_log": 0.7684784381071741,
-   "n_papeis": 23,
-   "n_emissores": 5,
-   "proprio": true
+   "kappa": 0.0,
+   "n_papeis": 25,
+   "proprio": true,
+   "erro_log": 0.9239354251286366
   }
  },
- "kappa_no_limite": false,
- "sem_duration_curta": {
-  "corte_anos": 0.25,
-  "n_papeis": 288,
-  "kappa": 0.7037259522868673,
-  "erro_log": 0.9124585304594898
+ "metricas": {
+  "n": 293,
+  "emissores": 69,
+  "rmse_log": 0.6476680536535169,
+  "rmse_bps": 123.69419700296578,
+  "erro_abs_medio_bps": 80.41097509319745,
+  "spearman": 0.6567074781576152,
+  "spearman_entre": 0.6654731457800512,
+  "spearman_dentro": -0.029948933960358907
  },
- "spearman": 0.5924619103022211,
- "erro_abs_medio_bps": 94.1859057743452
+ "kappa_sem_restricao": -1.8768794119964534
 }

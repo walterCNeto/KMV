@@ -20,3 +20,18 @@ Instalação: local `pip install -e <pasta curso-risco-credito>`; nuvem: linha `
 ## PD dos graus sem default (Pluto e Tasche, 2005)
 
 Pluto, K. e Tasche, D. (2005), *Estimating Probabilities of Default for Low Default Portfolios*. O estimador "mais prudente" toma como PD de um grau sem default o limite superior, na confiança γ, de uma carteira que junta o grau e os piores: sem defaults, 1 − (1−γ)^(1/n). No KMV: γ = 50%, piso de 0,05%, aplicado depois do PAV, e n soma apenas os graus sem default (o grau e os piores ainda sem default). **Adaptação:** o método original soma todos os graus piores, com os seus defaults, e aqui só entram os graus sem default (G1–G2); aqui isso daria a G1 a taxa média da carteira (≈ 1,7%), acima da observada em G3 a G7.
+
+## Curva de crédito por emissor: forma híbrida e platô do Merton (cap. 2, 3 e 10)
+
+Curva de produção em P: CPD(T) = 1 − (1 − CPD_mig,g(T))^f, com g o grau da EDF, CPD_mig,g(T) = exp(T·G*)[g, D] e f = ln(1 − EDF)/ln(1 − pd_g). Equivale a multiplicar o hazard do grau por f: CPD(1) = EDF, curva monótona e PD marginal positiva em todo prazo. Em Q: N(N⁻¹(CPD) + κ·(μ − r)/σ_V·√T).
+
+O Merton ancorado (cap. 2) fica como diagnóstico. Razão do platô: o ponto de default é fixo e a deriva do ativo (μ − σ²/2) é positiva, então a distância ao default cresce com √T e, depois de poucos anos, quase nenhum caminho novo termina abaixo da dívida; a PD acumulada para de subir e o spread longo vai a zero. Na data-base de 10/12/2026, 226 das 255 companhias têm platô. A migração não tem esse efeito porque o grau da empresa muda ao longo do tempo.
+
+## Quanto do spread é default
+
+Decomposição (em taxa contínua): s_mercado = ℓ(indexador, faixa de duration) + LGD·h_Q + resíduo, com ℓ ≥ 0 e h_Q = −ln(1 − CPD_Q(T))/T.
+
+- Huang, J.-Z. e Huang, M. (2012), *How Much of the Corporate-Treasury Yield Spread Is Due to Credit Risk?*, Review of Asset Pricing Studies 2(2). Na versão de trabalho de outubro de 2002 (Tabela 2, modelo de Longstaff e Schwartz calibrado às perdas históricas), a parcela do spread devida a crédito é, a 4 anos: Aaa 2,1%, Aa 9,2%, A 10,3%, Baa 20,3%, Ba 53,9%, B 94,8%; a 10 anos: 15,8%, 15,6%, 19,0%, 29,1%, 60,1%, 82,5%. Os números da versão publicada não foram conferidos.
+- Longstaff, F., Mithal, S. e Neis, E. (2005), *Corporate Yield Spreads: Default Risk or Liquidity?*, Journal of Finance 60(5). Usando prêmios de CDS, o default é a maior parte do spread. Pelo resumo do CFA Digest (fevereiro de 2006), a parcela média vai de 50% a pelo menos 83%, conforme o rating e a curva livre de risco. Os valores por rating do artigo não foram conferidos.
+
+No KMV (10/12/2026) a ordem é a mesma (a parcela cresce do grau bom para o ruim), mas o nível é muito mais alto e, de G5 a G9, o crédito calculado em P já supera o spread médio de mercado: κ fica em zero, no limite, e sem a restrição seria negativo. Por isso a fração explicada **não é comparável** às dos dois artigos e a decomposição não separa prêmio de risco. Hipóteses não testadas: PD do grau acima da que o mercado precifica para quem tem debênture líquida, LGD alta, EDF do emissor defasada em relação à informação do mercado.

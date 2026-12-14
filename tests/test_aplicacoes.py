@@ -1,4 +1,4 @@
-"""Curvas de crédito (src/aplicacoes): ancoragem, monotonicidade, Q >= P, spread x hazard (e cap. 10 do curso), conversões de spread e casamento por CNPJ."""
+"""Curvas de crédito (src/aplicacoes): curva híbrida, Merton ancorada, Q >= P, decomposição do spread, spread x hazard (e cap. 10 do curso), conversões de spread, curva curta e casamento por CNPJ."""
 import os, sys
 import numpy as np, pandas as pd, pytest
 from scipy.linalg import expm
@@ -48,22 +48,44 @@ def test_ancoragem_migracao():
     M = cv.cpd_migracao(Gs, ['A', 'B', 'C', 'D'], ['A', 'C', 'D'], T)
     assert M[0, list(T).index(1)] == pytest.approx(0.0005, rel=1e-6) and (M[2] == 1).all() and (np.diff(M, axis=1) >= -1e-12).all()
 
+ROT = [f'G{i}' for i in range(1, 10)] + ['D']
+
+def _gerador():
+    """9 graus com PD de 1 ano crescente, ancorado: G1 e G2 quase sem salto direto ao default."""
+    G = np.zeros((10, 10))
+    for i in range(9):
+        if i: G[i, i - 1] = 0.3
+        if i < 8: G[i, i + 1] = 0.3
+    G[:9, 9] = [0, 0, 1e-4, 3e-4, 1e-3, 2e-3, 5e-3, 2e-2, 0.1]; np.fill_diagonal(G, -G.sum(axis=1))
+    return cv.gerador_ancorado(G, [0.0005, 0.001, 0.003, 0.007, 0.012, 0.018, 0.03, 0.09, 0.12])
+
+def test_hibrida_ancorada_na_edf_e_crescente():
+    E = _emissores(); Gs = _gerador(); g = np.unique(np.concatenate([[1.0], np.linspace(1 / 252, 30, 400)]))
+    P, fator = cv.hibrida(E, Gs, ROT, g)
+    assert np.allclose(P[:, g.tolist().index(1.0)], E.EDF, rtol=1e-10) and (fator > 0).all()
+    assert (np.diff(P, axis=1) > 0).all() and (P < 1).all()      # PD marginal positiva em todo prazo
+
+def test_hibrida_tem_o_formato_da_migracao():
+    E = _emissores(); Gs = _gerador(); t = np.array([0.5, 3.0, 10.0])
+    P, fator = cv.hibrida(E, Gs, ROT, t); M = cv.cpd_migracao(Gs, ROT, E.grau, t)
+    assert np.allclose(np.log1p(-P), fator[:, None] * np.log1p(-M))
+
 def test_estrutura_q_maior_que_p():
-    E = _emissores(); G = np.diag([-0.1] * 9 + [0.0]); G[:9, 9] = 0.1
-    rot = [f'G{i}' for i in range(1, 10)] + ['D']
-    S = cv.estrutura(E, G, rot, R_CC, 0.8, cv.carrega_lgd())
-    assert len(S) == len(E) * len(T) and (S.cpd_q >= S.cpd_p_merton - 1e-12).all()
+    E = _emissores(); Gs = _gerador(); lgd = cv.carrega_lgd()
+    S = cv.estrutura(E, Gs, ROT, R_CC, 0.8, lgd)
+    assert len(S) == len(E) * len(T) and (S.cpd_q >= S.cpd_p_hibrida - 1e-12).all()
     assert (S.spread_subordinada >= S.spread_quirografaria).all() and (S.spread_quirografaria >= S.spread_garantia_real).all()
-    Q0 = cv.estrutura(E, G, rot, R_CC, 0.0, cv.carrega_lgd()); assert np.allclose(Q0.cpd_q, Q0.cpd_p_merton)
+    assert np.allclose(S.spread_quirografaria, lgd['quirografaria'] * S.hazard_q)
+    Q0 = cv.estrutura(E, Gs, ROT, R_CC, 0.0, lgd); assert np.allclose(Q0.cpd_q, Q0.cpd_p_hibrida)
 
 def test_spread_recupera_hazard_e_bate_com_cap10():
     h, lgd, r = 0.02, 0.70, 0.12
     q = -np.expm1(-h * T); s = cv.spread(q, lgd, T)
-    assert np.allclose(cv.hazard_do_spread(s, lgd, T), h)
+    assert np.allclose(cv.hazard_do_spread(s, lgd), h)
     for t in (1.0, 3.0, 5.0):
         par = lt.spread_cds(t, [t], [h], r, 1 - lgd)
         assert lt.hazard_de_cds([t], [par], r, 1 - lgd).hazards[0] == pytest.approx(h, rel=1e-8)      # cap. 10: spread -> hazard
-        assert par == pytest.approx(cv.spread(-np.expm1(-h * t), lgd, t), rel=0.05)                    # fórmula direta ~ CDS par
+        assert par == pytest.approx(lgd * h, rel=0.05)                                                 # parcela de crédito ~ CDS par
     assert cv.spread_cds(5.0, T, q, r, lgd) == pytest.approx(lt.spread_cds(5.0, [5.0], [h], r, 1 - lgd), rel=1e-10)
 
 def _curva(): return juros.Curva(lambda t: 0.14, lambda t: 0.07, 'teste')
@@ -77,6 +99,26 @@ def test_conversao_spreads():
     assert db.spread_credito('IPCA+', 8.0, 2.0, c) == pytest.approx(1.08 / 1.07 - 1)
     assert db.spread_credito('PRE', 15.0, 2.0, c) == pytest.approx(1.15 / 1.14 - 1)
     assert np.isnan(db.spread_credito('outro', 5.0, 2.0, c)) and np.isnan(db.spread_credito('DI+', np.nan, 2.0, c))
+
+def test_conversao_com_resposta_conhecida():
+    """CDI de 14%: 110% do CDI paga (1 + 1,1·((1,14)^(1/252) − 1))^252 − 1 = 15,503% ao ano; sobre 1,14 são 131,852 bps. IPCA+ 8% com curva real de 7%: 93,458 bps."""
+    c = _curva()
+    assert 1e4 * db.spread_credito('%DI', 110.0, 2.0, c) == pytest.approx(131.852, abs=1e-3)
+    assert 1e4 * db.spread_credito('IPCA+', 8.0, 2.0, c) == pytest.approx(93.45794, abs=1e-4)
+
+def test_curva_curta_no_primeiro_vertice(tmp_path):
+    """Abaixo de 126 dias úteis a ETTJ devolve a taxa desse vértice."""
+    linha = lambda n, v: n + ';' + ';'.join(str(x).replace('.', ',') for x in v)
+    (tmp_path / 'ettj_2026-12-10.csv').write_text(linha('PREFIXADOS', (0.13, 0.003, -0.01, 0.04, 1.0, 0.2)) + '\n' + linha('IPCA', (0.07, -0.07, 0.0, 0.0, 1.5, 0.3)) + '\n', encoding='latin-1')
+    c = juros.ettj_anbima('2026-12-10', str(tmp_path))
+    assert c.ipca(0.02) == pytest.approx(c.ipca(126 / 252)) and c.pre(0.02) == pytest.approx(c.pre(126 / 252)) and c.ipca(1.0) != pytest.approx(c.ipca(0.5))
+
+def test_override_de_emissor(tmp_path):
+    E = _emissores(); o = tmp_path / 'o.csv'; o.write_text('papel,cnpj,motivo\nAAA11,22222222000122,teste\n', encoding='utf-8')
+    taxas = pd.DataFrame(dict(papel=['AAA11'], nome='a', vencimento='', indice='DI + 2%', indexador='DI+', taxa_indicativa=2.0, duration_anos=2.0))
+    snd = pd.DataFrame(dict(papel=['AAA11'], emissor='A', cnpj_emissor='11111111000111', especie='quirografaria', incentivada=False))
+    assert db.monta(taxas, snd, _curva(), E, override=str(o)).cnpj_kmv[0] == '22.222.222/0001-22'
+    assert db.monta(taxas, snd, _curva(), E, override=None).cnpj_kmv[0] == '11.111.111/0001-11'
 
 def test_leitura_indexador_e_numero():
     assert [db.indexador(x) for x in ('DI + 1,6%', '105,3% do DI', 'IPCA + 6,8%', 'PREFIXADO 13,7%', 'IGP-M')] == ['DI+', '%DI', 'IPCA+', 'PRE', 'outro']
@@ -94,12 +136,27 @@ def test_casamento_por_raiz_de_cnpj():
     assert d.cnpj_kmv['AAA11'] == '11.111.111/0001-11' and pd.isna(d.cnpj_kmv['BBB11']) and pd.isna(d.cnpj_kmv['CCC11'])      # CCC11 sem SND: sem CNPJ, não casa
     assert d.spread_mercado['AAA11'] == pytest.approx(0.02) and bool(d.incentivada['BBB11'])
 
-def test_calibragem_recupera_kappa():
-    E = _emissores(); lgd = cv.carrega_lgd(); n = 24
-    d = pd.DataFrame(dict(cnpj_kmv=E.cnpj.values[np.arange(n) % 3 + 1], duration_anos=np.linspace(0.5, 6, n), especie='quirografaria', incentivada=False, em_default=False))
+def _carteira(E, n=60):
+    return pd.DataFrame(dict(papel=[f'P{i}' for i in range(n)], cnpj_kmv=E.cnpj.values[np.arange(n) % 3 + 1], duration_anos=np.linspace(0.3, 8, n), especie='quirografaria',
+                             indexador=np.where(np.arange(n) % 2, 'DI+', 'IPCA+'), incentivada=False, em_default=False))
+
+def test_calibragem_recupera_kappa_e_l():
+    E = _emissores(); lgd = cv.carrega_lgd(); z = cv.z_hibrida(_gerador(), ROT); d = _carteira(E, 160)      # toda célula indexador × faixa com 5 papéis ou mais
     d['grau'] = E.set_index('cnpj').grau.loc[d.cnpj_kmv].values
-    d['spread_mercado'] = cal.spread_modelo(d, E, R_CC, 0.9, lgd)
+    B = cal.Base(d.assign(spread_mercado=0.01), E, R_CC, lgd, z)
+    l = np.where(B.grupo == 'DI', 0.004, 0.009) + np.where(B.faixa == '> 5', 0.003, 0.0)
+    d['spread_mercado'] = np.expm1(l + B.credito(0.9))
     d.loc[0, ['incentivada', 'spread_mercado']] = [True, 1.0]      # incentivada fica fora
-    C = cal.estima(d, E, R_CC, lgd)
-    assert C['kappa'] == pytest.approx(0.9, abs=1e-5) and C['erro_log'] < 1e-5 and C['n_papeis'] == n - 1
-    assert all(v['kappa'] == pytest.approx(0.9, abs=1e-4) for v in C['kappa_por_grau'].values())
+    C = cal.estima(d, E, R_CC, lgd, z, por_grau=False)
+    assert C['kappa'] == pytest.approx(0.9, abs=1e-3) and C['erro_log'] < 1e-3 and C['n_papeis'] == len(d) - 1
+    celulas = {(x['indexador'], x['faixa']): x['l'] for x in C['l'] if not x['agregado']}
+    assert celulas['DI', '1-3'] == pytest.approx(0.004, abs=2e-5) and celulas['IPCA', '> 5'] == pytest.approx(0.012, abs=2e-5)
+
+def test_l_nao_negativo_e_decomposicao_soma():
+    E = _emissores(); lgd = cv.carrega_lgd(); z = cv.z_hibrida(_gerador(), ROT); d = _carteira(E)
+    d['grau'] = E.set_index('cnpj').grau.loc[d.cnpj_kmv].values
+    d['spread_mercado'] = np.linspace(0.0005, 0.05, len(d))[::-1]      # vários abaixo do crédito: ℓ quer ser negativo
+    d.loc[d.index % 7 == 0, 'incentivada'] = True
+    C = cal.estima(d, E, R_CC, lgd, z, por_grau=False); x = cal.aplica(d, E, R_CC, lgd, z, C)
+    assert all(t['l'] >= 0 for t in C['l'] + C['l_incentivada']) and (x.l_bps >= -1e-9).all() and (x.credito_bps >= 0).all()
+    assert np.allclose(x.l_bps + x.credito_bps, x.spread_modelo_bps) and np.allclose(x.l_bps + x.credito_bps + x.residuo_bps, 1e4 * d.spread_mercado)

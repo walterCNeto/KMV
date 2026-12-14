@@ -556,7 +556,11 @@ with tabs[9]:
         dc = arqs[-1][-18:-8]; CC = pd.read_parquet(arqs[-1]); DB = pd.read_csv(os.path.join(HIST, f'debentures_spread_{dc}.csv'), dtype={'cnpj_kmv': str, 'cnpj_emissor': str})
         with open(os.path.join(BASE, 'src', 'aplicacoes', 'calibragem_spread.json'), encoding='utf-8') as fh: CAL = json.load(fh)
         st.caption(f'Data-base {dc}. Curva: {CAL["fonte_curva"]}. Debêntures: {CAL["fonte_debentures"]}. κ = {fmt.num(CAL["kappa"])}, erro (RMSE do log-spread) {fmt.num(CAL["erro_log"])}, '
-                   f'{CAL["n_papeis"]} papéis de {CAL["n_emissores"]} emissores. P: Merton ancorada na EDF e migração da escala mestra; Q: Merton com o prêmio de mercado. Spreads efetivos ao ano, em bps.')
+                   f'{CAL["n_papeis"]} papéis de {CAL["n_emissores"]} emissores. P (híbrida): formato da matriz de migração, nível da EDF do emissor; Q: a híbrida deslocada pelo prêmio de mercado. '
+                   'Spread = ℓ (o que o default não explica, por indexador e faixa de duration) + crédito (LGD × hazard Q). Spreads efetivos ao ano, em bps.')
+        if CAL.get('kappa_no_limite'):
+            st.warning(f'κ está no limite da restrição (κ = {fmt.num(CAL["kappa"])}; sem a restrição seria {fmt.num(CAL["kappa_sem_restricao"])}): a perda esperada em P já supera o spread de boa parte dos papéis. '
+                       'Nesta data Q é igual a P e a decomposição não separa prêmio de risco.')
         nomes = CC.drop_duplicates('cnpj').sort_values('empresa'); rot_ = {c: f'{e} ({t})' for c, e, t in zip(nomes.cnpj, nomes.empresa, nomes.ticker)}
         com_deb = DB.cnpj_kmv.dropna().value_counts()
         cnpj = st.selectbox('Emissor', list(rot_), index=list(rot_).index(com_deb.index[0]) if len(com_deb) and com_deb.index[0] in rot_ else 0, format_func=rot_.get, key='cc_emissor')
@@ -566,7 +570,7 @@ with tabs[9]:
         c1, c2 = st.columns(2)
         with c1:
             f1 = go.Figure()
-            for col, nome, estilo in (('cpd_p_merton', 'P: Merton', 'solid'), ('cpd_p_migracao', 'P: migração', 'dash'), ('cpd_q', 'Q', 'dot')):
+            for col, nome, estilo in (('cpd_p_hibrida', 'P: híbrida', 'solid'), ('cpd_q', 'Q', 'dot'), ('cpd_p_merton', 'P: Merton (diagnóstico)', 'dash')):
                 f1.add_scatter(x=g['T'], y=g[col], mode='lines+markers', name=nome, line=dict(dash=estilo), hovertemplate=f'{nome}<br>%{{x}} anos: %{{y:.3%}}<extra></extra>')
             graf(f1.update_layout(title='PD acumulada por prazo', xaxis_title='Prazo (anos)', yaxis=dict(tickformat='.1%'), legend=dict(orientation='h', y=-0.25)))
         with c2:
@@ -577,9 +581,16 @@ with tabs[9]:
                 p_ = db_[db_.incentivada == inc_]
                 if len(p_): f2.add_scatter(x=p_.duration_anos, y=p_.spread_mercado_bps, mode='markers', name=nome, marker=dict(symbol=simbolo, size=9), customdata=p_[['papel', 'especie', 'indexador']].values,
                                            hovertemplate='%{customdata[0]} (%{customdata[1]}, %{customdata[2]})<br>duration %{x:.2f}: %{y:.0f} bps<extra></extra>')
-            graf(f2.update_layout(title='Curva de spread por senioridade', xaxis_title='Prazo ou duration (anos)', yaxis_title='bps', legend=dict(orientation='h', y=-0.25)))
-        st.dataframe(pd.DataFrame({'Prazo (anos)': [fmt.num(t) for t in g['T']], 'CPD P Merton': g.cpd_p_merton.map(fmt.pct).values, 'CPD P migração': g.cpd_p_migracao.map(fmt.pct).values,
+            graf(f2.update_layout(title='Parcela de crédito por senioridade e spread de mercado', xaxis_title='Prazo ou duration (anos)', yaxis_title='bps', legend=dict(orientation='h', y=-0.25)))
+        st.dataframe(pd.DataFrame({'Prazo (anos)': [fmt.num(t) for t in g['T']], 'CPD P híbrida': g.cpd_p_hibrida.map(fmt.pct).values, 'CPD P migração': g.cpd_p_migracao.map(fmt.pct).values, 'CPD P Merton': g.cpd_p_merton.map(fmt.pct).values,
                                    'CPD Q': g.cpd_q.map(fmt.pct).values, 'Hazard P': g.hazard_p.map(fmt.pct).values, 'Hazard Q': g.hazard_q.map(fmt.pct).values}), hide_index=True, width='stretch')
+        dd = db_[db_.spread_modelo_bps.notna()].sort_values(['incentivada', 'duration_anos'])
+        if len(dd):
+            f3 = go.Figure()
+            for col, nome in (('l_bps', 'ℓ (não default)'), ('credito_bps', 'Crédito'), ('residuo_bps', 'Resíduo')):
+                f3.add_bar(x=dd.papel, y=dd[col], name=nome, hovertemplate=f'{nome}<br>%{{x}}: %{{y:.0f}} bps<extra></extra>')
+            f3.add_scatter(x=dd.papel, y=dd.spread_mercado_bps, mode='markers', name='Mercado', marker=dict(symbol='line-ew-open', size=16, line=dict(width=2)), hovertemplate='Mercado<br>%{x}: %{y:.0f} bps<extra></extra>')
+            graf(f3.update_layout(title='Decomposição do spread por papel', barmode='relative', yaxis_title='bps', legend=dict(orientation='h', y=-0.3)))
         st.markdown('**Rico e barato** (resíduo = spread de mercado − spread do modelo; positivo = barato)')
         T_ = DB[DB.residuo_bps.notna()]
         f_ = st.columns(5)
@@ -591,6 +602,6 @@ with tabs[9]:
         if inc_ != 'incluir': T_ = T_[T_.incentivada == (inc_ == 'somente')]
         T_ = T_.sort_values('residuo_bps', ascending=False)
         st.dataframe(pd.DataFrame({'Papel': T_.papel, 'Ticker': T_.ticker, 'Grau': T_.grau, 'Espécie': T_.especie, 'Indexador': T_.indexador, 'Duration (anos)': T_.duration_anos,
-                                   'Mercado (bps)': T_.spread_mercado_bps, 'Modelo (bps)': T_.spread_modelo_bps, 'Resíduo (bps)': T_.residuo_bps, 'Observação': T_['flags'].fillna('')})
-                     .style.format({'Duration (anos)': '{:.2f}', 'Mercado (bps)': '{:.0f}', 'Modelo (bps)': '{:.0f}', 'Resíduo (bps)': '{:+.0f}'}, decimal=',', thousands='.'), hide_index=True, width='stretch')
+                                   'Mercado (bps)': T_.spread_mercado_bps, 'ℓ (bps)': T_.l_bps, 'Crédito (bps)': T_.credito_bps, 'Modelo (bps)': T_.spread_modelo_bps, 'Resíduo (bps)': T_.residuo_bps, 'Observação': T_['flags'].fillna('')})
+                     .style.format({'Duration (anos)': '{:.2f}', 'Mercado (bps)': '{:.0f}', 'ℓ (bps)': '{:.0f}', 'Crédito (bps)': '{:.0f}', 'Modelo (bps)': '{:.0f}', 'Resíduo (bps)': '{:+.0f}'}, decimal=',', thousands='.'), hide_index=True, width='stretch')
 
