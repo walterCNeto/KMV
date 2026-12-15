@@ -105,5 +105,5 @@ def test_calculadora_de_marcacao():
     sem = P[(P.raiz != '') & (P.groupby('raiz').cnpj_kmv.transform('count') == 0) & (P.groupby('raiz').indexador.transform(lambda s: s.isin(['%DI', 'DI+']).sum()) == 0)].sort_values('papel').raiz.iloc[0]
     at.selectbox(key='mc_dev').set_value(sem).run()
     at.selectbox(key='mc_idx').select('%DI').run(); assert not at.exception, at.exception              # sem pares nem modelo: curva de spread (degrau 6)
-    assert _cartao(at.tabs[10], 'PU') != '–' and '(6)' in _cartao(at.tabs[10], 'Degrau / método')
+    assert _cartao(at.tabs[10], 'PU') != '–' and '(6g)' in _cartao(at.tabs[10], 'Degrau / método')      # sem rating nem setor: curva genérica
     at.checkbox(key='mc_pulv').check().run(); assert not at.exception, at.exception

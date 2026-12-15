@@ -130,7 +130,19 @@ def papeis_cri_cra(t, data, curva, lgd, cpr=mc.CPR, cadastro=None):
         linhas.append(r)
     return linhas, fluxos
 
-def completa(linhas, E, curva, r, lgd, z, C, porte, valor, ipe=None, snd_default=None, alerta_snd=None):
+def confirma_snd(P, ipe, snd_default, alerta, negocios, data):
+    """D só pelo SND (sem IPE) exige confirmação de preço: negócios próprios na janela com PU médio abaixo de PU_MIN_CONFIRMA do par. Sem negócios, sem PU par ou com PU >= 80%, o papel sai de D e vira
+    alerta_snd no degrau normal, para revisão manual. Devolve (snd_default, alerta, {papel: motivo})."""
+    G = {k: g for k, g in negocios.groupby('papel')} if negocios is not None and len(negocios) else {}
+    raiz = dict(zip(P.papel, P.raiz)); par = dict(zip(P.papel, P.pu_par)); firme, alerta, motivo = {}, dict(alerta), {}
+    for p, v in snd_default.items():
+        if raiz.get(p, '') in ipe: firme[p] = v; continue      # o IPE já é o evento formal
+        pct, vol = mc.pct_par_negociado(G.get(p), par.get(p, np.nan), data) if data is not None else (np.nan, 0.0)
+        if np.isfinite(pct) and pct < mc.PU_MIN_CONFIRMA: firme[p] = v
+        else: alerta[p] = v; motivo[p] = 'sem negócios próprios na janela para confirmar o preço' if not np.isfinite(pct) else f'PU negociado a {100 * pct:.1f}% do par, não abaixo de {100 * mc.PU_MIN_CONFIRMA:.0f}%'
+    return firme, alerta, motivo
+
+def completa(linhas, E, curva, r, lgd, z, C, porte, valor, ipe=None, snd_default=None, alerta_snd=None, negocios=None, data=None):
     """Junta o emissor (setor, grau, default), o spread indicativo, o spread do modelo e a faixa de liquidez. valor: {cnpj do KMV: valor de mercado}."""
     P = pd.DataFrame(linhas); por_raiz = _emissores(E)
     P['raiz'] = P.cnpj.map(mc.raiz).where(lambda s: s.str.len() == 8, '')
@@ -139,9 +151,10 @@ def completa(linhas, E, curva, r, lgd, z, C, porte, valor, ipe=None, snd_default
         P[col] = [getattr(v, atr) if v is not None else vazio for v in e]
     P['em_default'] = P.em_default.astype(bool)
     ipe, snd_default = ipe or {}, snd_default or {}      # default formal: IPE (RJ/RE ajuizada, vencimento antecipado declarado) ou SND (juros/amortização não liquidados)
+    snd_default, alerta_snd, motivo = confirma_snd(P, ipe, snd_default, alerta_snd or {}, negocios, data)
     antes = P.em_default.copy(); d_ = [mc.descricao_default(p, r_, ipe, snd_default) for p, r_ in zip(P.papel, P.raiz)]
-    al = alerta_snd or {}; P['alerta_snd'] = [p in al and not a for p, (a, _) in zip(P.papel, d_)]
-    P['alerta_snd_evento'] = [f'SND: {al[p][1]} não liquidado(a) desde {al[p][0]} (vencido há menos de {mc.DU_MIN_SND} dias úteis)' if a else '' for p, a in zip(P.papel, P.alerta_snd)]
+    al = alerta_snd; P['alerta_snd'] = [p in al and not a for p, (a, _) in zip(P.papel, d_)]
+    P['alerta_snd_evento'] = [f'SND: {al[p][1]} não liquidado(a) desde {al[p][0]} ({motivo.get(p, f"vencido há menos de {mc.DU_MIN_SND} dias úteis")})' if a else '' for p, a in zip(P.papel, P.alerta_snd)]
     P['default_origem'] = [a for a, _ in d_]; P['default_evento'] = [b for _, b in d_]; P['em_default'] = P.default_origem != ''
     sai = antes & ~P.em_default & (P.grau == 'D')      # só o rótulo do IPE (sem evento formal): volta ao grau do KMV
     if sai.any(): P.loc[sai, 'grau'] = [getattr(v, 'grau_edf', None) for v in e[sai]]
@@ -373,7 +386,7 @@ def backtest_resumo(B):
 # ------------------------------------------------------------------ marcação
 COLUNAS = ['data', 'papel', 'tipo', 'emissor', 'cnpj', 'indexador', 'classe', 'vencimento', 'duration', 'grau', 'setor', 'degrau', 'nivel_cpc46', 'nivel_cpc46_com_intragrupo', 'metodo', 'peso_comparaveis', 'peso_modelo', 'n_negocios',
            'dias_com_negocio', 'volume_janela', 'dias_extra', 'volume_extra', 'pct_intragrupo', 'celula_curva', 'n_celula', 'sem_vna',
-           'n_comparaveis', 'n_emissor', 'dispersao_bps', 'spread_bps', 'filtro_2b', 'premio_isencao_bps', 'premio_nivel', 'default_origem', 'default_evento', 'alerta_snd', 'alerta_snd_evento', 'emissao_implicita', 'emissao_cadastro', 'dif_emissao_pp', 'flag_emissao',
+           'n_comparaveis', 'n_emissor', 'dispersao_bps', 'spread_bps', 'filtro_2b', 'premio_isencao_bps', 'premio_nivel', 'default_origem', 'default_evento', 'alerta_snd', 'alerta_snd_evento', 'aviso_6g', 'emissao_implicita', 'emissao_cadastro', 'dif_emissao_pp', 'flag_emissao',
            'desvio_emissor_bps', 'p90_emissor_bps', 'flag_desvio_emissor', 'taxa_pct', 'taxa_pct_di', 'taxa_di_mais', 'pu', 'pu_par', 'pct_par', 'p90_bps', 'pu_min', 'pu_max', 'faixa_pu',
            'pu_modelo', 'dif_modelo_pu', 'dif_modelo_bps', 'faixa_papeis', 'faixa_valor', 'flags']
 
@@ -396,10 +409,16 @@ def mudancas_premio(M0, M, limite=0.5):
     return x[x.premio_isencao_bps.notna()].reset_index()
 
 def distribuicao(M):
-    """Papéis por degrau (método) e por nível do CPC 46, com os totais."""
+    """Papéis do universo marcável (ANBIMA/SND) por degrau (método) e por nível do CPC 46, com os totais. O universo B3 sem cadastro completo (\"falta cadastro\") fica de fora: ver distribuicao_b3_sem_cadastro."""
+    M = M[M.metodo != mc.FALTA_CADASTRO]
     niv = M.nivel_cpc46.map(lambda v: 'sem nível' if pd.isna(v) else f'nível {int(v)}')
     t = pd.crosstab(M.metodo, niv, margins=True, margins_name='total')
     return t.rename_axis(columns=None).reset_index().rename(columns={'metodo': 'degrau'})
+
+def distribuicao_b3_sem_cadastro(M):
+    """Informativo: papéis do universo B3 sem cadastro completo (indexador, taxa de emissão e PU par/VNA), por tipo. Não entram no quadro principal nem nas coberturas."""
+    x = M[M.metodo == mc.FALTA_CADASTRO]
+    return x.groupby('tipo').size().rename('papéis').reset_index() if len(x) else pd.DataFrame(columns=['tipo', 'papéis'])
 
 def excecoes_cadastro(M, N, data, n=mc.N_DIAS):
     """CRI/CRA que ficaram sem indexador, com o volume negociado na janela (N: negócios coletados), do maior para o menor."""
@@ -421,7 +440,7 @@ def roda(base, hist, data, d, Rd, snd, agenda, dias, cri, N, E, r, lgd, z, C, po
     ipe = mc.default_ipe(eventos, data); snd_def, alerta = mc.default_snd(pagos_default, data)
     intra = intragrupo_por_tipo(N, data); coletados = N
     fluxos = {**f2, **f1}
-    P = completa(l1 + [x for x in l2 if x['papel'] not in {y['papel'] for y in l1}], E, curva, r, lgd, z, C, porte, valor, ipe, snd_def, alerta)
+    P = completa(l1 + [x for x in l2 if x['papel'] not in {y['papel'] for y in l1}], E, curva, r, lgd, z, C, porte, valor, ipe, snd_def, alerta, N, data)
     P = pares(P)
     f = os.path.join(base, 'saida', 'historico', cri_cra.HISTORICO)      # insumo: sempre do repositório, mesmo com a saída em outra pasta
     cri_hist = pd.read_parquet(f) if os.path.exists(f) else None
@@ -450,7 +469,7 @@ def roda(base, hist, data, d, Rd, snd, agenda, dias, cri, N, E, r, lgd, z, C, po
     F.to_parquet(out('marcacao_fluxos', 'parquet'), index=False)
     N.to_parquet(out('marcacao_negocios', 'parquet'), index=False)
     CS.to_parquet(out('marcacao_curva', 'parquet'), index=False)
-    distribuicao(M).to_csv(out('marcacao_distribuicao', 'csv'), index=False)
+    distribuicao(M).to_csv(out('marcacao_distribuicao', 'csv'), index=False); distribuicao_b3_sem_cadastro(M).to_csv(out('marcacao_distribuicao_b3_sem_cadastro', 'csv'), index=False)
     BR = backtest_resumo(B); B.to_csv(out('backtest_hierarquia', 'csv'), index=False); BR.to_csv(out('backtest_hierarquia_resumo', 'csv'), index=False)
     return dict(marcacao=M, marcacao_sem_premio=M0, premios=PR, mudancas_premio=mud, default_snd=so_snd, insumos=P, backtest=B, resumo=BR, tolerancias=T, negocios=N, curva_spread=CS, intragrupo=RI, intragrupo_tipo=intra, excecoes=exc)
 
@@ -465,13 +484,14 @@ def relatorio(o, p, tab, carteira_ids=None):
         for corte in ('degrau', 'papéis do emissor', 'valor de mercado'):
             p(f'  por {corte} (cobertura própria):'); tab(BR[(BR.classe == cls) & (BR.amostra == 'cobertura própria') & (BR.corte == corte)][['faixa', 'metodo', 'n', 'mediana_abs_bp', 'p90_abs_bp']])
     p('\n== 13. Marcação a mercado ==')
-    conv = o['negocios'].dropna(subset=['spread_bps']); p(f'{len(M)} papéis; negócios convertidos em spread: {len(conv)} linhas de {conv.papel.nunique()} papéis')
+    conv = o['negocios'].dropna(subset=['spread_bps']); p(f'{int((M.metodo != mc.FALTA_CADASTRO).sum())} papéis no universo marcável (ANBIMA/SND); negócios convertidos em spread: {len(conv)} linhas de {conv.papel.nunique()} papéis')
     T = o['tolerancias']; p('p90 do |erro| por método (todas as faixas; degraus 1 e 2 contra a indicativa e os negócios):')
     tab(T[(T.faixa_papeis == 'todas') & (T.faixa_valor == 'todas')])
     p('Preço intragrupo × extragrupo × indicativa (|erro| em bps de spread):'); tab(o['intragrupo'])
     p('Fração intragrupo do volume na janela, por tipo:'); tab(o['intragrupo_tipo'])
     p(f'Exceções: {len(o["excecoes"])} CRI/CRA sem indexador, por volume na janela:'); tab(o['excecoes'])
-    p('Distribuição por degrau e nível CPC 46 (todos os papéis):'); tab(distribuicao(M))
+    p('Distribuição por degrau e nível CPC 46 (universo marcável ANBIMA/SND):'); tab(distribuicao(M))
+    p('Universo B3 sem cadastro completo (informativo, fora do quadro e das coberturas):'); tab(distribuicao_b3_sem_cadastro(M))
     D = M[M.degrau == 'D']; p(f'Degrau D ({len(D)} papéis; origem {D.default_origem.value_counts().to_dict()}):'); tab(D[['papel', 'emissor', 'default_origem', 'default_evento', 'pct_par']])
     p('Prêmio de isenção (mediana isento − tributado, bps; degraus 1 a 3):'); tab(o['premios'])
     mp = o['mudancas_premio']; p(f'Isentos nos degraus 5 e 6 com prêmio: {len(mp)}; PU alterado em mais de 0,5 p.p. do par: {int((mp.dif_pct_par.abs() > 0.5).sum())}; em mais de 2 p.p.: {int((mp.dif_pct_par.abs() > 2).sum())}')

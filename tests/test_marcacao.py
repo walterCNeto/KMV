@@ -277,7 +277,7 @@ def test_curva_de_spread_agrega_celulas_pequenas():
 def test_degrau_6_so_quando_nada_mais_serve():
     B = _base([('G3', 'x', 3.0, 150.0)] * 6); sem = _alvo(spread_ind=np.nan, grau=None, setor=None)
     r = mc.marca(sem, fluxo('DI+'), curva(), None, _tabela(), REF, curva_spread=B)
-    assert (r['degrau'], r['nivel_cpc46'], r['spread_bps'], r['celula_curva'], r['n_celula']) == ('6', 3, 150.0, 'duration', 6) and r['pu'] > 0
+    assert (r['degrau'], r['nivel_cpc46'], r['spread_bps'], r['celula_curva'], r['n_celula']) == ('6g', 3, 150.0, 'duration', 6) and r['pu'] > 0 and r['aviso_6g']      # sem rating nem setor: curva genérica
     assert mc.hierarquia(_alvo(spread_ind=np.nan, s_modelo=100.0), None, _tabela(), REF, curva_spread=B)['degrau'] == '5'
     assert mc.hierarquia(sem, None, _tabela(), REF)['degrau'] == ''
 
@@ -480,29 +480,59 @@ def _base2(linhas):
     return pd.DataFrame([dict(papel=f'B{i}', raiz=f'{i:08d}', grupo='DI', classe=c, grau='G3', setor=s, duration=d, faixa_duration=mc.faixa_duration(d), spread_bps=v) for i, (c, s, d, v) in enumerate(linhas)],
                         columns=mc.COLUNAS_CURVA)
 
-def test_premio_de_isencao_mediana_dos_pares_por_setor_e_faixa():
-    B = _base2([('isento', 'x', 3.0, v) for v in (100, 110, 120, 130, 140)] + [('tributado', 'x', 3.0, v) for v in (150, 160, 170, 180, 190)] + [('isento', 'y', 3.0, 90.0)] * 2 + [('tributado', 'y', 3.0, 200.0)] * 2)
-    P = mc.premios_isencao(B).set_index(['setor', 'faixa_duration'])
-    assert P.premio_bps['x', '2 a 4'] == pytest.approx(-50.0) and ('y', '2 a 4') not in P.index          # y tem 2 papéis de cada lado: fora
-    assert mc.premio_de(mc.premios_isencao(B), dict(setor='x', duration=3.0, grupo='DI')) == (pytest.approx(-50.0), 'setor e faixa de duration')
-    r = mc.premio_de(mc.premios_isencao(B), dict(setor='y', duration=3.0, grupo='DI'))      # sem célula própria: cai para a faixa de duration, e daí para todos
-    assert r[1] == 'faixa de duration' and mc.premio_de(mc.premios_isencao(B), dict(setor='y', duration=9.0, grupo='DI'))[1] == 'todos'
-    assert mc.premio_de(None, dict(setor='x', duration=3.0, grupo='DI')) is None
+def _par30(iso=120.0, trib=170.0, n=30, grupo='DI', duration=3.0):
+    B = _base2([('isento', 'x', duration, iso)] * n + [('tributado', 'x', duration, trib)] * n)
+    return B.assign(grupo=grupo, papel=lambda t: grupo + t.papel)
+
+def test_premio_de_isencao_so_com_30_isentos_e_30_tributados_por_grupo_e_faixa():
+    P = mc.premios_isencao(_par30())
+    assert len(P) == 1 and P.valido.all() and P.premio_bps.iloc[0] == pytest.approx(-50.0) and P.n_isento.iloc[0] == 30
+    assert mc.premio_de(P, dict(setor='z', duration=3.0, grupo='DI')) == (pytest.approx(-50.0), 'grupo e faixa de duration')
+    assert mc.premio_de(P, dict(duration=9.0, grupo='DI')) is None and mc.premio_de(P, dict(duration=3.0, grupo='IPCA')) is None      # outra faixa ou outro grupo: sem prêmio
+    P = mc.premios_isencao(_par30(n=29))      # 29 de cada lado: a célula não vale, prêmio 0 e sem ajuste
+    assert not P.valido.any() and (P.premio_bps == 0).all() and mc.premio_de(P, dict(duration=3.0, grupo='DI')) is None
+    B = pd.concat([_par30(grupo='DI'), _par30(grupo='IPCA', iso=500.0, trib=800.0), _par30(duration=5.0)])
+    P = mc.premios_isencao(B).set_index(['grupo', 'faixa_duration'])
+    assert P.premio_bps['IPCA', '2 a 4'] == pytest.approx(-300.0) and P.premio_bps['DI', '2 a 4'] == pytest.approx(-50.0) and ('DI', '4 a 7') in P.index
+    assert mc.premio_de(None, dict(duration=3.0, grupo='DI')) is None
+    B = _base2([('isento', 'x', 3.0, v) for v in range(100, 130)] + [('tributado', 'x', 3.0, 150.0)] * 3)      # tributados insuficientes
+    assert mc.premios_isencao(B).valido.tolist() == [False]
 
 def test_degraus_5_e_6_do_isento_partem_da_base_tributada_mais_o_premio():
-    B = _base2([('isento', 'x', 3.0, v) for v in (100, 110, 120, 130, 140)] + [('tributado', 'x', 3.0, v) for v in (150, 160, 170, 180, 190)])
-    B = pd.concat([B, _base2([('tributado', 'x', 3.0, 170.0)] * 25).assign(papel=lambda t: 'T' + t.papel)], ignore_index=True)      # 30 tributados na célula: a base tributada vale
-    B.loc[B.classe == 'tributado', 'spread_bps'] = B.spread_bps.where(B.classe != 'tributado', 170.0).where(B.index < 10, 170.0)
-    PR = mc.premios_isencao(B); T = _tabela(); sem = dict(spread_ind=np.nan)
-    iso = _alvo(**sem, classe='isento', grau=None)
+    B = _par30(); PR = mc.premios_isencao(B); T = _tabela(); sem = dict(spread_ind=np.nan)
+    iso = _alvo(**sem, classe='isento', grau=None, setor=None)
     r = mc.hierarquia(iso, None, T, REF, curva_spread=B, premios=PR)
-    assert r['degrau'] == '6' and r['spread_bps'] == pytest.approx(170.0 - 50.0) and r['premio_isencao_bps'] == pytest.approx(-50.0) and 'tributados' in r['celula_curva']
+    assert r['degrau'] == '6g' and r['spread_bps'] == pytest.approx(170.0 - 50.0) and r['premio_isencao_bps'] == pytest.approx(-50.0) and 'tributados' in r['celula_curva']
     assert mc.hierarquia(iso, None, T, REF, curva_spread=B)['spread_bps'] == pytest.approx(120.0)      # sem a tabela: a curva dos isentos, como antes
     r = mc.hierarquia(dict(iso, s_modelo=100.0, s_modelo_trib=180.0), None, T, REF, curva_spread=B, premios=PR)
     assert r['degrau'] == '5' and r['spread_bps'] == pytest.approx(130.0)
     assert mc.hierarquia(dict(_alvo(**sem, s_modelo=100.0, s_modelo_trib=180.0)), None, T, REF, premios=PR)['spread_bps'] == pytest.approx(100.0)      # tributado: sem ajuste
+    PR0 = mc.premios_isencao(_par30(n=29)); r = mc.hierarquia(iso, None, T, REF, curva_spread=B, premios=PR0)      # célula inválida: prêmio 0, a curva dos isentos vale
+    assert r['spread_bps'] == pytest.approx(120.0) and np.isnan(r['premio_isencao_bps'])
     d = mr.mudancas_premio(pd.DataFrame(dict(papel=['A'], degrau=['6'], pct_par=[95.0], spread_bps=[170.0])), pd.DataFrame(dict(papel=['A'], pct_par=[96.0], spread_bps=[120.0], premio_isencao_bps=[-50.0])))
     assert d.dif_pct_par.iloc[0] == pytest.approx(1.0)
+
+def test_premio_positivo_vira_zero_e_e_sinalizado():
+    P = mc.premios_isencao(_par30(iso=200.0, trib=150.0))
+    assert P.premio_bruto_bps.iloc[0] == 50.0 and P.premio_bps.iloc[0] == 0.0 and P.bruto_positivo.iloc[0] and P.valido.iloc[0]
+    assert mc.premio_de(P, dict(duration=3.0, grupo='DI'))[0] == 0.0
+
+def test_degrau_6g_curva_generica_nivel_3_com_aviso():
+    B = _base([('G3', 'x', 3.0, 150.0)] * 6); sem = _alvo(spread_ind=np.nan, grau=None, setor=None)
+    r = mc.hierarquia(sem, None, _tabela(), REF, curva_spread=B)
+    assert r['degrau'] == '6g' and r['aviso_6g'] == mc.AVISO_6G and 'subestimação' in r['aviso_6g'] and mc.nivel_cpc46('6g', False, 0) == 3
+    r = mc.hierarquia(_alvo(spread_ind=np.nan, grau='G3', setor='x'), None, _tabela(), REF, curva_spread=B)      # com rating e setor: degrau 6 normal
+    assert r['degrau'] == '6' and 'aviso_6g' not in r or not r.get('aviso_6g')
+    assert 'AVISO 6g' in mc.laudo(dict(papel='X', tipo='debênture', data='2026-12-11', classe='tributado', **mc.marca(sem, fluxo('DI+'), curva(), None, _tabela(), REF, curva_spread=B)))
+
+def test_snd_sem_ipe_so_vira_d_com_preco_abaixo_de_80_pct_do_par():
+    P = pd.DataFrame(dict(papel=['A', 'B', 'C', 'D', 'E'], raiz=['1', '2', '3', '4', '5'], pu_par=[1000.0] * 5))
+    n = lambda p, pu: dict(papel=p, data=pd.Timestamp('2026-12-10'), pu_medio=pu, quantidade=10.0, volume=10 * pu)
+    N = pd.DataFrame([n('A', 700.0), n('B', 800.0), n('C', 950.0), n('E', 500.0)])      # D sem negócios
+    snd = {p: ('2026-10-01', 'Juros') for p in 'ABCDE'}; ipe = {'5': ('2026-05-01', 'pedido_rj')}
+    firme, alerta, motivo = mr.confirma_snd(P, ipe, snd, {}, N, '2026-12-11')
+    assert set(firme) == {'A', 'E'} and set(alerta) == {'B', 'C', 'D'}      # A: 70%; B: 80% não é < 80%; E tem IPE (não precisa de preço)
+    assert 'sem negócios' in motivo['D'] and '95.0%' in motivo['C']
 
 # ------------------------------------------------------------------ 5) desvio do emissor
 def test_desvio_do_emissor_e_flag_pelo_p90_do_degrau_3():
@@ -554,20 +584,10 @@ def test_historico_do_snd_o_status_novo_substitui_o_antigo(tmp_path, monkeypatch
     assert len(H) == 2 and bool(H.liquidado['A']) and bool(H.liquidado['B']) and H.data_coleta['A'] == '2026-12-04' and H.data_coleta['B'] == '2026-12-03'
     assert len(pd.read_parquet(tmp_path / 'saida' / 'historico' / sh.ARQ_CADASTRO)) == 2
 
-
-def test_premio_so_dentro_do_mesmo_grupo_e_base_tributada_minima():
-    di = _base2([('isento', 'x', 3.0, 100.0)] * 5 + [('tributado', 'x', 3.0, 150.0)] * 5)
-    ip = di.assign(grupo='IPCA', papel=lambda t: 'I' + t.papel, spread_bps=lambda t: t.spread_bps + 400)
-    PR = mc.premios_isencao(pd.concat([di, ip], ignore_index=True))
-    assert set(PR.grupo) == {'DI', 'IPCA'} and set(PR.premio_bps.round(6)) == {-50.0}
-    assert mc.premio_de(PR, dict(setor='x', duration=3.0, grupo='PRE')) is None
-    sem = dict(spread_ind=np.nan, classe='isento', grau=None)
-    r = mc.hierarquia(_alvo(**sem), None, _tabela(), REF, curva_spread=di, premios=PR)      # só 5 tributados na célula: abaixo de MIN_TRIBUTADOS, vale a curva dos isentos
-    assert r['degrau'] == '6' and r['spread_bps'] == 100.0 and np.isnan(r['premio_isencao_bps'])
-
-
-def test_premio_positivo_vira_zero_e_e_sinalizado():
-    B = _base2([('isento', 'x', 3.0, 200.0)] * 5 + [('tributado', 'x', 3.0, 150.0)] * 5)
-    PR = mc.premios_isencao(B)
-    assert (PR.premio_bruto_bps == 50.0).all() and (PR.premio_bps == 0.0).all() and PR.bruto_positivo.all()
-    assert mc.premio_de(PR, dict(setor='x', duration=3.0, grupo='DI'))[0] == 0.0
+def test_distribuicao_separa_o_universo_b3_sem_cadastro():
+    M = pd.DataFrame(dict(papel=list('ABC'), tipo=['debênture', 'CRI/CRA', 'CRI/CRA'], metodo=[mc.DEGRAUS['2'], mc.FALTA_CADASTRO, mc.FALTA_CADASTRO], nivel_cpc46=[2, np.nan, np.nan]))
+    t = mr.distribuicao(M).set_index('degrau')
+    assert mc.FALTA_CADASTRO not in t.index and t.loc['total', 'total'] == 1      # fora do quadro principal e das coberturas
+    assert mr.distribuicao_b3_sem_cadastro(M).set_index('tipo').papéis.to_dict() == {'CRI/CRA': 2}
+    L = mc.resumo_laudos(M.assign(degrau=['2', '', ''], dias_extra=0, volume_extra=0.0, nivel_cpc46_com_intragrupo=[2, np.nan, np.nan], default_origem=''), pd.DataFrame(columns=['tipo', 'volume', 'pct_intragrupo']))
+    assert 'Universo B3 sem cadastro completo (informativo, fora destas contagens): 2' in str(L)

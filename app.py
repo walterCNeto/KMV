@@ -154,7 +154,10 @@ def calculadora_marcacao():
         modo = st.radio('Papel', ['cadastrado', 'sem cadastro (informar)'], horizontal=True, key='mc_modo')
         alvo = F = neg = None
         if modo == 'cadastrado':
-            nomes_mc = dict(zip(P.papel, P.emissor.fillna('')))
+            sem_cad = P.falta_cadastro.fillna(False).astype(bool) if 'falta_cadastro' in P else pd.Series(False, index=P.index)      # universo B3 sem cadastro completo: informativo
+            ver_b3 = st.checkbox(f'Incluir o universo B3 sem cadastro completo ({int(sem_cad.sum())} papéis, informativo: ficam sem marcação)', key='mc_b3')
+            Pl = P if ver_b3 else P[~sem_cad]
+            nomes_mc = dict(zip(Pl.papel, Pl.emissor.fillna('')))
             k = st.selectbox('Escolher papel', sorted(nomes_mc), format_func=lambda v, n_=nomes_mc: f'{v} · {n_[v]}', key='mc_papel')
             alvo = P[P.papel == k].iloc[0].to_dict(); F = FX[FX.papel == k]; neg = NG[NG.papel == k]
         else:
