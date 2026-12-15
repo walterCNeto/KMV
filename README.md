@@ -220,7 +220,7 @@ Nos dois modos, sem as duas: mediana da EDF do setor × grau (`rating_interno` G
 - Modo `mercado`: leva ao estágio 2 só se valer em `sicr_persistencia_meses` (padrão 2) observações mensais consecutivas: a da data-base e a de um mês antes. Sem a observação, a persistência não é verificável, o estágio não muda e há alerta.
 - Modo `interna`: vira a flag "SICR sinalizado pelo mercado" (cartão, quadro de acompanhamento na aba e aba `Avisos` do XLSX), sem exigir persistência, que é informada em coluna.
 
-**Observações mensais** (`painel_mensal.py`): o painel é trimestral, então os pontos mensais são calculados com o mesmo método do painel, completando os preços com os da rodada, e gravados em `saida/historico/kmv_mensal.parquet`. Rodar `python src/provisao/painel_mensal.py` após cada rodada (precisa de `raw/` e `work/`); o script só grava se reproduzir a EDF da rodada na data-base.
+**Observações mensais** (`painel_mensal.py`): o painel é trimestral, então os pontos mensais são calculados com o mesmo método do painel, completando os preços com os da rodada, e gravados em `saida/historico/kmv_mensal.parquet`. O `run_kmv.bat` roda o script logo após cada rodada bem-sucedida e versiona o arquivo no commit automático. O script só grava se reproduzir a EDF da rodada na data-base; se falhar, a rodada segue, `saida/run.log` registra e a aba avisa quando a persistência não for verificável.
 
 **Choque sistêmico:** a aba mostra a variação da mediana da EDF da amostra contra o último trimestre do painel e contra cerca de 12 meses antes, como evidência para ajuste prospectivo (overlay). Fica fora do estagiamento e da provisão.
 
@@ -240,7 +240,7 @@ Frequência de SICR em datas de contratação uniformes nos últimos 5 anos (sor
 
 **XLSX do resultado:** `Operacoes` (uma linha por operação enviada, com casamento, PD usada e alternativa, fontes, flags, motivo do estágio e piso), `Resumo`, `Divergencias`, `Avisos` (avisos da validação e contagens dos cartões), `Fora_da_carteira` (companhias do KMV que não são tomadoras, por EDF, com a variação na semana), `Parametros` e `Leia-me` (data-base do KMV, regra ativa, versão da Res. BCB 352 dos pisos e SHA-256 do arquivo enviado, ou "base simulada, semente N").
 
-**Base simulada** (`simulada.py`, semente fixa, `simulada=True`): 150 operações (CNPJ exato, filiais, subsidiárias, empresas fictícias e sem CNPJ). Só atrasos, reestruturação e evento formal são dosados; as datas de contratação são uniformes entre 3 e 48 meses, sem escolha. A PD interna simulada é a EDF **atual** com ruído, então carrega o ciclo: na data-base de 11/12/2026 o estágio 2 fica em cerca de 31% no modo `interna` (quase todo pela PD interna) e 11% no modo `mercado`.
+**Base simulada** (`simulada.py`, semente fixa, `simulada=True`): 150 operações (CNPJ exato, filiais, subsidiárias, empresas fictícias e sem CNPJ). Só atrasos, reestruturação e evento formal são dosados; as datas de contratação são uniformes entre 3 e 48 meses, sem escolha. A PD interna simulada é estável (TTC): média da EDF do painel nos últimos 12 trimestres (mínimo 4), no centro do grau G1..G9, com ±1 grau em poucos casos; empresas sem ações têm grau sorteado. A originação interna é a mesma medida na data da contratação.
 
 **Limitações:**
 - **Contratações depois do último trimestre do painel** (30/09/2026) usam esse trimestre como originação: em período de piora rápida, operação recém-contratada pode aparecer com SICR. Atualizar o painel antes de usar.

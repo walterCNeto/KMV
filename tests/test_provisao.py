@@ -321,9 +321,34 @@ def test_simulada_proporcoes(carteira, semente):
 def test_simulada_reprodutivel_e_originacao_sem_ruido(carteira):
     B, a, ops, av, R = carteira
     pd.testing.assert_frame_equal(a, simulada.gera(B)); assert not simulada.gera(B, semente=1).equals(a) and any('sem identificação' in x for x in av)
-    h = R.serie_sicr == 'EDF KMV'; assert h.sum() > 80 and np.allclose(R.pd_originacao[h], a.pd_originacao[h.values])
+    h = R.serie_sicr == 'EDF KMV'; assert h.sum() > 80 and R.fonte_pd_originacao[h].str.startswith('EDF do painel KMV').all()      # originação de mercado: do painel, sem ruído
     assert R.provisao.sum() == pytest.approx(ecl.resumo_estagios(R).query('estagio == "Total"').provisao.iloc[0])
     d = ecl.diagnostico_estagio2(R); assert len(d) == (R.estagio == 2).sum() and (d.razao_vida_12m >= 1 - 1e-9).all()
+
+@precisa_hist
+def test_simulada_pd_interna_ttc(carteira):
+    import migracao
+    B, a, ops, av, R = carteira; esc = migracao.carrega_escala(); centro = dict(zip(esc.grau, esc.pd_ref)); hist = simulada.historico_edf(B)
+    com = a[a.pd_interna_12m.notna()]; assert (com.rating_interno != '').all() and np.allclose(com.pd_interna_12m, com.rating_interno.map(centro))     # PD do centro do grau, rating coerente
+    assert a.pd_originacao.dropna().isin(esc.pd_ref).all()                                                                  # originação interna na mesma escala
+    db = pd.Timestamp(B.data); K = pdm.casa(a.cnpj, B); dif = []
+    for c, g in zip(K.cnpj_kmv[com.index], com.rating_interno):
+        if c: i = simulada.indice_ttc(hist, c, db, esc); assert i is not None; dif.append(list(esc.grau).index(g) - i)
+    dif = np.abs(dif); assert len(dif) > 80 and dif.max() <= 1 and 0.65 <= (dif == 0).mean() <= 0.95
+    assert com.groupby('cnpj').pd_interna_12m.nunique()[lambda x: x.index != ''].max() == 1                                 # o mesmo tomador, o mesmo rating
+
+@precisa_hist
+def test_simulada_pd_interna_nao_segue_o_mercado(carteira):
+    B, R = carteira[0], carteira[4]; esc_ = simulada.historico_edf(B)
+    m = R.pd_interna.notna() & (R.casamento == 'exato'); assert (R.pd_interna[m] / R.pd_mercado[m]).median() < 0.9      # TTC abaixo da EDF pontual no choque
+
+def test_indice_ttc_media_de_12_trimestres_minimo_4():
+    import migracao
+    esc = migracao.carrega_escala(); datas = pd.date_range('2022-03-31', periods=16, freq='QE'); v = np.r_[np.full(4, 0.5), np.full(12, 0.01)]
+    pa = pd.DataFrame(dict(cnpj=CN, data=datas, EDF=v)); h = simulada.historico_edf(_base(painel=pa))
+    g = lambda x: list(esc.grau).index(migracao.edf_para_grau(np.array([x]), esc)[0])
+    assert simulada.indice_ttc(h, CN, pd.Timestamp('2025-12-31'), esc) == g(0.01)                   # os 4 trimestres mais antigos (50%) ficam fora dos 12
+    assert simulada.indice_ttc(h, CN, datas[3], esc) == g(0.5) and simulada.indice_ttc(h, CN, datas[2], esc) is None
 
 @precisa_hist
 def test_universo_fora_da_carteira(carteira):

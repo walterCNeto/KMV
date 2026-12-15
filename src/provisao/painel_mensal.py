@@ -1,8 +1,8 @@
 """Observações MENSAIS de DD para a persistência do SICR: o painel do KMV é trimestral, e estes pontos são calculados com o mesmo método (kmv_painel.processa_empresa) nas datas
 data-base − k meses (k = 1..MESES), completando os preços do painel com os da rodada diária (work/precos.csv, work/ibov.csv). Grava saida/historico/kmv_mensal.parquet (cnpj, data, DD),
-acumulando as datas já calculadas; a EDF sai do DD na leitura, com a calibragem vigente. Precisa de raw/ e work/ (só na máquina que roda o KMV). Confere a data-base contra a rodada.
+substituindo o anterior (só a última data-base é usada); a EDF sai do DD na leitura, com a calibragem vigente. Precisa de raw/ e work/ (só na máquina que roda o KMV). Confere a data-base contra a rodada.
 
-Uso (depois de cada rodada): python src/provisao/painel_mensal.py"""
+Roda em run_kmv.bat logo após a rodada. À mão: python src/provisao/painel_mensal.py"""
 import os, sys
 import numpy as np, pandas as pd
 
@@ -40,8 +40,6 @@ def main():
     print(f'conferência na data-base {B.data}: {len(r)} companhias, razão EDF da rodada / ponto mensal: mediana {r.median():.3f}, p25 {r.quantile(.25):.3f}, p75 {r.quantile(.75):.3f}')
     if not (len(r) > 100 and abs(r.median() - 1) < 0.02 and r.quantile(.25) > 0.95 and r.quantile(.75) < 1.05): raise SystemExit('ERRO: o método mensal não reproduz a rodada; arquivo não gravado')
     X = X[X.data < db]
-    if os.path.exists(ARQUIVO):
-        A = pd.read_parquet(ARQUIVO); X = pd.concat([A[~A.data.isin(X.data.unique())], X], ignore_index=True)
     X = X.sort_values(['data', 'cnpj']).reset_index(drop=True); X.to_parquet(ARQUIVO, index=False)
     print(f'{ARQUIVO}: {len(X)} linhas, datas {[str(d.date()) for d in sorted(X.data.unique())]}')
 
