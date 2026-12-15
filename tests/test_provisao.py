@@ -10,9 +10,14 @@ DB = '2026-12-11'
 P = ecl.carrega_params()
 PM = dict(P, prioridade_pd='mercado')      # regra alternativa: a EDF prevalece
 
+CN = '11111111000111'
+def _painel(origem, cnpj=CN):
+    """Painel com uma observação (30/09/2025), antes da contratação da operação-base."""
+    return pd.DataFrame(dict(cnpj=[cnpj], data=pd.to_datetime(['2025-09-30']), EDF=[origem]))
+
 def _ops(**kw):
     """Uma operação-base válida; kw sobrescreve campos (listas para várias linhas)."""
-    d = dict(id_operacao='T1', cnpj='11.111.111/0001-11', razao_social='Teste', modalidade='capital_de_giro', data_contratacao='2026-12-11', data_vencimento='2029-12-11', tipo_amortizacao='bullet',
+    d = dict(id_operacao='T1', cnpj='11.111.111/0001-11', razao_social='Teste', modalidade='capital_de_giro', data_contratacao='2025-12-11', data_vencimento='2029-12-11', tipo_amortizacao='bullet',
              saldo_devedor=1000.0, taxa_efetiva_aa=0.10, lgd=0.45)
     d.update(kw); n = max([len(v) for v in d.values() if isinstance(v, list)] + [1])
     if n > 1 and 'id_operacao' not in kw: d['id_operacao'] = [f'T{i}' for i in range(n)]
@@ -48,8 +53,9 @@ def test_layout_defaults_e_tipos():
     o = _ops(); assert o.dias_atraso.iloc[0] == 0 and o.tipo_garantia.iloc[0] == 'sem_garantia' and o.limite_nao_utilizado.iloc[0] == 0 and o.reestruturado_dificuldade_financeira.iloc[0] == False and o.renegociado_comercial.iloc[0] == False
 
 # ---------------------------------------------------------------- estágios
-def _est(ops, base=None, ref_pd=0.02, **kw):
-    base = base or _base(edf={'11111111000111': ref_pd}, curvas={'11111111000111': pdm.curva_de_pd12(ref_pd)}); return ecl.calcula(ops, base, P, **kw)
+def _est(ops, base=None, ref_pd=0.02, origem=None, **kw):
+    """ref_pd: EDF atual; origem: EDF do painel na contratação (None: sem painel)."""
+    base = base or _base(edf={CN: ref_pd}, curvas={CN: pdm.curva_de_pd12(ref_pd)}, painel=None if origem is None else _painel(origem)); return ecl.calcula(ops, base, P, **kw)
 
 def test_estagio_por_atraso_31_e_91_e_fronteiras():
     R = _est(_ops(dias_atraso=[0, 30, 31, 90, 91], pd_originacao=0.02)); assert R.estagio.tolist() == [1, 1, 2, 2, 3]
@@ -60,17 +66,27 @@ def test_estagio_evento_formal_sobrepoe_tudo():
     assert R.estagio.iloc[0] == 3 and 'IPE' in R.motivo_estagio.iloc[0]
 
 def test_estagio_sicr_exige_aumento_relativo_e_absoluto():
-    R = _est(_ops(pd_originacao=[0.01, 0.015, 0.0005, 0.02]), ref_pd=0.02)         # 2x e +1pp -> SICR; 1,33x -> não; 40x mas +1,95pp -> SICR; sem aumento -> não
-    assert R.estagio.tolist() == [2, 1, 2, 1] and 'SICR' in R.motivo_estagio.iloc[0]
-    R2 = _est(_ops(pd_originacao=0.001), ref_pd=0.0015); assert R2.estagio.iloc[0] == 1            # 1,5x: abaixo do relativo
-    R3 = _est(_ops(pd_originacao=0.0001), ref_pd=0.0009); assert R3.estagio.iloc[0] == 1           # 9x, mas +0,08 p.p.: abaixo do absoluto
+    est = lambda origem, atual: _est(_ops(), ref_pd=atual, origem=origem).estagio.iloc[0]
+    assert [est(0.01, 0.02), est(0.015, 0.02), est(0.0005, 0.02), est(0.02, 0.02)] == [2, 1, 2, 1]      # 2x e +1pp; 1,33x; 40x; sem aumento
+    assert est(0.001, 0.0015) == 1 and est(0.0001, 0.0009) == 1                                           # abaixo do relativo; abaixo do absoluto
+    assert 'série EDF KMV' in _est(_ops(), origem=0.005).motivo_estagio.iloc[0]
 
 def test_sicr_antecipado_pelo_mercado():
-    R = _est(_ops(pd_originacao=0.005, pd_interna_12m=0.006), ref_pd=0.03)
+    R = _est(_ops(pd_originacao=0.005, pd_interna_12m=0.006), ref_pd=0.03, origem=0.005)
     assert R.estagio.iloc[0] == 2 and R.estagio_interno.iloc[0] == 1 and bool(R.sicr_antecipado_mercado.iloc[0])
 
+def test_sicr_nunca_cruza_series():
+    R = _est(_ops(pd_originacao=0.001), ref_pd=0.05)                        # sem painel e sem PD interna: EDF atual não se compara com a pd_originacao do banco
+    assert R.estagio.iloc[0] == 1 and R.serie_sicr.iloc[0] == 'sem comparação' and np.isnan(R.pd_atual_sicr.iloc[0])
+    R = _est(_ops(pd_originacao=0.01, pd_interna_12m=0.012), ref_pd=0.05)    # sem painel: banco × banco
+    assert R.estagio.iloc[0] == 1 and R.serie_sicr.iloc[0] == 'PD interna' and R.pd_atual_sicr.iloc[0] == 0.012
+    R = _est(_ops(pd_originacao=0.001, pd_interna_12m=0.012), ref_pd=0.012, origem=0.01)    # com painel: EDF × EDF, ignora a informada
+    assert R.estagio.iloc[0] == 1 and R.serie_sicr.iloc[0] == 'EDF KMV' and R.pd_originacao.iloc[0] == 0.01 and R.pd_atual_sicr.iloc[0] == 0.012
+    c = _base(edf={CN: 0.01}, curvas={CN: pdm.curva_de_pd12(0.09)}, painel=_painel(0.01))       # a curva (que pode ter suporte de grupo misturado) não entra no SICR
+    assert ecl.calcula(_ops(), c, P).estagio.iloc[0] == 1
+
 def test_reestruturacao_vai_ao_estagio_3_e_renegociacao_comercial_nao_muda():
-    R = _est(_ops(reestruturado_dificuldade_financeira=['sim', 'não'], renegociado_comercial=['não', 'sim'], pd_originacao=0.02))
+    R = _est(_ops(reestruturado_dificuldade_financeira=['sim', 'não'], renegociado_comercial=['não', 'sim']))
     assert R.estagio.tolist() == [3, 1] and R.estagio_interno.tolist() == [3, 1] and 'problema de recuperação' in R.motivo_estagio.iloc[0]
     assert not R.piso_aplicado.iloc[0] and np.isnan(R.piso_pct.iloc[0]) and R.provisao.iloc[0] == pytest.approx(450.0)    # sem atraso > 90: não inadimplida, sem piso do Anexo I
 
@@ -87,7 +103,7 @@ def test_ecl_estagio2_bullet_3_anos_conferido_a_mao():
     v = ecl.ecl_estagio2(1000.0, 36, 'bullet', 0.10, 0.0, 0.45, cum, passo=12)
     mao = 450 * (0.02 / 1.10 + 0.0196 / 1.10 ** 2 + 0.019208 / 1.10 ** 3)                           # = 450 × 0,0488113
     assert round(v, 3) == round(mao, 3) == 21.965
-    R = _est(_ops(pd_originacao=0.005), ref_pd=0.02, passo=12); assert R.estagio.iloc[0] == 2 and round(R.provisao.iloc[0], 3) == 21.965   # mesmo cálculo via calcula()
+    R = _est(_ops(), ref_pd=0.02, origem=0.005, passo=12); assert R.estagio.iloc[0] == 2 and round(R.provisao.iloc[0], 3) == 21.965   # mesmo cálculo via calcula()
 
 def test_ecl_estagio2_price_e_sac_amortizam():
     cum = lambda t: 1 - (1 - 0.02) ** np.asarray(t, float)
@@ -143,7 +159,7 @@ def test_prioridade_pd_nos_dois_modos():
     with pytest.raises(ValueError, match='prioridade_pd'): pdm.pd_referencia(ops, b, 'outra')
 
 def test_edf_alimenta_o_sicr_mesmo_com_pd_interna_prevalecendo():
-    R = _est(_ops(pd_originacao=0.005, pd_interna_12m=0.006), ref_pd=0.03)
+    R = _est(_ops(pd_interna_12m=0.006), ref_pd=0.03, origem=0.005)
     assert R.pd_usada.iloc[0] == 0.006 and R.estagio.iloc[0] == 2 and R.ecl_12m.iloc[0] == pytest.approx(0.006 * 0.45 * 1000)      # ECL pela interna; estágio pela EDF
     with pytest.raises(ValueError, match='prioridade_pd'):
         T = ecl.parametros_df(); T.loc[T.chave == 'prioridade_pd', 'valor'] = 'x'; ecl.carrega_params(T)
@@ -182,14 +198,40 @@ def test_evento_da_controladora_alerta_sem_levar_ao_estagio_3():
     R = ecl.calcula(_ops(cnpj=['55555555000155', ids[1][:8] + '000299']), b, P)
     assert R.estagio.tolist() == [1, 3] and 'controladora com evento formal' in R.alertas.iloc[0]
 
-def test_pd_originacao_historico_kmv_tem_prioridade():
-    pa = pd.DataFrame(dict(cnpj=['11111111000111', '11111111000111'], data=pd.to_datetime(['2024-06-30', '2024-09-30']), EDF=[0.01, 0.03]))
+def test_originacao_no_painel_da_companhia_casada():
+    pa = pd.DataFrame(dict(cnpj=[CN, CN], data=pd.to_datetime(['2024-06-30', '2024-09-30']), EDF=[0.01, 0.03])); b = _base(edf={CN: 0.02}, painel=pa, controladores={'55555555000155': CN})
     o = _ops(data_contratacao='2024-10-15', data_vencimento='2027-10-15', pd_originacao=0.5)
-    e = {'11111111000111': 0.02}
-    po, f = pdm.pd_originacao(o, _base(edf=e, painel=pa)); assert po[0] == 0.03 and 'KMV' in f[0]
-    po, f = pdm.pd_originacao(_ops(data_contratacao='2020-01-15', data_vencimento='2027-10-15', pd_originacao=0.5), _base(edf=e, painel=pa)); assert po[0] == 0.5 and 'informada' in f[0]     # sem painel na data
-    assert np.isnan(pdm.pd_originacao(_ops(data_contratacao='2020-01-15', data_vencimento='2027-10-15'), _base(edf=e, painel=pa))[0][0])
-    g = o.assign(cnpj='55555555000155'); po, f = pdm.pd_originacao(g, _base(edf=e, painel=pa, controladores={'55555555000155': '11111111000111'})); assert po[0] == 0.03 and 'controladora' in f[0]
+    S = pdm.serie_sicr(o, b); assert S.pd_originacao.iloc[0] == 0.03 and S.pd_atual_sicr.iloc[0] == 0.02 and S.serie_sicr.iloc[0] == 'EDF KMV'
+    S = pdm.serie_sicr(o.assign(cnpj='55555555000155'), b); assert S.pd_originacao.iloc[0] == 0.03 and 'controladora' in S.fonte_pd_originacao.iloc[0]
+    S = pdm.serie_sicr(_ops(data_contratacao='2020-01-15', data_vencimento='2027-10-15', pd_originacao=0.5), b); assert S.pd_originacao.iloc[0] == 0.5 and S.serie_sicr.iloc[0] == ''     # sem painel na data
+
+# ---------------------------------------------------------------- piso sobre o saldo bruto, falência, suporte de grupo
+def test_piso_incide_sobre_o_saldo_e_nao_sobre_o_limite():
+    R = _est(_ops(dias_atraso=120, carteira_bcb='C5', lgd=0.10, limite_nao_utilizado=400.0, ccf=0.5))
+    assert R.ead.iloc[0] == 1200.0 and R.provisao.iloc[0] == pytest.approx(500.0) and R.piso_aplicado.iloc[0]      # 50% × saldo 1000 (não × EAD 1200)
+
+def test_falencia_provisiona_100_por_cento():
+    R = _est(_ops(falencia=['sim', 'não'], lgd=0.45))
+    assert R.estagio.tolist() == [3, 1] and R.estagio_interno.tolist() == [3, 1] and R.provisao.iloc[0] == pytest.approx(1000.0) and R.piso_pct.iloc[0] == 1.0 and 'art. 77' in R.motivo_estagio.iloc[0]
+    b = _base(edf={CN: 0.02}); b.falidas = {CN}
+    R = ecl.calcula(_ops(cnpj=[CN, CN[:8] + '000299', '99999999000101']), b, P)                 # cadastro CVM: o próprio tomador (CNPJ ou raiz)
+    assert R.falencia.tolist() == [True, True, False] and 'cadastro CVM' in R.motivo_estagio.iloc[0] and R.provisao.iloc[1] == pytest.approx(1000.0) and R.estagio_interno.iloc[0] == 1
+    b = _base(edf={CN: 0.02}); b.cita_falencia = {CN}
+    R = ecl.calcula(_ops(), b, P); assert R.estagio.iloc[0] == 1 and 'conferir se foi decretada' in R.alertas.iloc[0]        # menção no IPE não basta
+
+@pytest.mark.skipif(not glob.glob(os.path.join(HIST, 'resultado_*.csv')), reason='sem histórico: rode run_all.py')
+def test_falidas_vem_do_cadastro_cvm():
+    assert '11395624000171' in pdm.carrega_base(HIST).falidas
+
+def test_suporte_de_grupo_moderado_piora_um_grau():
+    import migracao
+    ids, edf, b = _base_pd(); sub = '55555555000155'; o = _ops(cnpj=sub)
+    b.suporte = {sub: 'forte'}; f = pdm.pd_referencia(o, b).pd_usada.iloc[0]
+    b.suporte = {sub: 'moderado'}; R = ecl.calcula(o, b, P); esc = migracao.carrega_escala()
+    g = migracao.edf_para_grau(np.array([0.012]), esc)[0]; alvo = float(esc.pd_ref.iloc[list(esc.grau).index(g) + 1])
+    assert f == pytest.approx(0.012) and R.pd_usada.iloc[0] == pytest.approx(alvo) and alvo > f and '1 grau pior' in R.fonte_pd.iloc[0] and 'PD usada' in R.alertas.iloc[0]
+    b.curvas = {sub: pdm.curva_de_pd12(0.033)}                                        # curva de crédito do emissor (já penalizada) tem precedência
+    assert pdm.pd_referencia(o, b).pd_usada.iloc[0] == pytest.approx(0.033)
 
 def test_curva_acumulada_interpola_e_estende():
     c = pdm.curva_de_pd12(0.02); assert pdm.acumulada(1.0, c) == pytest.approx(0.02) and pdm.acumulada(2.0, c) == pytest.approx(1 - 0.98 ** 2)
@@ -208,14 +250,15 @@ def carteira():
 def test_simulada_proporcoes(carteira, semente):
     B = carteira[0]; ops, _ = layout.valida(simulada.gera(B, semente=semente), B.data); R = ecl.calcula(ops, B, P)
     assert len(R) == 150 and R.simulada.all() and R.provisao.notna().all() and (R.provisao >= 0).all()
-    assert 0.08 <= (R.estagio == 2).mean() <= 0.15 and 0.02 <= (R.estagio == 3).mean() <= 0.04
+    assert (ops.dias_atraso.between(31, 90)).sum() == 7 and 0.02 <= (R.estagio == 3).mean() <= 0.04 and (R.estagio == 2).sum() >= 5      # atrasos dosados; o SICR não é
+    assert (R.serie_sicr[R.sicr] != 'sem comparação').all()
     assert set(R.casamento) == set(pdm.CASAMENTOS) and R.sem_identificacao.sum() == 5 and R.pd_ultimo_recurso.sum() >= 2 and R.suporte_grupo.sum() == 8
 
 @precisa_hist
 def test_simulada_reprodutivel_e_originacao_sem_ruido(carteira):
     B, a, ops, av, R = carteira
     pd.testing.assert_frame_equal(a, simulada.gera(B)); assert not simulada.gera(B, semente=1).equals(a) and any('sem identificação' in x for x in av)
-    h = R.fonte_pd_originacao.str.startswith('histórico KMV'); assert h.sum() > 80 and np.allclose(R.pd_originacao[h], a.pd_originacao[h.values])
+    h = R.serie_sicr == 'EDF KMV'; assert h.sum() > 80 and np.allclose(R.pd_originacao[h], a.pd_originacao[h.values])
     assert R.provisao.sum() == pytest.approx(ecl.resumo_estagios(R).query('estagio == "Total"').provisao.iloc[0])
     d = ecl.diagnostico_estagio2(R); assert len(d) == (R.estagio == 2).sum() and (d.razao_vida_12m >= 1 - 1e-9).all()
 

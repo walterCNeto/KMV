@@ -1,9 +1,9 @@
 """Estágios (CMN 4.966 / IFRS 9) e perda esperada (ECL) por operação, com rastreabilidade (casamento, PD usada e alternativa, motivo do estágio, piso do Anexo I).
-Estágio 3: evento formal (degrau D, IPE, SND), dias_atraso > 90 (inadimplido) ou reestruturação por dificuldade financeira. Estágio 2: dias_atraso > 30 ou SICR (PD 12m vs originação: aumento
-relativo E absoluto; usa a EDF quando há, mesmo com prioridade_pd = interna). Renegociação comercial não muda o estágio. Estágio 1: demais.
+Estágio 3: falência decretada, evento formal (degrau D, IPE, SND), dias_atraso > 90 (inadimplido) ou reestruturação por dificuldade financeira. Estágio 2: dias_atraso > 30 ou SICR (aumento
+relativo E absoluto entre duas PDs da mesma série, ver pd.serie_sicr; usa a EDF quando há, mesmo com prioridade_pd = interna). Renegociação comercial não muda o estágio. Estágio 1: demais.
 EAD = saldo + CCF × limite não utilizado. ECL: estágio 1 = PD(min(12m, prazo)) × LGD × EAD (sem desconto); estágio 2 = Σ_t [PD(t) − PD(t−1)] × LGD × EAD_t × (1 + taxa efetiva)^−t, com EAD_t o saldo
-no início do período pela amortização (bullet, price ou sac) e o default no fim do período, nunca abaixo do 12m; estágio 3 = máx(LGD × EAD, piso × EAD), com o piso do Anexo I da Res. BCB 352/2023
-por carteira e meses completos desde o inadimplemento (só ativos com atraso > 90 dias)."""
+no início do período pela amortização (bullet, price ou sac) e o default no fim do período, nunca abaixo do 12m; estágio 3 = máx(LGD × EAD, piso × saldo_devedor), com o piso do Anexo I da Res. BCB 352/2023
+por carteira e meses completos desde o inadimplemento (só ativos com atraso > 90 dias), sobre o saldo contábil bruto (sem o CCF do limite). Falência decretada do devedor (art. 77): piso de 100%."""
 import hashlib, io, os
 import numpy as np, pandas as pd
 from . import layout, pd as pdm
@@ -78,36 +78,43 @@ def ecl_estagio2(saldo, n_m, tipo, taxa, extra, lgd, pd_acum, passo=PASSO_MESES)
     marg = np.where(t0 > 0, pd_acum(np.maximum(t1, 1e-9)) - pd_acum(np.maximum(t0, 1e-9)), pd_acum(t1))
     return float(np.sum(marg * lgd * ead * (1 + taxa) ** (-t1)))
 
-def estagios(ops, ref, pdo, base, P):
-    """DataFrame (índice de ops): estagio, motivo_estagio, estagio_interno, sicr, sicr_mercado, evento_formal, evento_controladora.
-    SICR: aumento relativo E absoluto da PD 12m vs originação, medido na EDF (mercado) quando há; sem EDF, na PD usada. PD de último recurso não gera SICR."""
+def falidos(ops, base):
+    """(falência pelo campo do layout, falência total): o total soma a situação FALIDA no cadastro da CVM do próprio tomador (CNPJ ou raiz)."""
+    inf = ops.falencia.values.astype(bool); raizes = {c[:8] for c in base.falidas}
+    return inf, inf | np.array([bool(c) and c[:8] in raizes for c in pdm.cnpj14(ops.cnpj).values], dtype=bool)
+
+def estagios(ops, ref, S, base, P):
+    """DataFrame (índice de ops): estagio, motivo_estagio, estagio_interno, sicr, sicr_mercado, falencia, evento_formal, evento_controladora. S: saída de pd.serie_sicr.
+    SICR: aumento relativo E absoluto entre as duas PDs da mesma série; sem par comparável não há SICR."""
     n = len(ops); c = pdm.cnpj14(ops.cnpj).values; at = ops.dias_atraso.values; reest = ops.reestruturado_dificuldade_financeira.values.astype(bool)
-    po = np.asarray(pdo, float); pm = ref.pd_mercado.values.astype(float)
+    po = S.pd_originacao.values.astype(float); p1 = S.pd_atual_sicr.values.astype(float); falencia_inf, falencia = falidos(ops, base)
     def aumento(atual, orig):
         with np.errstate(invalid='ignore', divide='ignore'): return (atual / np.where(orig > 0, orig, np.nan) >= P['sicr_rel']) & ((atual - orig) >= P['sicr_abs'])
-    p_sicr = np.where(np.isnan(pm), ref.pd_usada.values.astype(float), pm); sicr = aumento(p_sicr, po) & ~ref.ultimo_recurso.values.astype(bool)
+    sicr = aumento(p1, po)
     sicr_i = aumento(ref.pd_interna.values.astype(float), pd.to_numeric(ops.pd_originacao, errors='coerce').values.astype(float))
     ev_raiz = {}
     for k_, v in base.eventos.items(): ev_raiz.setdefault(k_[:8], v)
     ev = np.array([(base.eventos.get(x) or ev_raiz.get(x[:8], '')) if x else '' for x in c], dtype=object)      # do próprio tomador (CNPJ ou raiz)
-    ev_ctrl = np.array([base.eventos.get(k_, '') if m == 'grupo' else '' for k_, m in zip(ref.cnpj_kmv, ref.casamento)], dtype=object)
+    ev_ctrl = np.array([(base.eventos.get(k_, '') or ('falência (cadastro CVM)' if k_ in base.falidas else '')) if m == 'grupo' else '' for k_, m in zip(ref.cnpj_kmv, ref.casamento)], dtype=object)
     est, mot = np.ones(n, int), np.array(['sem sinal de aumento de risco'] * n, dtype=object)
     for k in range(n):
-        if ev[k]: est[k], mot[k] = 3, ev[k]
+        if falencia[k]: est[k], mot[k] = 3, f'falência decretada do devedor ({"informada" if falencia_inf[k] else "cadastro CVM"}): provisão de 100% (art. 77)'
+        elif ev[k]: est[k], mot[k] = 3, ev[k]
         elif at[k] > P['e3_atraso']: est[k], mot[k] = 3, f'atraso de {at[k]} dias (> {P["e3_atraso"]:g}): inadimplido'
         elif reest[k]: est[k], mot[k] = 3, 'reestruturação por dificuldade financeira: ativo com problema de recuperação de crédito'
         elif at[k] > P['sicr_atraso']: est[k], mot[k] = 2, f'atraso de {at[k]} dias (> {P["sicr_atraso"]:g})'
         elif sicr[k]:
-            origem = ref.fonte_pd.iloc[k] if np.isnan(pm[k]) else 'EDF da controladora, suporte de grupo' if ref.casamento.iloc[k] == 'grupo' else 'EDF de mercado'
-            est[k], mot[k] = 2, f'SICR: PD 12m {p_sicr[k]:.2%} vs {po[k]:.2%} na originação ({origem})'
+            serie = S.serie_sicr.iloc[k] + (' da controladora, suporte de grupo' if ref.casamento.iloc[k] == 'grupo' and S.serie_sicr.iloc[k] == 'EDF KMV' else '')
+            est[k], mot[k] = 2, f'SICR: PD 12m {p1[k]:.2%} vs {po[k]:.2%} na originação (série {serie})'
     # estágio pelo olhar interno: atraso, reestruturação e SICR pela PD interna (sem PD de mercado nem eventos externos)
-    ei = np.where((at > P['e3_atraso']) | reest, 3, np.where((at > P['sicr_atraso']) | sicr_i, 2, 1))
-    return pd.DataFrame(dict(estagio=est, motivo_estagio=mot, estagio_interno=ei, sicr=sicr, sicr_mercado=sicr & ~np.isnan(pm), evento_formal=ev, evento_controladora=ev_ctrl), index=ops.index)
+    ei = np.where((at > P['e3_atraso']) | reest | falencia_inf, 3, np.where((at > P['sicr_atraso']) | sicr_i, 2, 1))
+    return pd.DataFrame(dict(estagio=est, motivo_estagio=mot, estagio_interno=ei, sicr=sicr, sicr_mercado=sicr & (S.serie_sicr.values == 'EDF KMV'), falencia=falencia, evento_formal=ev, evento_controladora=ev_ctrl), index=ops.index)
 
 def calcula(ops, base, P=None, passo=PASSO_MESES):
     """Provisão por operação (uma linha por operação, na ordem recebida). ops: saída de layout.valida; base: pd.Base."""
     P = P or carrega_params(); data = pd.Timestamp(base.data) if base.data else pd.Timestamp.today().normalize()
-    ref = pdm.pd_referencia(ops, base, P['prioridade_pd']); po, po_fonte = pdm.pd_originacao(ops, base); E = estagios(ops, ref, po, base, P)
+    ref = pdm.pd_referencia(ops, base, P['prioridade_pd']); S = pdm.serie_sicr(ops, base); E = estagios(ops, ref, S, base, P)
+    cita = {c[:8] for c in base.cita_falencia}
     nome = lambda c: base.nomes.get(c, c)
     L = []
     for k, op in enumerate(ops.itertuples()):
@@ -117,13 +124,16 @@ def calcula(ops, base, P=None, passo=PASSO_MESES):
         e1 = float(pacum(min(1.0, n_m / 12))) * lgd * ead
         e2 = ecl_estagio2(float(op.saldo_devedor), n_m, op.tipo_amortizacao, float(op.taxa_efetiva_aa), extra, lgd, pacum, passo)
         cart = op.carteira_bcb or P['carteira']; meses = meses_inadimplemento(op.dias_atraso, P); pis = piso_pct(cart, op.dias_atraso, P)
-        e3_lgd = lgd * ead; e3 = max(e3_lgd, pis * ead)
+        falido = bool(E.falencia.iloc[k])
+        if falido: pis = 1.0                                                                       # art. 77
+        piso_val = pis * float(op.saldo_devedor); e3_lgd = lgd * ead; e3 = max(e3_lgd, piso_val)   # piso sobre o saldo contábil bruto (sem CCF)
         ecl, flags = {1: e1, 2: max(e2, e1), 3: e3}[est], []                                       # lifetime nunca abaixo do 12m
         sem_id = not op.cnpj; grupo = r.casamento == 'grupo'
         if sem_id: flags.append('sem identificação do tomador')
         if r.casamento == 'raiz': flags.append(f'casado pela raiz do CNPJ com {nome(r.cnpj_kmv)}')
-        if grupo: flags.append(f'suporte de grupo: a EDF da controladora {nome(r.cnpj_kmv)} é referência, não é PD do tomador ' + ('(PD usada)' if r.fonte_pd == pdm.FONTE_SUPORTE else '(PD alternativa)'))
+        if grupo: flags.append(f'suporte de grupo: a EDF da controladora {nome(r.cnpj_kmv)} é referência, não é PD do tomador ' + ('(PD usada)' if r.fonte_pd.startswith(pdm.FONTE_SUPORTE) else '(PD alternativa)') + ('; suporte moderado: 1 grau pior que a controladora' if r.suporte == 'moderado' else ''))
         if E.evento_controladora.iloc[k]: flags.append(f'controladora com {E.evento_controladora.iloc[k]}')
+        if not falido and op.cnpj and op.cnpj[:8] in cita: flags.append('fato relevante cita falência: conferir se foi decretada e, se sim, informar falencia = 1')
         if r.ultimo_recurso: flags.append('PD de último recurso')
         elif pd.isna(r.pd_mercado): flags.append('sem PD de mercado')
         if n_m == 1 and op.data_vencimento <= data: flags.append('operação vencida: horizonte de 1 mês')
@@ -132,11 +142,12 @@ def calcula(ops, base, P=None, passo=PASSO_MESES):
                       estagio=est, motivo_estagio=E.motivo_estagio.iloc[k], estagio_interno=int(E.estagio_interno.iloc[k]), estagio_atual=op.estagio_atual, dias_atraso=op.dias_atraso,
                       reestruturado_dificuldade_financeira=bool(op.reestruturado_dificuldade_financeira), renegociado_comercial=bool(op.renegociado_comercial),
                       pd_usada=float(r.pd_usada), fonte_pd=r.fonte_pd, pd_alternativa=float(r.pd_alternativa), fonte_pd_alternativa=r.fonte_pd_alternativa,
-                      pd_mercado=float(r.pd_mercado), pd_interna=float(r.pd_interna), pd_originacao=po[k], fonte_pd_originacao=po_fonte[k] or 'não informada',
+                      pd_mercado=float(r.pd_mercado), pd_interna=float(r.pd_interna), pd_originacao=float(S.pd_originacao.iloc[k]), fonte_pd_originacao=S.fonte_pd_originacao.iloc[k] or 'não informada',
+                      pd_atual_sicr=float(S.pd_atual_sicr.iloc[k]), serie_sicr=S.serie_sicr.iloc[k] or 'sem comparação', suporte_nivel=r.suporte, falencia=falido,
                       suporte_grupo=grupo, sem_identificacao=sem_id, pd_ultimo_recurso=bool(r.ultimo_recurso),
                       sicr=bool(E.sicr.iloc[k]), sicr_antecipado_mercado=bool(est == 2 and E.sicr_mercado.iloc[k] and E.estagio_interno.iloc[k] == 1),
                       lgd=lgd, lgd_fonte=lgd_fonte, prazo_meses=n_m, ecl_12m=e1, ecl_vida=max(e2, e1), carteira_bcb=cart if est == 3 else '',
-                      meses_inadimplencia=np.nan if meses is None else meses, piso_pct=np.nan if meses is None else pis, piso_aplicado=bool(est == 3 and pis * ead > e3_lgd),
+                      meses_inadimplencia=np.nan if meses is None else meses, piso_pct=np.nan if meses is None and not falido else pis, piso_aplicado=bool(est == 3 and piso_val > e3_lgd),
                       provisao=ecl, cobertura=ecl / ead, alertas='; '.join(flags), simulada=bool(getattr(op, 'simulada', False))))
     return pd.DataFrame(L)
 
@@ -159,7 +170,7 @@ def diagnostico_estagio2(R):
 
 def contagens(R):
     """Contagens dos cartões da aba (e da aba Avisos do XLSX)."""
-    return [('Operações', len(R)), *[(f'Estágio {k}: operações', int((R.estagio == k).sum())) for k in (1, 2, 3)], ('PD de último recurso', int(R.pd_ultimo_recurso.sum())),
+    return [('Operações', len(R)), *[(f'Estágio {k}: operações', int((R.estagio == k).sum())) for k in (1, 2, 3)], ('Falência decretada', int(R.falencia.sum())), ('PD de último recurso', int(R.pd_ultimo_recurso.sum())),
             ('Sem identificação do tomador', int(R.sem_identificacao.sum())), ('Suporte de grupo', int(R.suporte_grupo.sum())), *[(f'Casamento {c}', int((R.casamento == c).sum())) for c in pdm.CASAMENTOS]]
 
 def fora_da_carteira(R, base):

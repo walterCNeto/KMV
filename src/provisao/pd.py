@@ -2,6 +2,8 @@
 Cruzamento (coluna casamento): exato (CNPJ de 14 dígitos) → raiz (8 dígitos: filiais) → grupo (controladora com ações, pelo mapa de grupo econômico do KMV) → nenhum.
 Prioridade da PD (parâmetro prioridade_pd): "interna" = modelo do banco, depois EDF; "mercado" = EDF, depois modelo do banco. Sem as duas: mediana da EDF do setor × grau (ou só do grau)
 e, em último caso, mediana da amostra (PD de último recurso, com flag). Tomador sem CNPJ: só PD interna ou último recurso.
+SICR compara duas PDs DA MESMA SÉRIE: a EDF do KMV (originação no painel trimestral, atual na rodada da data-base: mesmo método e mesma calibragem) ou, sem ela, a PD do modelo do banco
+(pd_originacao informada × pd_interna_12m). Nunca uma contra a outra.
 Curvas: PD acumulada (P) nos vértices VERT; entre vértices, hazard constante (log-linear na sobrevivência)."""
 import glob, os, re, unicodedata
 from dataclasses import dataclass, field
@@ -29,6 +31,9 @@ class Base:
     curvas: dict = field(default_factory=dict)
     controladores: dict = field(default_factory=dict)     # cnpj14 do emissor sem ações ou subsidiária -> cnpj14 da controladora no KMV
     nomes_grupo: dict = field(default_factory=dict)
+    suporte: dict = field(default_factory=dict)           # cnpj14 do emissor -> 'forte' | 'moderado'
+    falidas: set = field(default_factory=set)             # situação do emissor FALIDA no cadastro da CVM
+    cita_falencia: set = field(default_factory=set)       # fato relevante com categoria falência na janela do episódio: só alerta (a categoria não distingue falência decretada)
     edf_ant: pd.Series = field(default_factory=lambda: pd.Series(dtype=float))   # EDF da rodada de uma semana antes
     data_ant: str = ''
     eventos: dict = field(default_factory=dict)
@@ -53,8 +58,10 @@ def carrega_base(hist, data=None):
     import edf as edf_mod, migracao
     data = ultima(hist, 'resultado_{}.csv', data) or ultima(hist, 'resultado_{}.csv')
     if data is None: return Base()
-    R = pd.read_csv(os.path.join(hist, f'resultado_{data}.csv'), dtype={'cnpj': str}); R = R[(R.status == 'analisada') & R.EDF.notna()].copy(); R['cnpj'] = cnpj14(R.cnpj).values; R = R.drop_duplicates('cnpj')
-    B = Base(data=data, edf=R.set_index('cnpj').EDF.astype(float), setor=R.set_index('cnpj').setor, nomes=R.set_index('cnpj').empresa.to_dict())
+    R = pd.read_csv(os.path.join(hist, f'resultado_{data}.csv'), dtype={'cnpj': str})
+    falidas = set(cnpj14(R[R.situacao_emissor == 'FALIDA'].cnpj).values) - {''} if 'situacao_emissor' in R else set()
+    R = R[(R.status == 'analisada') & R.EDF.notna()].copy(); R['cnpj'] = cnpj14(R.cnpj).values; R = R.drop_duplicates('cnpj')
+    B = Base(data=data, edf=R.set_index('cnpj').EDF.astype(float), setor=R.set_index('cnpj').setor, nomes=R.set_index('cnpj').empresa.to_dict(), falidas=falidas)
     B.grau = pd.Series(migracao.edf_para_grau(B.edf.values, migracao.carrega_escala()), index=B.edf.index)
     da = ultima(hist, 'resultado_{}.csv', str((pd.Timestamp(data) - pd.Timedelta(days=7)).date()))
     if da:
@@ -66,7 +73,7 @@ def carrega_base(hist, data=None):
     if dg:
         G = pd.read_csv(os.path.join(hist, f'grupos_{dg}.csv'), dtype=str); G = G[G.suporte.fillna('nenhum') != 'nenhum']
         e, c = cnpj14(G.cnpj_emissor).values, cnpj14(G.cnpj_controlador).values
-        B.controladores = {a: b for a, b in zip(e, c) if a and b}; B.nomes_grupo = dict(zip(e, G.emissor.fillna('')))
+        B.controladores = {a: b for a, b in zip(e, c) if a and b}; B.nomes_grupo = dict(zip(e, G.emissor.fillna(''))); B.suporte = dict(zip(e, G.suporte))
     ev = {}
     dc = ultima(hist, 'curvas_credito_{}.parquet', data)
     if dc:
@@ -79,6 +86,9 @@ def carrega_base(hist, data=None):
         import kmv_painel as kp
         EP = kp.episodios_abertos(f); EP['cnpj'] = cnpj14(EP.cnpj).values; ok = EP.cnpj.unique(); em = kp.em_episodio(ok, [data] * len(ok), EP)
         for c in np.asarray(ok)[em]: ev[c] = 'evento formal IPE (episódio de default em curso)'
+        E = pd.read_csv(f, dtype=str); d = pd.to_datetime(E.data_entrega); t = pd.Timestamp(data)
+        m = E.categorias.fillna('').str.split('|').map(lambda x: 'falencia' in x) & E.situacao.isin(['default', 'continuacao']) & (E.terceiro != 'True') & (d <= t) & (d > t - pd.Timedelta(days=kp.JANELA_EPISODIO))
+        B.cita_falencia = set(cnpj14(E[m].cnpj).values) - {''}
     fs, fc = os.path.join(hist, f'default_snd_sem_ipe_{data}.csv'), os.path.join(hist, 'snd_cadastro.parquet')
     if os.path.exists(fs) and os.path.exists(fc):              # default no SND sem fato relevante no IPE: emissor do papel
         S = pd.read_csv(fs); K = pd.read_parquet(fc)[['papel', 'cnpj_emissor']]; K['cnpj'] = cnpj14(K.cnpj_emissor).values
@@ -97,19 +107,22 @@ def carrega_base(hist, data=None):
     return B
 
 def casa(cnpjs, base):
-    """DataFrame (casamento, cnpj_kmv): exato → raiz → grupo → nenhum. cnpj_kmv é a companhia com ações cuja EDF representa o tomador ('' se nenhum)."""
+    """DataFrame (casamento, cnpj_kmv, suporte): exato → raiz → grupo → nenhum. cnpj_kmv é a companhia com ações cuja EDF representa o tomador ('' se nenhum);
+    emissor e suporte ('forte' | 'moderado') identificam a linha do mapa de grupo, só no casamento por grupo."""
     proprias = set(base.edf.index); raiz, graiz = {}, {}
     for c in sorted(proprias): raiz.setdefault(c[:8], c)
     grupo = {e: c for e, c in base.controladores.items() if c in proprias}
-    for e in sorted(grupo): graiz.setdefault(e[:8], grupo[e])
+    for e in sorted(grupo): graiz.setdefault(e[:8], e)
     out = []
     for c in cnpj14(cnpjs).values:
-        if not c: out.append(('nenhum', ''))
-        elif c in proprias: out.append(('exato', c))
-        elif c[:8] in raiz: out.append(('raiz', raiz[c[:8]]))
-        elif c in grupo or c[:8] in graiz: out.append(('grupo', grupo.get(c) or graiz[c[:8]]))
-        else: out.append(('nenhum', ''))
-    return pd.DataFrame(out, columns=['casamento', 'cnpj_kmv'])
+        e = ''
+        if not c: m, ck = 'nenhum', ''
+        elif c in proprias: m, ck = 'exato', c
+        elif c[:8] in raiz: m, ck = 'raiz', raiz[c[:8]]
+        elif c in grupo or c[:8] in graiz: e = c if c in grupo else graiz[c[:8]]; m, ck = 'grupo', grupo[e]
+        else: m, ck = 'nenhum', ''
+        out.append((m, ck, e, base.suporte.get(e, 'forte') if e else ''))
+    return pd.DataFrame(out, columns=['casamento', 'cnpj_kmv', 'emissor', 'suporte'])
 
 def pd_mercado(c, base):
     """(PD 12m, curva acumulada) da companhia `c` do KMV: a curva de crédito; sem ela, hazard constante na EDF."""
@@ -118,24 +131,39 @@ def pd_mercado(c, base):
     cum = np.array(cum, float); ok = ~np.isnan(cum); cum[~ok] = np.interp(VERT[~ok], VERT[ok], cum[ok])
     return float(acumulada(1.0, cum)), cum
 
-def pd_originacao(ops, base, tolerancia_dias=200):
-    """(PD, fonte) na data_contratacao: EDF do painel do KMV (da companhia casada; no grupo, da controladora) no último trimestre até a contratação (no máximo `tolerancia_dias` antes);
-    senão a pd_originacao informada; senão NaN."""
-    K = casa(ops.cnpj, base)
-    X = pd.DataFrame(dict(i=np.arange(len(ops)), cnpj=K.cnpj_kmv.values, data=pd.to_datetime(ops.data_contratacao).values.astype('datetime64[ns]'))).sort_values('data').astype({'cnpj': str})
-    out = np.full(len(ops), np.nan); fonte = np.array([''] * len(ops), dtype=object)
+def pd_grupo(ck, emissor, suporte, base):
+    """(PD 12m, curva) da referência de grupo, pela regra das curvas de crédito (aplicacoes/curvas.py): suporte forte = controladora; moderado = controladora piorada em 1 grau da escala mestra
+    (a curva de crédito do próprio emissor, quando existe, já é essa)."""
+    if suporte != 'moderado': return pd_mercado(ck, base)
+    cum = base.curvas.get(emissor)
+    if cum is not None and not np.isnan(cum).all():
+        cum = np.array(cum, float); ok = ~np.isnan(cum); cum[~ok] = np.interp(VERT[~ok], VERT[ok], cum[ok]); return float(acumulada(1.0, cum)), cum
+    import migracao
+    esc = migracao.carrega_escala(); g = migracao.edf_para_grau(np.array([base.edf[ck]]), esc)[0]; i = min(list(esc.grau).index(g) + 1, len(esc) - 1)
+    p = max(float(esc.pd_ref.iloc[i]), float(base.edf[ck])); return p, curva_de_pd12(p)
+
+def serie_sicr(ops, base, tolerancia_dias=200):
+    """Par de PDs da mesma série para o SICR (índice de `ops`): pd_originacao, fonte_pd_originacao, pd_atual_sicr, serie_sicr ('EDF KMV' | 'PD interna' | '').
+    EDF KMV: originação no painel trimestral (último trimestre até a contratação, no máximo `tolerancia_dias` antes) e atual na rodada da data-base, da companhia casada (no grupo, a controladora,
+    sem a penalidade de grau, que é de nível). Sem painel na contratação: pd_originacao informada × pd_interna_12m. Sem um dos pares, não há comparação."""
+    K = casa(ops.cnpj, base); n = len(ops)
+    X = pd.DataFrame(dict(i=np.arange(n), cnpj=K.cnpj_kmv.values, data=pd.to_datetime(ops.data_contratacao).values.astype('datetime64[ns]'))).sort_values('data').astype({'cnpj': str})
+    painel = np.full(n, np.nan)
     if len(base.painel):
-        P = base.painel.assign(data=base.painel.data.astype('datetime64[ns]'), cnpj=base.painel.cnpj.astype(str)).rename(columns={'data': 'dt_painel'}).sort_values('dt_painel')
-        m = pd.merge_asof(X, P, left_on='data', right_on='dt_painel', by='cnpj', direction='backward')
+        Q = base.painel.assign(data=base.painel.data.astype('datetime64[ns]'), cnpj=base.painel.cnpj.astype(str)).rename(columns={'data': 'dt_painel'}).sort_values('dt_painel')
+        m = pd.merge_asof(X, Q, left_on='data', right_on='dt_painel', by='cnpj', direction='backward')
         ok = (m.EDF.notna() & ((m.data - m.dt_painel).dt.days <= tolerancia_dias)).values
-        i = m.i.values[ok]; out[i] = m.EDF.values[ok]
-        fonte[i] = np.where(K.casamento.values[i] == 'grupo', 'histórico KMV da controladora (EDF do painel trimestral)', 'histórico KMV (EDF do painel trimestral)')
-    inf = pd.to_numeric(ops.pd_originacao, errors='coerce').values; usa = np.isnan(out) & ~np.isnan(inf)
-    out[usa] = inf[usa]; fonte[usa] = 'pd_originacao informada'
-    return out, fonte
+        painel[m.i.values[ok]] = m.EDF.values[ok]
+    atual = np.array([float(base.edf[c]) if c else np.nan for c in K.cnpj_kmv])
+    inf = pd.to_numeric(ops.pd_originacao, errors='coerce').values.astype(float); inter = pd.to_numeric(ops.pd_interna_12m, errors='coerce').values.astype(float)
+    mkt = ~np.isnan(painel) & ~np.isnan(atual); intr = ~mkt & ~np.isnan(inf) & ~np.isnan(inter)
+    po = np.where(mkt, painel, inf)
+    fonte = np.where(mkt, np.where(K.casamento.values == 'grupo', 'EDF do painel KMV da controladora', 'EDF do painel KMV'), np.where(np.isnan(inf), '', 'pd_originacao informada'))
+    return pd.DataFrame(dict(pd_originacao=po, fonte_pd_originacao=fonte, pd_atual_sicr=np.where(mkt, atual, np.where(intr, inter, np.nan)),
+                             serie_sicr=np.where(mkt, 'EDF KMV', np.where(intr, 'PD interna', ''))), index=ops.index)
 
 def pd_referencia(ops, base, prioridade='interna'):
-    """DataFrame (índice de `ops`): casamento, cnpj_kmv, pd_usada, fonte_pd, pd_alternativa, fonte_pd_alternativa, pd_mercado (KMV, NaN se não há), pd_interna,
+    """DataFrame (índice de `ops`): casamento, cnpj_kmv, suporte, pd_usada, fonte_pd, pd_alternativa, fonte_pd_alternativa, pd_mercado (KMV, NaN se não há), pd_interna,
     cum (PD acumulada em VERT da PD usada), ultimo_recurso (bool)."""
     if prioridade not in PRIORIDADES: raise ValueError(f'prioridade_pd deve ser {" ou ".join(PRIORIDADES)} (veio "{prioridade}")')
     c = cnpj14(ops.cnpj).values; K = casa(ops.cnpj, base); st = ops.setor.fillna('').map(chave_setor).values if 'setor' in ops else np.array([''] * len(ops))
@@ -145,8 +173,9 @@ def pd_referencia(ops, base, prioridade='interna'):
     rows = []
     for k in range(len(ops)):
         casamento, ck = K.casamento.iloc[k], K.cnpj_kmv.iloc[k]; op = []       # (pd, fonte, curva), na ordem de prioridade
-        pm, cum_m = pd_mercado(ck, base) if ck else (np.nan, None); ped = inter[k]
-        if ck: op.append((pm, FONTE_SUPORTE if casamento == 'grupo' else FONTE_KMV, cum_m))
+        ped = inter[k]; sup = K.suporte.iloc[k]
+        pm, cum_m = (pd_grupo(ck, K.emissor.iloc[k], sup, base) if casamento == 'grupo' else pd_mercado(ck, base)) if ck else (np.nan, None)
+        if ck: op.append((pm, FONTE_KMV if casamento != 'grupo' else FONTE_SUPORTE + (', 1 grau pior' if sup == 'moderado' else ''), cum_m))
         if not np.isnan(ped): op.insert(0 if prioridade == 'interna' else len(op), (float(ped), FONTE_INTERNA, curva_de_pd12(ped)))
         if not op:
             g = rating[k] if c[k] and rating[k] in layout.GRAUS else ''; p, fonte = np.nan, ''
@@ -159,6 +188,6 @@ def pd_referencia(ops, base, prioridade='interna'):
             if np.isnan(p): p, fonte = med_all, FONTE_NENHUMA
             op.append((p, fonte, curva_de_pd12(p)))
         p, fonte, cum = op[0]; alt = op[1] if len(op) > 1 else (np.nan, '', None)
-        rows.append(dict(casamento=casamento, cnpj_kmv=ck, pd_usada=p, fonte_pd=fonte, pd_alternativa=alt[0], fonte_pd_alternativa=alt[1], pd_mercado=pm, pd_interna=ped, cum=cum,
+        rows.append(dict(casamento=casamento, cnpj_kmv=ck, suporte=sup, pd_usada=p, fonte_pd=fonte, pd_alternativa=alt[0], fonte_pd_alternativa=alt[1], pd_mercado=pm, pd_interna=ped, cum=cum,
                          ultimo_recurso=(fonte == FONTE_NENHUMA)))
     return pd.DataFrame(rows, index=ops.index)

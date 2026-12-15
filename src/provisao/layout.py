@@ -30,6 +30,7 @@ COLUNAS = [
     ('dias_atraso', 'número', False, 'Dias de atraso na data-base', 'inteiro >= 0; padrão 0'),
     ('reestruturado_dificuldade_financeira', 'booleano', False, 'Reestruturação por dificuldade financeira do tomador: estágio 3, ativo com problema de recuperação de crédito', 'sim/não, 1/0; padrão não'),
     ('renegociado_comercial', 'booleano', False, 'Renegociação comercial, sem dificuldade financeira: não muda o estágio por si só', 'sim/não, 1/0; padrão não'),
+    ('falencia', 'booleano', False, 'Falência decretada do devedor (Res. BCB 352, art. 77): provisão de 100%; a situação FALIDA no cadastro da CVM também é usada', 'sim/não, 1/0; padrão não'),
     ('carteira_bcb', 'texto', False, 'Carteira da Res. BCB 352/2023 (define o piso do estágio 3)', ' | '.join(CARTEIRAS) + '; padrão: parâmetro carteira.padrao'),
     ('pd_interna_12m', 'número', False, 'PD de 12 meses do modelo interno do banco', 'fração, (0, 1]'),
     ('rating_interno', 'texto', False, 'Rating interno; se for G1..G9 (escala mestra do KMV), entra no fallback de PD', 'texto livre'),
@@ -92,7 +93,7 @@ def valida(df, data_base=None):
     df['dias_atraso'] = df.dias_atraso.fillna(0); erro('dias_atraso negativo ou não inteiro', (df.dias_atraso < 0) | (df.dias_atraso != df.dias_atraso.round()))
     df['limite_nao_utilizado'] = df.limite_nao_utilizado.fillna(0.0)
     erro('estagio_atual fora de {1, 2, 3}', ~df.estagio_atual.isin(ESTAGIOS) & df.estagio_atual.notna())
-    for c in ('reestruturado_dificuldade_financeira', 'renegociado_comercial'):
+    for c in ('reestruturado_dificuldade_financeira', 'renegociado_comercial', 'falencia'):
         r = df[c].astype(str).str.strip().str.lower().str.replace(r'\.0$', '', regex=True).where(df[c].notna(), ''); erro(f'{c} deve ser sim/não (ou 1/0)', ~r.isin(_SIM | _NAO)); df[c] = r.isin(_SIM)
     ri = df.rating_interno.astype(str).str.strip().str.upper().where(~vazio(df.rating_interno), ''); df['rating_interno'] = ri
     if E: raise ValueError('layout inválido:\n- ' + '\n- '.join(E))
@@ -116,14 +117,14 @@ def template_xlsx(params_df, exemplos=None):
 
 def exemplo_linhas():
     """10 operações FICTÍCIAS (CNPJs de exemplo, não correspondem a empresas) cobrindo os três tipos de amortização e os casos de estágio."""
-    L = [('EX001', '11.111.111/0001-11', 'Empresa Exemplo Alfa S.A.', 'Energia Elétrica', 'capital_de_giro', '2025-03-10', '2028-03-10', 'bullet', 5_000_000, 0.145, 0, None, None, 'sem_garantia', None, 0, 'não', 'não', 'C3', 0.020, 'G5', 0.015, 1),
-         ('EX002', '11.111.111/0001-11', 'Empresa Exemplo Alfa S.A.', 'Energia Elétrica', 'financiamento', '2024-06-20', '2031-06-20', 'sac', 12_000_000, 0.130, 0, None, 0.30, 'imoveis', 20_000_000, 0, 'não', 'não', 'C2', 0.020, 'G5', 0.015, 1),
-         ('EX003', '22.222.222/0001-22', 'Empresa Exemplo Beta Ltda.', 'Comércio (Atacado e Varejo)', 'capital_de_giro', '2025-08-01', '2027-08-01', 'price', 3_000_000, 0.180, 500_000, 0.5, None, 'recebiveis', 1_500_000, 0, 'não', 'não', 'C3', 0.050, 'G7', 0.050, 1),
-         ('EX004', '22.222.222/0001-22', 'Empresa Exemplo Beta Ltda.', 'Comércio (Atacado e Varejo)', 'conta_garantida', '2025-11-01', '2026-12-31', 'bullet', 800_000, 0.220, 200_000, None, None, 'aval_fianca', None, 35, 'não', 'não', 'C4', 0.050, 'G7', 0.050, 2),
-         ('EX005', '33.333.333/0001-33', 'Empresa Exemplo Gama S.A.', 'Construção Civil', 'financiamento', '2023-02-15', '2029-02-15', 'price', 20_000_000, 0.120, 0, None, None, 'imoveis', 35_000_000, 0, 'não', 'sim', 'C2', 0.040, 'G6', 0.020, 2),
-         ('EX006', '33.333.333/0001-33', 'Empresa Exemplo Gama S.A.', 'Construção Civil', 'capital_de_giro', '2024-09-05', '2027-09-05', 'bullet', 4_000_000, 0.160, 0, None, None, 'sem_garantia', None, 95, 'não', 'não', 'C4', 0.040, 'G6', 0.020, 3),
-         ('EX007', '44.444.444/0001-44', 'Empresa Exemplo Delta S.A.', 'Metalurgia e Siderurgia', 'cce_adiantamento', '2026-01-10', '2027-01-10', 'bullet', 6_500_000, 0.110, 0, None, None, 'sem_garantia', None, 0, 'não', 'não', 'C3', None, None, None, 1),
-         ('EX008', '55.555.555/0001-55', 'Empresa Exemplo Épsilon Ltda.', '', 'desconto_recebiveis', '2026-06-01', '2027-06-01', 'bullet', 1_200_000, 0.200, 0, None, None, 'recebiveis', 1_400_000, 0, 'não', 'não', None, None, None, None, None),
-         ('EX009', '66.666.666/0001-66', 'Empresa Exemplo Zeta S.A.', 'Agricultura (Açúcar, Álcool e Cana)', 'financiamento', '2022-04-01', '2032-04-01', 'sac', 30_000_000, 0.095, 2_000_000, 0.5, None, 'veiculos_equipamentos', 25_000_000, 10, 'não', 'não', 'C1', 0.015, 'G4', 0.012, 1),
-         ('EX010', '77.777.777/0001-77', 'Empresa Exemplo Eta S.A.', 'Têxtil e Vestuário', 'capital_de_giro', '2024-12-01', '2027-12-01', 'price', 2_500_000, 0.210, 0, None, 0.65, 'sem_garantia', None, 130, 'sim', 'não', 'C5', 0.300, 'G9', 0.200, 3)]
+    L = [('EX001', '11.111.111/0001-11', 'Empresa Exemplo Alfa S.A.', 'Energia Elétrica', 'capital_de_giro', '2025-03-10', '2028-03-10', 'bullet', 5_000_000, 0.145, 0, None, None, 'sem_garantia', None, 0, 'não', 'não', 'não', 'C3', 0.020, 'G5', 0.015, 1),
+         ('EX002', '11.111.111/0001-11', 'Empresa Exemplo Alfa S.A.', 'Energia Elétrica', 'financiamento', '2024-06-20', '2031-06-20', 'sac', 12_000_000, 0.130, 0, None, 0.30, 'imoveis', 20_000_000, 0, 'não', 'não', 'não', 'C2', 0.020, 'G5', 0.015, 1),
+         ('EX003', '22.222.222/0001-22', 'Empresa Exemplo Beta Ltda.', 'Comércio (Atacado e Varejo)', 'capital_de_giro', '2025-08-01', '2027-08-01', 'price', 3_000_000, 0.180, 500_000, 0.5, None, 'recebiveis', 1_500_000, 0, 'não', 'não', 'não', 'C3', 0.050, 'G7', 0.050, 1),
+         ('EX004', '22.222.222/0001-22', 'Empresa Exemplo Beta Ltda.', 'Comércio (Atacado e Varejo)', 'conta_garantida', '2025-11-01', '2026-12-31', 'bullet', 800_000, 0.220, 200_000, None, None, 'aval_fianca', None, 35, 'não', 'não', 'não', 'C4', 0.050, 'G7', 0.050, 2),
+         ('EX005', '33.333.333/0001-33', 'Empresa Exemplo Gama S.A.', 'Construção Civil', 'financiamento', '2023-02-15', '2029-02-15', 'price', 20_000_000, 0.120, 0, None, None, 'imoveis', 35_000_000, 0, 'não', 'sim', 'não', 'C2', 0.040, 'G6', 0.020, 2),
+         ('EX006', '33.333.333/0001-33', 'Empresa Exemplo Gama S.A.', 'Construção Civil', 'capital_de_giro', '2024-09-05', '2027-09-05', 'bullet', 4_000_000, 0.160, 0, None, None, 'sem_garantia', None, 95, 'não', 'não', 'não', 'C4', 0.040, 'G6', 0.020, 3),
+         ('EX007', '44.444.444/0001-44', 'Empresa Exemplo Delta S.A.', 'Metalurgia e Siderurgia', 'cce_adiantamento', '2026-01-10', '2027-01-10', 'bullet', 6_500_000, 0.110, 0, None, None, 'sem_garantia', None, 0, 'não', 'não', 'não', 'C3', None, None, None, 1),
+         ('EX008', '55.555.555/0001-55', 'Empresa Exemplo Épsilon Ltda.', '', 'desconto_recebiveis', '2026-06-01', '2027-06-01', 'bullet', 1_200_000, 0.200, 0, None, None, 'recebiveis', 1_400_000, 0, 'não', 'não', 'não', None, None, None, None, None),
+         ('EX009', '66.666.666/0001-66', 'Empresa Exemplo Zeta S.A.', 'Agricultura (Açúcar, Álcool e Cana)', 'financiamento', '2022-04-01', '2032-04-01', 'sac', 30_000_000, 0.095, 2_000_000, 0.5, None, 'veiculos_equipamentos', 25_000_000, 10, 'não', 'não', 'não', 'C1', 0.015, 'G4', 0.012, 1),
+         ('EX010', '77.777.777/0001-77', 'Empresa Exemplo Eta S.A.', 'Têxtil e Vestuário', 'capital_de_giro', '2024-12-01', '2027-12-01', 'price', 2_500_000, 0.210, 0, None, 0.65, 'sem_garantia', None, 130, 'sim', 'não', 'não', 'C5', 0.300, 'G9', 0.200, 3)]
     return pd.DataFrame(L, columns=NOMES)

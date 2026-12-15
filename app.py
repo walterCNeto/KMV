@@ -903,7 +903,7 @@ with tabs[11]:
             except Exception as e: st.error(f'Não foi possível calcular a provisão ({type(e).__name__}: {e}).'); X_ = None
             if X_ is not None:
                 R, RS, avisos, simulada, dt_kmv = X_['R'], X_['RS'], X_['avisos'], X_['simulada'], X_['data']
-                if simulada: st.warning('**BASE SIMULADA**: nenhuma operação é real. Mistura companhias reais da amostra do KMV (CNPJ exato, filiais e subsidiárias), empresas fictícias sem ações e operações sem CNPJ. PDs internas, saldos, atrasos e datas são sorteados e calibrados (semente fixa): não servem de evidência sobre a frequência de SICR.')
+                if simulada: st.warning('**BASE SIMULADA**: nenhuma operação é real. Mistura companhias reais da amostra do KMV (CNPJ exato, filiais e subsidiárias), empresas fictícias sem ações e operações sem CNPJ. PDs internas, saldos, atrasos e datas são sorteados (semente fixa); só os atrasos são dosados.')
                 for a in avisos: (st.warning if 'sem identificação' in a or 'descontinuada' in a else st.caption)(a)
                 regra = {'interna': 'prevalece a **PD interna** (modelo do banco); a EDF é desafiante e alimenta o SICR', 'mercado': 'prevalece a **PD de mercado** (EDF do KMV); a PD interna é a alternativa'}[X_['prioridade']]
                 st.info(f'Regra ativa `prioridade_pd = {X_["prioridade"]}`: {regra}.')
@@ -923,11 +923,11 @@ with tabs[11]:
                 st.dataframe(RS.rename(columns={'estagio': 'Estágio', 'operacoes': 'Operações', 'ead': 'EAD (R$)', 'provisao': 'Provisão (R$)', 'cobertura': 'Cobertura'}).style.format(
                     {'EAD (R$)': '{:,.0f}', 'Provisão (R$)': '{:,.0f}', 'Cobertura': '{:.2%}', 'Operações': '{:.0f}'}, decimal=',', thousands='.', na_rep='–'), hide_index=True, width='stretch')
                 st.markdown('**Por operação**')
-                cols_op = ['id_operacao', 'razao_social', 'casamento', 'estagio', 'motivo_estagio', 'estagio_interno', 'estagio_atual', 'ead', 'pd_usada', 'fonte_pd', 'pd_alternativa', 'fonte_pd_alternativa', 'pd_originacao', 'lgd',
+                cols_op = ['id_operacao', 'razao_social', 'casamento', 'estagio', 'motivo_estagio', 'estagio_interno', 'estagio_atual', 'ead', 'pd_usada', 'fonte_pd', 'pd_alternativa', 'fonte_pd_alternativa', 'pd_originacao', 'pd_atual_sicr', 'serie_sicr', 'falencia', 'lgd',
                            'prazo_meses', 'provisao', 'cobertura', 'meses_inadimplencia', 'piso_pct', 'piso_aplicado', 'suporte_grupo', 'sem_identificacao', 'pd_ultimo_recurso', 'alertas']
                 est_f = st.multiselect('Filtrar estágio', [1, 2, 3], default=[1, 2, 3], key='prov_est')
                 T_ = R[R.estagio.isin(est_f)][cols_op]
-                st.dataframe(T_.style.format({'ead': '{:,.0f}', 'provisao': '{:,.0f}', 'pd_usada': '{:.2%}', 'pd_alternativa': '{:.2%}', 'pd_originacao': '{:.2%}', 'lgd': '{:.1%}', 'cobertura': '{:.2%}', 'piso_pct': '{:.1%}',
+                st.dataframe(T_.style.format({'ead': '{:,.0f}', 'provisao': '{:,.0f}', 'pd_usada': '{:.2%}', 'pd_alternativa': '{:.2%}', 'pd_originacao': '{:.2%}', 'pd_atual_sicr': '{:.2%}', 'lgd': '{:.1%}', 'cobertura': '{:.2%}', 'piso_pct': '{:.1%}',
                                                 'meses_inadimplencia': '{:.0f}', 'estagio_atual': '{:.0f}'}, decimal=',', thousands='.', na_rep='–'), hide_index=True, width='stretch', height=360)
                 with st.expander('Diagnóstico do estágio 2: lifetime × 12 meses'):
                     DG = prov_ecl.diagnostico_estagio2(R)
@@ -952,9 +952,9 @@ with tabs[11]:
                 SA = R[R.sicr_antecipado_mercado]
                 if len(SA) == 0: st.caption('Nenhuma operação.')
                 else:
-                    st.dataframe(SA[['id_operacao', 'razao_social', 'estagio_interno', 'pd_originacao', 'pd_mercado', 'ead', 'provisao']].rename(columns={'id_operacao': 'Operação', 'razao_social': 'Razão social',
-                                 'estagio_interno': 'Estágio (interno)', 'pd_originacao': 'PD originação', 'pd_mercado': 'EDF 12m', 'ead': 'EAD (R$)', 'provisao': 'Provisão (R$)'}).style.format(
-                        {'PD originação': '{:.2%}', 'EDF 12m': '{:.2%}', 'EAD (R$)': '{:,.0f}', 'Provisão (R$)': '{:,.0f}', 'Estágio (interno)': '{:.0f}'}, decimal=',', thousands='.', na_rep='–'), hide_index=True, width='stretch')
+                    st.dataframe(SA[['id_operacao', 'razao_social', 'estagio_interno', 'pd_originacao', 'pd_atual_sicr', 'ead', 'provisao']].rename(columns={'id_operacao': 'Operação', 'razao_social': 'Razão social',
+                                 'estagio_interno': 'Estágio (interno)', 'pd_originacao': 'PD originação', 'pd_atual_sicr': 'EDF atual', 'ead': 'EAD (R$)', 'provisao': 'Provisão (R$)'}).style.format(
+                        {'PD originação': '{:.2%}', 'EDF atual': '{:.2%}', 'EAD (R$)': '{:,.0f}', 'Provisão (R$)': '{:,.0f}', 'Estágio (interno)': '{:.0f}'}, decimal=',', thousands='.', na_rep='–'), hide_index=True, width='stretch')
                 st.markdown('**Universo de mercado fora da carteira** (companhias do KMV que não são tomadoras na base; informativo, fora da provisão)')
                 FC = X_['fora']; c1_, c2_ = st.columns([1, 3])
                 ordem = c1_.selectbox('Ordenar por', ['EDF', 'Piora na semana'], key='prov_fora_ordem')
