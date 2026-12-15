@@ -104,8 +104,8 @@ def test_calculadora_de_marcacao():
     at.checkbox(key='mc_pulv').check().run(); assert not at.exception, at.exception
 
 
-def test_botoes_do_artigo():
-    """O botão do artigo no topo existe e é primário, e o app carrega sem exceção."""
+def test_botao_do_relatorio():
+    """O botão do relatório semanal no topo existe e é primário, e o app carrega sem exceção."""
     at = _app(); bt = {getattr(b, 'key', None): b for b in at.get('download_button')}
-    assert 'dl_artigo_topo' in bt and 'dl_artigo' not in bt, list(bt)
-    assert bt['dl_artigo_topo'].proto.type == 'primary'
+    assert 'dl_relatorio_topo' in bt and 'dl_artigo_topo' not in bt, list(bt)
+    assert bt['dl_relatorio_topo'].proto.type == 'primary'

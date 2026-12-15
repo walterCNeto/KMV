@@ -1,4 +1,4 @@
-"""Testes do bloco A: correção de quantidade (A1) e macros do artigo (A2)."""
+"""Testes do bloco A: correção de quantidade (A1) e macros do relatório semanal (A2)."""
 import glob, math, os, re, subprocess, sys, pandas as pd, pytest
 BASE = os.path.join(os.path.dirname(__file__), '..'); HIST = os.path.join(BASE, 'saida', 'historico')
 pytestmark = pytest.mark.skipif(not glob.glob(os.path.join(HIST, 'resultado_*.csv')), reason='sem histórico')
@@ -22,18 +22,18 @@ def test_correcao_quantidade_yahoo():
     assert not R.loc[R['flags'].fillna('').str.contains(FL, regex=False)].index.str.endswith('11').any()
 
 def test_macros_so_letras_sem_colisao(tmp_path):
-    r = subprocess.run([sys.executable, os.path.join(BASE, 'artigo', 'tabelas.py'), '--out', str(tmp_path)], capture_output=True, text=True, encoding='utf-8')
+    r = subprocess.run([sys.executable, os.path.join(BASE, 'relatorio', 'tabelas.py'), '--out', str(tmp_path)], capture_output=True, text=True, encoding='utf-8')
     assert r.returncode == 0, r.stderr[-2000:]
     nomes = re.findall(r'\\newcommand\{\\(\w+)\}', open(tmp_path / 'tex' / 'stats.tex', encoding='utf-8').read())
     assert nomes and len(nomes) == len(set(nomes)) and all(re.fullmatch(r'[A-Za-z]+', n) for n in nomes)
-    tx = open(os.path.join(BASE, 'artigo', 'artigo.tex'), encoding='utf-8').read()
+    tx = open(os.path.join(BASE, 'relatorio', 'relatorio.tex'), encoding='utf-8').read()
     usados = set(re.findall(r'\\(st[A-Z][A-Za-z]*)', tx)); assert usados <= set(nomes), usados - set(nomes)
 
 
 def test_pds_em_percentual(tmp_path):
     """Macros e tabelas de PD saem em % pt-BR (virgula, barra+%); DD continua com 3 casas."""
     B = chr(92); PC = B + '%'
-    r = subprocess.run([sys.executable, os.path.join(BASE, 'artigo', 'tabelas.py'), '--out', str(tmp_path)], capture_output=True, text=True, encoding='utf-8')
+    r = subprocess.run([sys.executable, os.path.join(BASE, 'relatorio', 'tabelas.py'), '--out', str(tmp_path)], capture_output=True, text=True, encoding='utf-8')
     assert r.returncode == 0, r.stderr[-2000:]
     st = open(tmp_path / 'tex' / 'stats.tex', encoding='utf-8').read()
     for m in ('MedPdRn', 'MediaPdRn', 'MedRnConh', 'MedRnDemais', 'LimPdZero', 'LimPdMeio'):
@@ -53,7 +53,7 @@ NOVAS_MACROS = ('ApAlfa', 'ApBeta', 'ApLgdQuiro', 'ApLiqDI', 'ApConsMed', 'ApBtC
 
 
 def _gera(tmp_path):
-    r = subprocess.run([sys.executable, os.path.join(BASE, 'artigo', 'tabelas.py'), '--out', str(tmp_path)], capture_output=True, text=True, encoding='utf-8')
+    r = subprocess.run([sys.executable, os.path.join(BASE, 'relatorio', 'tabelas.py'), '--out', str(tmp_path)], capture_output=True, text=True, encoding='utf-8')
     assert r.returncode == 0, r.stderr[-2000:]
     return open(tmp_path / 'tex' / 'stats.tex', encoding='utf-8').read()
 
@@ -72,16 +72,39 @@ def test_aplicacao_macros_e_tabelas(tmp_path):
     d = open(tmp_path / 'tex' / 'tab_distribuicao.tex', encoding='utf-8').read(); assert 'Total' in d and '(6g)' in d and '(D)' in d
 
 
-def test_artigo_aplicacao_estilo_e_referencias():
-    """O texto cita todas as obras da bibliografia e só elas, usa as macros novas, não tem 'calibração' e não digita os números da aplicação."""
-    tx = open(os.path.join(BASE, 'artigo', 'artigo.tex'), encoding='utf-8').read()
+RL_TABELAS = ('tab_rl_graus', 'tab_rl_setores', 'tab_rl_top20', 'tab_rl_pioras', 'tab_rl_melhoras', 'tab_rl_eventos', 'tab_rl_curvas', 'tab_rl_default', 'tab_rl_alerta', 'tab_rl_desvios', 'tab_rl_fontes', 'tab_rl_coleta')
+RL_MACROS = ('RlFraseRef', 'RlNComp', 'RlNPioraram', 'RlNMelhoraram', 'RlPiorUm', 'RlPiorUmTk', 'RlMelhorUm', 'RlMedPdRw', 'RlMedEdf', 'RlNGrauAlto', 'RlMaiorDesvio', 'RlNFontes', 'RlNContingencia')
+
+
+@pytest.mark.skipif(not glob.glob(os.path.join(HIST, 'marcacao_*.csv')), reason='sem saídas da aplicação')
+def test_relatorio_macros_e_tabelas(tmp_path):
+    """Macros \\stRl... e tabelas do relatório existem, e nenhuma tabela passa de 25 linhas de dados."""
+    st = _gera(tmp_path)
+    nomes = set(re.findall(r'\\newcommand\{\\st(\w+)\}', st))
+    for m in RL_MACROS: assert m in nomes, m
+    for t in RL_TABELAS:
+        f = tmp_path / 'tex' / f'{t}.tex'; assert f.exists() and f.stat().st_size > 100, t
+    for f in (tmp_path / 'tex').glob('tab_*.tex'):
+        linhas = [l for l in f.read_text(encoding='utf-8').splitlines() if l.rstrip().endswith('\\\\') and not l.startswith(('\\toprule', '\\midrule'))]
+        if f.stem.startswith('tab_rl_') or f.stem in ('tab_distribuicao', 'tab_pla', 'tab_cons_pu'): assert len(linhas) <= 26, (f.name, len(linhas))
+
+
+def test_relatorio_estilo_e_referencias():
+    """O texto cita só obras da bibliografia e todas as da bibliografia, não tem 'calibração', não digita decimais nem usa dois-pontos ligando orações; o PDF, se existir, tem menos de 40 páginas."""
+    tx = open(os.path.join(BASE, 'relatorio', 'relatorio.tex'), encoding='utf-8').read()
     itens = set(re.findall(r'\\bibitem\[[^\]]*\]\{(\w+)\}', tx)); corpo = tx.split(r'\begin{thebibliography}')[0]
     citados = {k.strip() for c in re.findall(r'\\cite[pt]?\*?(?:\[[^\]]*\])*\{([^}]*)\}', corpo) for k in c.split(',')}
     assert citados <= itens, citados - itens
-    assert {'hull2004', 'huang2012', 'cpc46', 'ifrs13', 'jarque2017', 'mileo2011', 'rato2017', 'santos2009'} <= citados
+    assert itens <= citados, itens - citados
     assert 'calibração' not in tx.lower()
-    sec = tx[tx.index(r'\section{Aplicação ao crédito privado'):tx.index(r'\section{Limitações}')]
-    assert len(re.findall(r'\\stAp[A-Za-z]+', sec)) > 100
-    prosa = re.sub(r'\\(?:begin|end)\{equation\}.*?\\end\{equation\}|\$[^$]*\$|\\(?:input|includegraphics|label|ref|cite[pt]|caption|st\w+)(?:\[[^\]]*\])?\{[^}]*\}', ' ', sec, flags=re.S)
-    assert not re.findall(r'(?<![\w.])\d+[,.]\d+', prosa), re.findall(r'(?<![\w.])\d+[,.]\d+', prosa)       # nenhum decimal digitado
-    assert ':' not in re.sub(r'\\section\{[^}]*\}', ' ', prosa), 'dois-pontos ligando orações na seção de aplicação'
+    assert tx.count(r'\section{') >= 5 and r'\section{Sumário executivo}' in tx and r'\section{Fundamentos teóricos}' in tx
+    prosa = re.sub(r'\\(?:begin|end)\{equation\}.*?\\end\{equation\}|\$[^$]*\$|\\(?:input|includegraphics|label|ref|eqref|cite[pt]?|caption|st\w+)(?:\[[^\]]*\])?\{[^}]*\}', ' ', corpo, flags=re.S)
+    prosa = prosa.split(r'\begin{document}')[1]
+    assert not re.findall(r'(?<![\w.])\d+[,.]\d+', prosa), re.findall(r'(?<![\w.])\d+[,.]\d+', prosa)
+    assert ':' not in re.sub(r'\\section\{[^}]*\}', ' ', prosa), 'dois-pontos ligando orações'
+    assert not re.search(r'(?:^|[.!?]\s+)(Mas|Porém|Contudo|Todavia|Entretanto)\b', prosa)
+    pdf = os.path.join(BASE, 'saida', 'relatorio', 'KMV_B3_relatorio.pdf')
+    if os.path.exists(pdf):
+        import shutil
+        if shutil.which('pdfinfo'):
+            n = int(re.search(r'Pages:\s+(\d+)', subprocess.run(['pdfinfo', pdf], capture_output=True, text=True).stdout).group(1)); assert 0 < n < 40, n

@@ -1,7 +1,7 @@
 """Pipeline completo Merton/KMV B3. Uso (na pasta do repo):
     pip install -r requirements.txt
-    python run_all.py [--artigo]
-Gera saida/KMV_B3_<data>.xlsx; com --artigo, também o PDF saida/artigo/KMV_B3_artigo.pdf (artigo/gerar_artigo.py)."""
+    python run_all.py [--relatorio]
+Gera saida/KMV_B3_<data>.xlsx; com --relatorio, também o PDF saida/relatorio/KMV_B3_relatorio.pdf (relatorio/gerar_relatorio.py)."""
 import datetime as dt, glob, io, json, os, shutil, subprocess, sys, time, urllib.error, urllib.request, zipfile
 import pandas as pd, yfinance as yf
 
@@ -244,7 +244,7 @@ subprocess.run([sys.executable, os.path.join(BASE, 'src', 'relatorio.py'), WORK,
 _f = os.path.join(HIST, 'ultima_falha.txt')
 if os.path.exists(_f): os.remove(_f)  # rodada boa: apaga o aviso de falha anterior
 
-# 6) Artigo em PDF (opcional): não interrompe o pipeline se falhar
-if '--artigo' in sys.argv:
-    r = subprocess.run([sys.executable, os.path.join(BASE, 'artigo', 'gerar_artigo.py'), '--data', ult])
-    if r.returncode != 0: print('AVISO: geração do artigo falhou (código', r.returncode, '); o restante da rodada está salvo.')
+# 6) Relatório semanal em PDF (opcional): não interrompe o pipeline se falhar
+if '--relatorio' in sys.argv:
+    r = subprocess.run([sys.executable, os.path.join(BASE, 'relatorio', 'gerar_relatorio.py'), '--data', ult])
+    if r.returncode != 0: print('AVISO: geração do relatório falhou (código', r.returncode, '); o restante da rodada está salvo.')

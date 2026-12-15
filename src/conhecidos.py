@@ -1,4 +1,4 @@
-"""Casos conhecidos de RJ/estresse (grupo de referência da verificação de consistência). Fonte única, usada por relatorio.py, app.py e artigo/."""
+"""Casos conhecidos de RJ/estresse (grupo de referência da verificação de consistência). Fonte única, usada por relatorio.py, app.py e relatorio/."""
 import os, pandas as pd
 
 DEFAULTS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'saida', 'historico', 'defaults.csv')

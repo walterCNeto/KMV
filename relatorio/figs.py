@@ -1,4 +1,4 @@
-"""Figuras do artigo Merton/KMV B3 (cinza, serifada). Uso: python figs.py [--data AAAA-MM-DD]
+"""Figuras do relatório Merton/KMV B3 (cinza, serifada). Uso: python figs.py [--data AAAA-MM-DD]
 Também importado por app.py (ficha_fig): as funções não dependem de variáveis globais."""
 import os, json, numpy as np, pandas as pd
 import matplotlib; matplotlib.use('Agg')
@@ -48,7 +48,7 @@ def serie_V(e, S, P, data, r):
     Et = e.E * p.close.values / p.close.values[-1]
     return p.date.values, inv_V(Et, e.DP, e.sigma_V, r), True
 
-def painel_dd(ax, t_obs, V_obs, V0, D, s, mu, pd_lbl, dd, t0, esc, horizonte=365, dens_w=0.42, legenda=True, estilo='artigo'):
+def painel_dd(ax, t_obs, V_obs, V0, D, s, mu, pd_lbl, dd, t0, esc, horizonte=365, dens_w=0.42, legenda=True, estilo='relatorio'):
     """Trajetória observada, difusão até T=1 e densidade de V_T deitada no horizonte."""
     f, un = esc
     T1 = t0 + np.timedelta64(horizonte, 'D')
@@ -96,7 +96,7 @@ def painel_dd(ax, t_obs, V_obs, V0, D, s, mu, pd_lbl, dd, t0, esc, horizonte=365
         ax.figure.legend(h, l, loc='upper center', ncol=4, fontsize=7, handlelength=2.2, bbox_to_anchor=(0.5, 1.0))
     elif legenda: ax.legend(loc='upper left', fontsize=6.8, ncol=2, handlelength=2.2)
 
-def painel_payoff(ax, V0, D, s, mu, esc, estilo='artigo'):
+def painel_payoff(ax, V0, D, s, mu, esc, estilo='relatorio'):
     f, un = esc
     mT, sT = np.log(V0) + (mu - .5 * s * s), s
     xmax = max(2.2 * D, np.exp(mT + 2.5 * sT), 1.3 * V0)
@@ -117,10 +117,10 @@ def painel_payoff(ax, V0, D, s, mu, esc, estilo='artigo'):
     ax.set_xlabel(f'$V_T$ ({un})'); ax.set_ylabel(f'Payoff no vencimento ({un})')
     if estilo == 'app': _eixos_br(ax.xaxis, ax.yaxis)
 
-def ficha_fig(e, S, P, data, r, medida='RW', estilo='artigo'):
+def ficha_fig(e, S, P, data, r, medida='RW', estilo='relatorio'):
     """Ficha de uma companhia: painel de difusão de V (esquerda) e payoff (direita). e: linha de resultado (atributos E, DP, V, sigma_V,
     DD, DD_RW, PD_RW, PD_RN, m_CAPM, ticker, cnpj, metodo...). medida 'RW' (drift m_CAPM) ou 'RN' (drift r).
-    estilo 'artigo' (padrão: PD$_{RN}$ = 0,424; 3 casas) ou 'app' (PD = 42,40%; DD = 0,19; eixos em R$ mi/bi pt-BR). Retorna (figura, reconstruída)."""
+    estilo 'relatorio' (padrão: PD$_{RN}$ = 0,424; 3 casas) ou 'app' (PD = 42,40%; DD = 0,19; eixos em R$ mi/bi pt-BR). Retorna (figura, reconstruída)."""
     t, Vs, rec = serie_V(e, S, P, data, r)
     t0 = np.datetime64(data); esc = escala(max(e.V, e.DP))
     mu, dd, pdv, nome = (e.m_CAPM, e.DD_RW, e.PD_RW, 'RW') if medida == 'RW' else (r, e.DD, e.PD_RN, 'RN')
@@ -200,20 +200,52 @@ def cred_curvas(out, hist, data):
         axs[0].set_ylabel('Spread sobre o DI (pontos-base ao ano)'); axs[0].legend(fontsize=6.8, loc='upper left')
         fig.tight_layout(pad=.3, w_pad=0.8); fig.savefig(f'{out}/fig/cred_curvas.pdf'); plt.close(fig)
 
+def edf_graus(out, hist, data):
+    """Barras do número de companhias por grau da escala mestra (cinza), com a EDF mediana de cada grau no rótulo."""
+    import migracao as mg
+    R = pd.read_csv(f'{hist}/resultado_{data}.csv', dtype={'cnpj': str}); R = R[R.status == 'analisada']
+    esc_ = mg.carrega_escala(); g = mg.edf_para_grau(R.EDF.values, esc_); n = pd.Series(g).value_counts().reindex(list(esc_.grau)).fillna(0)
+    with plt.rc_context(comum.rc()):
+        fig, ax = plt.subplots(figsize=(5.4, 2.8))
+        ax.bar(n.index, n.values, color=G2, edgecolor=K, lw=.6)
+        for i, v in enumerate(n.values): ax.text(i, v + .6, str(int(v)), ha='center', fontsize=7.5)
+        ax.set_xlabel('Grau da escala mestra (faixas crescentes de EDF)'); ax.set_ylabel('Companhias analisadas')
+        fig.tight_layout(pad=.3); fig.savefig(f'{out}/fig/edf_graus.pdf'); plt.close(fig)
+
+def curvas_grau(out, hist, data):
+    """Curvas de spread por grau (mediana dos emissores do KMV, espécie quirografária) e por espécie no grau G6, em pontos-base ao ano; spread = prêmio de liquidez do DI + LGD × hazard neutro ao risco."""
+    c = pd.read_parquet(f'{hist}/curvas_credito_{data}.parquet'); R = pd.read_csv(f'{hist}/resultado_{data}.csv', dtype={'cnpj': str})
+    c = c[c.cnpj.isin(R[R.status == 'analisada'].cnpj) & (c.grau != 'D')]
+    graus = sorted(c.grau.unique()); tons = np.linspace(0.8, 0.0, len(graus)); esp = [('quirografaria', 'Quirografária', '-'), ('garantia_real', 'Garantia real', '--'), ('flutuante', 'Flutuante', '-.'), ('subordinada', 'Subordinada', ':')]
+    with plt.rc_context(comum.rc()):
+        fig, (a1, a2) = plt.subplots(1, 2, figsize=(7.0, 2.9), sharey=True)
+        for g, t in zip(graus, tons):
+            d = c[c.grau == g].assign(s=lambda x: 1e4 * (x.spread_quirografaria + x.l_di)).groupby('T').s.median()
+            a1.plot(d.index, d.values, color=str(t), lw=1.1, label=g)
+        a1.set_title('Quirografária, por grau', fontsize=8.5); a1.legend(fontsize=6.5, ncol=3, loc='upper right')
+        g6 = c[c.grau == 'G6']
+        for k, nm, ls in esp:
+            d = g6.assign(s=lambda x: 1e4 * (x['spread_' + k] + x.l_di)).groupby('T').s.median(); a2.plot(d.index, d.values, ls=ls, color=K, lw=1.1, label=nm)
+        d = g6.assign(s=lambda x: 1e4 * x.l_di).groupby('T').s.median(); a2.plot(d.index, d.values, color=G2, lw=.8, ls=(0, (1, 1.5)), label='Só o prêmio de liquidez')
+        a2.set_title('Grau G6, por espécie', fontsize=8.5); a2.legend(fontsize=6.5, loc='upper right')
+        for ax in (a1, a2): ax.set_xlabel('Prazo (anos)'); _eixos_br(ax.xaxis, ax.yaxis)
+        a1.set_ylabel('Spread sobre o DI (pontos-base ao ano)')
+        fig.tight_layout(pad=.3, w_pad=0.8); fig.savefig(f'{out}/fig/curvas_grau.pdf'); plt.close(fig)
+
 def main():
-    a = comum.args([('--tickers', dict(help='só estes tickers (separados por vírgula), para teste'))])
+    a = comum.args([('--tickers', dict(help='só estes tickers (separados por vírgula), para teste')), ('--fichas', dict(action='store_true', help='gera também as fichas por companhia (fig/emp); o relatório não as usa'))])
     os.makedirs(f'{a.out}/fig/emp', exist_ok=True)
     r = comum.carrega_params(a.hist, a.data)['r_continuo']
     R = pd.read_csv(f'{a.hist}/resultado_{a.data}.csv', dtype={'cnpj': str})
     S = pd.read_parquet(f'{a.hist}/series_{a.data}.parquet'); P = pd.read_parquet(f'{a.hist}/precos_{a.data}.parquet'); P['date'] = pd.to_datetime(P.date)
     A = R[R.status == 'analisada'].sort_values('PD_RN', ascending=False)
     teoricas(a.out)
-    if os.path.exists(f'{a.hist}/curvas_credito_{a.data}.parquet'): cred_curvas(a.out, a.hist, a.data)
+    if os.path.exists(f'{a.hist}/curvas_credito_{a.data}.parquet'): cred_curvas(a.out, a.hist, a.data); curvas_grau(a.out, a.hist, a.data); edf_graus(a.out, a.hist, a.data)
     st = json.load(open(f'{a.out}/tex/stats.json', encoding='utf-8')); teo_cronologia(a.out, st['BaseIso'], st['BalancoIso'])
     if a.tickers: A = A[A.ticker.isin(a.tickers.split(','))]
-    for e in A.itertuples():
+    for e in (A.itertuples() if (a.fichas or a.tickers) else []):
         fig, _ = ficha_fig(e, S, P, a.data, r); fig.savefig(f'{a.out}/fig/emp/{e.ticker}.pdf'); plt.close(fig)
-    print('fichas', len(A), '| data', a.data, '| fonte', comum.fonte())
+    print('fichas', len(A) if (a.fichas or a.tickers) else 0, '| data', a.data, '| fonte', comum.fonte())
 
 if __name__ == '__main__':
     main()

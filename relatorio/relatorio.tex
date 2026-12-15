@@ -1,0 +1,354 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[no-math]{fontspec}
+\usepackage{amsmath,amssymb}
+\usepackage{mathptmx}
+\IfFontExistsTF{TeX Gyre Termes}{\setmainfont{TeX Gyre Termes}}{\setmainfont{Times New Roman}}  % mesma regra das figuras
+\usepackage[portuguese]{babel}  % babel em vez de polyglossia: independe da versão do kernel expl3 do MiKTeX
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage{graphicx,booktabs,longtable,float,caption,microtype,enumitem}
+\usepackage[authoryear,round]{natbib}
+\usepackage[hidelinks]{hyperref}
+\captionsetup{font=small,labelfont=bf,labelsep=period}
+\setlength{\emergencystretch}{3em}
+\renewcommand{\arraystretch}{1.08}
+\newcommand{\PD}{\mathrm{PD}}
+\newcommand{\DD}{\mathrm{DD}}
+\newcommand{\DP}{\mathrm{DP}}
+\input{tex/stats.tex}  % macros \st... geradas por tabelas.py
+
+\title{\textbf{Relatório semanal de risco de crédito e marcação a mercado\\ companhias abertas não financeiras da B3}}
+\author{Walter C. Neto}
+\date{\small Data-base: \stDataLonga}
+
+\begin{document}
+\maketitle
+
+\section{Sumário executivo}
+
+Este relatório apresenta, para a data-base de \stDataLonga, os resultados de risco de crédito, medidos pela probabilidade de default das companhias abertas não financeiras da B3, e de precificação e marcação a mercado de debêntures, CRI e CRA. Das \stNUniv{} companhias com ações em bolsa, \stNAn{} foram analisadas, e dos \stApNMarcaveis{} papéis marcáveis, \stApNMarcados{} receberam marcação. A probabilidade de default neutra ao risco mediana é \stMedPdRn, a do mundo real é \stRlMedPdRw{} e a frequência esperada de default (EDF) mediana é \stRlMedEdf. \stRlFraseRef{} As maiores pioras da EDF foram as de \stRlPiorUm{} (\stRlPiorUmTk), que subiu \stRlPiorUmD{} ponto percentual até \stRlPiorUmPara, de \stRlPiorDois{} (\stRlPiorDoisTk), com \stRlPiorDoisD{} ponto percentual, e de \stRlPiorTres{} (\stRlPiorTresTk), com \stRlPiorTresD{} ponto percentual. Há \stApNDefault{} papéis no degrau de default formal e \stApNAlertaSnd{} em alerta por não pagamento no SND.
+
+Cinco destaques resumem a semana.
+\begin{enumerate}[leftmargin=*,itemsep=2pt]
+\item \textbf{Cobertura.} \stNAn{} das \stNUniv{} companhias foram analisadas, e \stRlNContingencia{} das \stRlNFontes{} fontes de dados operaram em contingência.
+\item \textbf{Nível de risco.} A EDF mediana é \stRlMedEdf, e \stRlNGrauAlto{} companhias (\stRlPctGrauAlto) estão nos graus G8 e G9 da escala mestra.
+\item \textbf{Movimento da semana.} A EDF subiu em \stRlNPioraram{} de \stRlNComp{} companhias e caiu em \stRlNMelhoraram, com variação mediana de \stRlMedDelta{} ponto percentual. \stRlNGrauPior{} companhias pioraram de grau e \stRlNGrauMelhor{} melhoraram.
+\item \textbf{Marcação.} \stApNNivelUm{} papéis ficam no nível 1 do CPC 46, \stApNNivelDois{} no nível 2 e \stApNNivelTres{} no nível 3.
+\item \textbf{Controles.} A hierarquia a partir do degrau 3 tem erro mediano de \stApHierMedTr{} bp nos tributados e de \stApHierMedIs{} bp nos isentos, e o teste de explicação do P\&L segue em acompanhamento, com \stApPlaDias{} dias de histórico.
+\end{enumerate}
+
+\section{Risco de crédito (PD)}\label{sec:pd}
+
+\subsection{Distribuição da EDF por grau e por setor}
+
+A Figura~\ref{fig:edf_graus} e a Tabela~\ref{tab:rl_graus} distribuem as companhias analisadas pelos graus da escala mestra, definidos por faixas de EDF. A concentração nos graus G8 e G9 é de \stRlPctGrauAlto{} das companhias, e \stRlNEdfBaixa{} companhias têm DD abaixo do limite em que a calibragem subestima a taxa observada, de modo que a EDF delas deve ser lida como piso. A Tabela~\ref{tab:rl_setores} traz os quinze setores de maior EDF mediana, entre os que têm ao menos cinco companhias.
+
+\begin{figure}[H]
+\centering\includegraphics[width=0.7\linewidth]{fig/edf_graus.pdf}
+\caption{Número de companhias analisadas por grau da escala mestra.}\label{fig:edf_graus}
+\end{figure}
+
+\begin{table}[H]\centering\small
+\caption{Companhias analisadas por grau da escala mestra.}\label{tab:rl_graus}
+\input{tex/tab_rl_graus.tex}
+\end{table}
+
+\begin{table}[H]\centering\small
+\caption{Setores de maior EDF mediana, com ao menos cinco companhias.}\label{tab:rl_setores}
+\input{tex/tab_rl_setores.tex}
+\end{table}
+
+\subsection{Companhias de maior risco}
+
+A Tabela~\ref{tab:rl_top20} lista as vinte companhias de maior EDF. A ordenação usa a EDF e, em caso de empate, a PD neutra ao risco.
+
+\begin{table}[H]\centering\small
+\caption{Vinte companhias de maior EDF.}\label{tab:rl_top20}
+\input{tex/tab_rl_top20.tex}
+\end{table}
+
+\subsection{Maiores pioras e melhoras da EDF}
+
+\stRlFraseRef{} Nas \stRlNComp{} companhias comparáveis, a EDF subiu em \stRlNPioraram{} e caiu em \stRlNMelhoraram, com variação mediana de \stRlMedDelta{} ponto percentual. A melhora mais expressiva foi a de \stRlMelhorUm, com \stRlMelhorUmD{} ponto percentual. As Tabelas~\ref{tab:rl_pioras} e~\ref{tab:rl_melhoras} mostram as dez maiores variações em cada sentido.
+
+\begin{table}[H]\centering\small\setlength{\tabcolsep}{4pt}
+\caption{Dez maiores pioras da EDF contra a rodada de comparação.}\label{tab:rl_pioras}
+\input{tex/tab_rl_pioras.tex}
+\end{table}
+
+\begin{table}[H]\centering\small\setlength{\tabcolsep}{4pt}
+\caption{Dez maiores melhoras da EDF contra a rodada de comparação.}\label{tab:rl_melhoras}
+\input{tex/tab_rl_melhoras.tex}
+\end{table}
+
+\subsection{Eventos de crédito recentes}
+
+A base de eventos de crédito, formada por \stNDocEv{} documentos da CVM, registra \stNDefDozeMeses{} defaults nos últimos doze meses. A Tabela~\ref{tab:rl_eventos} lista os mais recentes, com a EDF e a PD neutra ao risco da data-base quando a companhia faz parte da amostra.
+
+\begin{table}[H]\centering\small\setlength{\tabcolsep}{4pt}
+\caption{Defaults e eventos de crédito mais recentes.}\label{tab:rl_eventos}
+\input{tex/tab_rl_eventos.tex}
+\end{table}
+
+\subsection{PD real e neutra ao risco}
+
+A probabilidade neutra ao risco mediana é \stMedPdRn, e a do mundo real é \stRlMedPdRw, de modo que a razão mediana entre as duas é \stRlRazaoRnRw. A diferença decorre apenas do drift dos ativos, que na medida neutra ao risco é a taxa livre de risco e na medida do mundo real incorpora o prêmio de mercado (Apêndice~\ref{ap:teoria}). A EDF, que mapeia a distância ao default na frequência observada de default, tem mediana de \stRlMedEdf{} e média de \stRlMediaEdf. A ordenação das companhias pela PD neutra ao risco separa as companhias em recuperação judicial ou em estresse conhecido das demais, com AUC de \stAucRn.
+
+\section{Pricing e marcação a mercado}\label{sec:pricing}
+
+\subsection{Curvas de spread por grau e espécie}
+
+A Figura~\ref{fig:curvas_grau} e a Tabela~\ref{tab:rl_curvas} mostram o spread sobre o DI, na espécie quirografária, para a mediana dos emissores de cada grau. O spread soma o prêmio de liquidez do DI, de \stApLiqDI{} bp ao ano, à parcela de crédito, que é a perda dado o default multiplicada pelo hazard neutro ao risco. Os parâmetros do deslocamento em probit da probabilidade do mundo real para a neutra ao risco são $\alpha=\stApAlfa$ e $\beta=\stApBeta$, estimados em \stApNPapEst{} papéis de \stApNEmisEst{} emissores. A parcela de crédito corresponde a \stApCredBaixo{} do spread médio de mercado nos graus G1 a G4, a \stApCredMedio{} nos graus G5 a G7 e a \stApCredAlto{} nos graus G8 e G9.
+
+\begin{figure}[H]
+\centering\includegraphics[width=\linewidth]{fig/curvas_grau.pdf}
+\caption{Spread sobre o DI por prazo. À esquerda, a mediana dos emissores de cada grau na espécie quirografária. À direita, a mediana dos emissores do grau G6 em cada espécie e o prêmio de liquidez isolado. Pontos-base ao ano.}\label{fig:curvas_grau}
+\end{figure}
+
+\begin{table}[H]\centering\small
+\caption{Probabilidade de default em 1 ano e spread sobre o DI, na espécie quirografária, por grau (mediana dos emissores).}\label{tab:rl_curvas}
+\input{tex/tab_rl_curvas.tex}
+\end{table}
+
+\subsection{Distribuição por degrau e nível do CPC 46}
+
+A Tabela~\ref{tab:distribuicao} distribui o universo marcável por degrau da hierarquia e por nível do CPC 46. Dos \stApNMarcaveis{} papéis, \stApNMarcados{} recebem marcação, com \stApNNivelUm{} no nível 1 (\stApPctNivelUm{} dos marcados), \stApNNivelDois{} no nível 2 (\stApPctNivelDois) e \stApNNivelTres{} no nível 3 (\stApPctNivelTres). Os \stApNSemMarc{} restantes ficam sem marcação. Fora desse quadro estão \stApNBTresCriCra{} CRI e CRA e \stApNBTresDeb{} debêntures negociados na B3 sem cadastro completo, que não entram nas contagens.
+
+\begin{table}[H]\centering\small
+\caption{Papéis marcáveis por degrau e nível do CPC 46.}\label{tab:distribuicao}
+\input{tex/tab_distribuicao.tex}
+\end{table}
+
+\subsection{Papéis em default e em alerta do SND}
+
+O degrau D reúne \stApNDefault{} papéis, dos quais \stApNDefIpe{} por evento do IPE, \stApNDefIpeSnd{} por IPE e SND e \stApNDefSnd{} só por SND. A Tabela~\ref{tab:rl_default} traz o evento, a data e o preço em percentual do par usado na marcação. Os \stApNAlertaSnd{} papéis em alerta, que têm parcela não liquidada no SND sem atender às condições de default formal, aparecem na Tabela~\ref{tab:rl_alerta} com o evento, a data e o motivo pelo qual não foram classificados no degrau D.
+
+\begin{table}[H]\centering\small\setlength{\tabcolsep}{4pt}
+\caption{Papéis no degrau D, com origem, evento e data.}\label{tab:rl_default}
+\input{tex/tab_rl_default.tex}
+\end{table}
+
+\begin{table}[H]\centering\small\setlength{\tabcolsep}{4pt}
+\caption{Papéis em alerta por parcela não liquidada no SND.}\label{tab:rl_alerta}
+\input{tex/tab_rl_alerta.tex}
+\end{table}
+
+\subsection{Maiores desvios contra a curva do emissor}
+
+O controle por emissor compara o spread marcado com o que a curva dos demais papéis do emissor indica na mesma duration. Há desvio calculado em \stApNDesvio{} papéis, e \stApNDesvioAcima{} superam o limite do percentil 90 do erro do degrau 3 na classe fiscal. A Tabela~\ref{tab:rl_desvios} lista os vinte maiores desvios em módulo, o maior dos quais, de \stRlMaiorDesvio{} bp, é o do papel \stRlMaiorDesvioPapel. Os desvios altos ocorrem entre papéis do mesmo emissor com preços muito distintos e pedem revisão manual dos negócios ou do cadastro.
+
+\begin{table}[H]\centering\small\setlength{\tabcolsep}{4pt}
+\caption{Vinte maiores desvios do spread marcado contra a curva do emissor.}\label{tab:rl_desvios}
+\input{tex/tab_rl_desvios.tex}
+\end{table}
+
+\subsection{Consistência com a ANBIMA e backtest da hierarquia}
+
+O motor de preço reproduz o preço unitário da ANBIMA nas \stApConsN{} debêntures conferidas, com erro mediano de \stApConsMed{} bp e percentil 90 de \stApConsPNoventa{} bp (Tabela~\ref{tab:cons_pu}). No confronto do spread com a taxa indicativa escondida, os métodos têm erro mediano de \stApBtAMed{} bp (mesmo emissor), \stApBtBMed{} bp (comparáveis) e \stApBtCMed{} bp (modelo) na amostra comum (Tabela~\ref{tab:bt_metodos}). A Tabela~\ref{tab:bt_hier} traz o backtest da hierarquia por classe fiscal, com erro mediano de \stApHierMedTr{} bp nos tributados e de \stApHierMedIs{} bp nos isentos a partir do degrau 3.
+
+\begin{table}[H]\centering\small
+\caption{Erro do preço calculado pelo fluxo à taxa indicativa, em pontos-base de taxa, em relação ao preço unitário da ANBIMA, por indexador.}\label{tab:cons_pu}
+\input{tex/tab_cons_pu.tex}
+\end{table}
+
+\begin{table}[H]\centering\small\setlength{\tabcolsep}{4pt}
+\caption{Erro absoluto do spread escondido, em pontos-base, nos papéis não incentivados, por método. A amostra comum reúne os papéis em que os três métodos produzem marcação.}\label{tab:bt_metodos}
+\input{tex/tab_backtest_metodos.tex}
+\end{table}
+
+\begin{table}[H]\centering\small\setlength{\tabcolsep}{4pt}
+\caption{Backtest da hierarquia por classe fiscal, em pontos-base, na cobertura própria de cada método.}\label{tab:bt_hier}
+\input{tex/tab_bt_hierarquia.tex}
+\end{table}
+
+\section{Qualidade e controles}\label{sec:qualidade}
+
+\subsection{Fontes e cobertura da coleta}
+
+Das \stRlNFontes{} fontes de dados da rodada, \stRlNContingencia{} operaram em contingência (Tabela~\ref{tab:rl_fontes}). A Tabela~\ref{tab:rl_coleta} mostra os dias acumulados por fonte até a data-base. As taxas indicativas da ANBIMA cobrem \stApDiasAnbDeb{} dias nas debêntures e \stApDiasAnbCri{} nos CRI e CRA, e os negócios da B3 cobrem \stApDiasNeg{} pregões.
+
+\begin{table}[H]\centering\small
+\caption{Situação das fontes de dados na rodada.}\label{tab:rl_fontes}
+\input{tex/tab_rl_fontes.tex}
+\end{table}
+
+\begin{table}[H]\centering\small
+\caption{Cobertura da coleta diária até a data-base.}\label{tab:rl_coleta}
+\input{tex/tab_rl_coleta.tex}
+\end{table}
+
+\subsection{Explicação do P\&L (PLA)}
+
+O resumo da explicação do P\&L diário compara o P\&L observado com o explicado pela reavaliação completa, só com o risco, no estilo do teste da regulação de risco de mercado. A Tabela~\ref{tab:pla} mostra correlação de Spearman de \stApPlaSpear{} e estatística de Kolmogorov-Smirnov de \stApPlaKs{} em \stApPlaN{} observações papel-dia. Os limites de referência são Spearman de ao menos \stApPlaSpVerde{} e KS de no máximo \stApPlaKsVerde{} para a zona verde, e Spearman abaixo de \stApPlaSpVerm{} ou KS acima de \stApPlaKsVerm{} para a vermelha. O histórico é de \stApPlaDias{} dias, com \stApPlaVar{} variações diárias, e a zona só é atribuída com ao menos \stApPlaMinDias{} dias. O resultado fica, portanto, em acompanhamento e não deve ser lido como aprovação nem como reprovação.
+
+\begin{table}[H]\centering\small\setlength{\tabcolsep}{4pt}
+\caption{Resumo do PLA por reavaliação completa e por sensibilidades, papel-dia, com histórico curto.}\label{tab:pla}
+\input{tex/tab_pla.tex}
+\end{table}
+
+\subsection{Limitações vigentes}
+
+\begin{enumerate}[leftmargin=*,itemsep=2pt]
+\item \textbf{Histórico curto.} Os negócios da B3 foram coletados em \stApDiasNeg{} pregões, as indicativas da ANBIMA cobrem \stApDiasAnbDeb{} dias nas debêntures e \stApDiasAnbCri{} nos CRI e CRA, e as rodadas do KMV com EDF são poucas. Os backtests, as tolerâncias de marcação e a comparação semanal da EDF dependem de janelas curtas.
+\item \textbf{Nível da probabilidade.} A PD neutra ao risco decorre das hipóteses do modelo e deve ser lida como medida ordinal. A EDF corrige o nível com uma base de \stCalNCiasDef{} companhias com default, sujeita ao viés de sobrevivência.
+\item \textbf{Perdas dado o default.} As perdas por espécie de dívida são premissas e não estimativas, e não são identificadas separadamente da probabilidade implícita nos preços.
+\item \textbf{Intragrupo.} Os negócios intragrupo são identificados apenas pela classificação da B3, sem verificação do vínculo societário entre as partes.
+\item \textbf{Degrau 6g.} A curva genérica, que usa só a duration, tende a subestimar o spread de emissões pequenas, e os \stApNSeis{} papéis desse degrau pedem revisão.
+\item \textbf{Prêmio de isenção.} Sem base tributada suficiente nas debêntures indexadas ao IPCA, a regra de \stApMinCelula{} papéis por grupo deixa quase todas as células com prêmio nulo, e a diferença de spread entre isentos e tributados pode estar subestimada nesses papéis.
+\item \textbf{PLA com poucos dias.} A explicação do P\&L tem \stApPlaDias{} dias de histórico, abaixo dos \stApPlaMinDias{} exigidos para atribuir zona.
+\item \textbf{Quantidade de ações e liquidez.} A quantidade de ações vem de fontes heterogêneas, e em \stNIliquidas{} companhias as ações negociaram em menos de 80\% dos pregões, o que compromete a estimativa da volatilidade do patrimônio.
+\end{enumerate}
+
+
+\appendix
+
+\section{Fundamentos teóricos}\label{ap:teoria}
+
+Este apêndice reúne o modelo de Merton e a prática da KMV, a calibragem da EDF, e a passagem da probabilidade de default ao spread e à marcação, que sustentam os resultados das seções anteriores.
+
+
+\subsection{Referencial teórico}\label{ap:modelo}
+
+\subsubsection{O patrimônio como opção sobre os ativos}
+
+Suponha que o valor dos ativos da firma, $V_t$, siga um movimento browniano geométrico,
+\begin{equation}
+dV_t = \mu V_t\,dt + \sigma_V V_t\,dW_t ,
+\end{equation}
+e que a firma tenha uma dívida de valor de face $F$ com vencimento em $T$. No vencimento, os credores recebem $\min(V_T,F)$ e os acionistas recebem o residual $\max(V_T-F,0)$ (Figura~\ref{fig:teo_payoff}). O patrimônio é, portanto, uma opção de compra europeia sobre $V$ com preço de exercício $F$, e a dívida equivale a um título livre de risco menos uma opção de venda sobre os ativos. Pela fórmula de \citet{blackscholes1973},
+\begin{equation}\label{eq:bs}
+E_t = V_t\,N(d_1) - F e^{-r(T-t)} N(d_2), \qquad
+d_1 = \frac{\ln(V_t/F) + (r + \sigma_V^2/2)(T-t)}{\sigma_V\sqrt{T-t}}, \qquad d_2 = d_1 - \sigma_V\sqrt{T-t},
+\end{equation}
+em que $r$ é a taxa livre de risco em capitalização contínua e $N(\cdot)$ é a distribuição normal padrão acumulada.
+
+\begin{figure}[H]
+\centering\includegraphics[width=0.52\linewidth]{fig/teo_payoff.pdf}
+\caption{Payoffs de acionistas e credores no vencimento da dívida, em função do valor dos ativos. O patrimônio tem o perfil de uma opção de compra com preço de exercício igual ao valor de face da dívida.}\label{fig:teo_payoff}
+\end{figure}
+
+\subsubsection{Probabilidade e distância ao default}
+
+O default ocorre se $V_T<F$. Como $\ln V_T$ é normal, a probabilidade de default no horizonte $T$ tem forma fechada. Sob a medida neutra ao risco, em que os ativos rendem $r$,
+\begin{equation}\label{eq:pdrn}
+\PD_{RN} = N(-\DD_{RN}), \qquad \DD_{RN} = \frac{\ln(V_t/F) + (r-\sigma_V^2/2)(T-t)}{\sigma_V\sqrt{T-t}} = d_2 .
+\end{equation}
+Sob a medida física, com drift $\mu$,
+\begin{equation}\label{eq:pdrw}
+\PD_{RW} = N(-\DD_{RW}), \qquad \DD_{RW} = \frac{\ln(V_t/F) + (\mu-\sigma_V^2/2)(T-t)}{\sigma_V\sqrt{T-t}} .
+\end{equation}
+A distância ao default (DD) mede quantos desvios-padrão separam a mediana do logaritmo do valor final dos ativos do ponto de default. A Figura~\ref{fig:teo_dd} ilustra a construção, com a trajetória observada de $V_t$ até a data de análise, a difusão do valor dos ativos até o horizonte, a densidade lognormal de $V_T$ e a área dessa densidade abaixo do ponto de default, que corresponde à probabilidade de default. Essa é a representação usada nas fichas por companhia da aba Empresa do painel.
+
+\begin{figure}[H]
+\centering\includegraphics[width=0.9\linewidth]{fig/teo_dd.pdf}
+\caption{Ilustração da distância ao default com dados simulados. À esquerda da linha ``hoje'', a trajetória do valor dos ativos; à direita, a mediana projetada e as faixas de $\pm1$ e $\pm2$ desvios-padrão até o horizonte de um ano. No horizonte, a densidade de $V_T$ aparece deitada, e a área sombreada abaixo do ponto de default é a probabilidade de default.}\label{fig:teo_dd}
+\end{figure}
+
+A diferença entre as duas medidas é apenas o drift. Sob a medida neutra ao risco, o drift é a taxa livre de risco; sob a medida física, incorpora o prêmio exigido pelo risco dos ativos. Como $\mu\geq r$ em condições usuais, $\PD_{RW}\leq\PD_{RN}$. A probabilidade neutra ao risco é a relevante para apreçamento; a física é a candidata a probabilidade efetiva de default, desde que calibrada.
+
+\subsubsection{Estimação de $V$ e $\sigma_V$}
+
+Nem o valor dos ativos nem sua volatilidade são observáveis. Duas abordagens são usuais. A primeira resolve simultaneamente a equação~\eqref{eq:bs} e a relação entre as volatilidades obtida pelo lema de Itô,
+\begin{equation}\label{eq:vol}
+\sigma_E E_t = N(d_1)\,\sigma_V V_t ,
+\end{equation}
+dados o valor de mercado do patrimônio $E_t$ e sua volatilidade $\sigma_E$ \citep{jones1984,ronn1986}. A segunda, associada à KMV e empregada por \citet{vassalou2004}, usa a série histórica e parte de um valor inicial para $\sigma_V$, inverte~\eqref{eq:bs} em cada data para obter a série $V_t$, recalcula $\sigma_V$ como o desvio-padrão anualizado dos log-retornos de $V_t$ e repete o procedimento até a convergência. O método iterativo evita tratar $\sigma_E$ como constante, hipótese incompatível com o próprio modelo, já que~\eqref{eq:vol} implica que a volatilidade do patrimônio varia com a alavancagem. \citet{duan1994} mostra a estimação por máxima verossimilhança do mesmo problema, cujas estimativas pontuais em geral se aproximam das do método iterativo.
+
+\subsubsection{Ponto de default e prática da KMV}
+
+Na prática da KMV, o default não ocorre quando os ativos caem abaixo do passivo total, mas em algum ponto entre o passivo de curto prazo e o passivo total, porque obrigações de longo prazo dão à firma algum fôlego. A convenção adotada é o ponto de default $\DP = \text{passivo de curto prazo} + 0{,}5\times\text{passivo de longo prazo}$ \citep{crosbie2003}. A KMV não usa $N(-\DD)$ diretamente e associa cada nível de DD à frequência empírica de default observada em uma grande base histórica (a \emph{expected default frequency}, EDF), o que corrige o nível das probabilidades sem alterar a ordenação \citep{kealhofer2003}.
+
+
+\subsection{Calibragem DD$\rightarrow$EDF}\label{ap:calibragem}
+
+A calibragem mapeia a distância ao default na frequência observada de default em 12 meses, a partir de um painel trimestral de companhias, e produz a EDF usada em todo o relatório.
+
+
+O modelo A é uma logística da frequência de default em 12 meses no DD,
+\begin{equation}\label{eq:edfA}
+\mathrm{logit}(\mathrm{EDF}) = a + b\,\DD ,
+\end{equation}
+com o DD limitado ao intervalo $[-2,\,10]$ antes do ajuste. O modelo B soma o $Z''_{EM}$ do balanço vigente, $\mathrm{logit}(\mathrm{EDF}) = a + b\,\DD + c\,Z''_{EM}$, nas observações em que o escore existe, e mede o ganho de combinar preço e balanço. A EDF tem piso de \stCalPiso. O erro-padrão é agrupado por companhia, porque as observações trimestrais da mesma companhia não são independentes, e o número efetivo de eventos é o de companhias com default, \stCalNCiasDef{} de \stCalNCias, bem menor que as \stCalDefaults{} observações com default. A Tabela~\ref{tab:edf_coef} traz os coeficientes e a Figura~\ref{fig:edf} mostra a curva. A regressão isotônica, usada só como conferência visual, acompanha a curva do modelo A, e a taxa observada fica acima da curva ajustada entre os DD de 0 e 1.
+
+\begin{table}[H]\centering\small
+\caption{Coeficientes da calibragem, com erro-padrão agrupado por companhia.}\label{tab:edf_coef}
+\input{tex/tab_edf_coef.tex}
+\end{table}
+
+\begin{figure}[H]
+\centering\includegraphics[width=0.78\linewidth]{fig/edf_calibragem.pdf}
+\caption{Calibragem DD$\rightarrow$EDF. Taxa de default em 12 meses por faixa de DD com intervalo de Wilson, curva do modelo A, regressão isotônica e $\PD_{RN}=N(-\DD)$, em escala logarítmica. A faixa de DD acima de 6 não tem defaults (\stCalNDDAlto{} observações, limite superior de Wilson de \stCalWilsonDDAlto) e por isso não aparece.}\label{fig:edf}
+\end{figure}
+
+O coeficiente do DD é \stCalCoefDD{} (erro-padrão \stCalEpDD), e a constante, \stCalCoefConst{} (\stCalEpConst). No modelo B, o coeficiente do $Z''_{EM}$ é \stCalBZem{} (erro-padrão \stCalBEpZem), estatisticamente indistinto de zero, e a AUC passa de \stCalAucAmesma{} no modelo A para \stCalAucB{} no B, na mesma amostra, com Brier de \stCalBrierAmesma{} e \stCalBrierB. O resultado é que o $Z''_{EM}$ não acrescenta ao DD, com coeficiente de \stCalBZem{} e erro-padrão de \stCalBEpZem. Com o preço na regressão, o balanço não traz informação linear adicional, e por isso a EDF de referência é a do modelo A, e a do modelo B (\texttt{EDF\_DD\_Z}) é reportada apenas como informação secundária.
+
+
+\subsection{Do risco de crédito ao preço}\label{ap:preco}
+
+
+\subsubsection{Curvas de crédito por emissor}\label{sec:curvas}
+
+A EDF de cada companhia é enquadrada em um dos \stApNGraus{} graus de uma escala mestra, de G1 a G9, e o emissor com default em curso recebe o grau D. A curva de probabilidade de default no mundo real combina o formato da matriz de migração, estimada no painel trimestral e ancorada na probabilidade de 1 ano de cada grau, com o nível do próprio emissor,
+\begin{equation}\label{eq:cpdp}
+\PD_P(T) = 1-\bigl(1-\PD_{g}^{\mathrm{mig}}(T)\bigr)^{f},\qquad f=\frac{\ln(1-\mathrm{EDF})}{\ln(1-\PD_g)},
+\end{equation}
+em que $g$ é o grau, $\PD_g^{\mathrm{mig}}(T)$ é a probabilidade acumulada de chegar ao default em $T$ pela matriz e $\PD_g$ é a probabilidade de 1 ano do grau. Com isso $\PD_P(1)=\mathrm{EDF}$, a curva é monótona e a probabilidade marginal é positiva em todos os prazos. A forma de Merton ancorada na EDF, com $\mathrm{DD}_T=[\ln(V/\DP)+(\mu-\sigma_V^2/2)T]/(\sigma_V\sqrt T)$, fica como diagnóstico. Com ponto de default fixo e deriva positiva dos ativos, a distância ao default cresce com $\sqrt T$ e a probabilidade acumulada deixa de subir depois de poucos anos, de modo que o spread de longo prazo tenderia a zero. As curvas são calculadas em \stApNVert{} vértices, de três meses a \stApVertMax{} anos, para \stApNEmissCurv{} emissores, dos quais \stApNEmissDef{} estão em default.
+
+Para os emissores que têm controlador no conjunto analisado (\stApNCtl{} casos, \stApNForte{} com suporte forte e \stApNModerado{} com suporte moderado), a probabilidade efetiva é a do controlador no suporte forte e a média em probit entre emissor e controlador no moderado. O emissor sem KMV próprio recebe a curva do controlador, no suporte forte, ou a curva do controlador piorada em um grau da escala, no moderado. A classificação do suporte vem de um cadastro de grupos mantido junto ao código.
+
+A probabilidade neutra ao risco é obtida por um deslocamento em probit da probabilidade do mundo real, estimado nos preços das debêntures,
+\begin{equation}\label{eq:cpdq}
+\PD_Q(T)=\Phi\bigl(\alpha+\beta\,\Phi^{-1}(\PD_P(T))\bigr),\qquad h_Q(T)=-\frac{\ln\bigl(1-\PD_Q(T)\bigr)}{T},\qquad s_e(T)=\ell+\mathrm{LGD}_e\,h_Q(T),
+\end{equation}
+em que $h_Q$ é o hazard médio neutro ao risco, $\mathrm{LGD}_e$ é a perda dado o default da espécie $e$ e $\ell$ é o prêmio de liquidez, estimado por indexador e faixa de duration, com $\ell\ge 0$. Os parâmetros $\alpha$ e $\beta$ e os $\ell$ saem da minimização do erro quadrático do logaritmo do spread em \stApNPapEst{} papéis de \stApNEmisEst{} emissores com KMV ou com suporte forte, sem incentivo fiscal e fora de default. Resultam $\alpha=\stApAlfa$ e $\beta=\stApBeta$, com erro quadrático médio do logaritmo de \stApRmseLog{} (\stApRmseBps{} bp) e correlação de Spearman de \stApSpearCal{} entre o spread de mercado e o do modelo. O prêmio de liquidez estimado para os papéis indexados ao DI é de \stApLiqDI{} bp ao ano em taxa contínua (\stApNLiqDI{} papéis). Os papéis incentivados têm $\ell$ próprio, estimado depois com a mesma $\PD_Q$.
+
+As perdas dado o default são premissas do estudo, sem estimativa própria de recuperação no Brasil, e valem \stApLgdQuiro{} para a espécie quirografária, \stApLgdGarReal{} para a garantia real, \stApLgdFlut{} para a garantia flutuante e \stApLgdSub{} para a subordinada. Como o spread depende do produto $\mathrm{LGD}_e\,h_Q$, a perda dado o default não é identificada separadamente da probabilidade implícita, e trocá-la desloca sobretudo $\alpha$. A Figura~\ref{fig:curvas} mostra, para um emissor de cada um de três graus, o spread total de cada espécie e o prêmio de liquidez isolado.
+
+\begin{figure}[H]
+\centering\includegraphics[width=\linewidth]{fig/cred_curvas.pdf}
+\caption{Spread sobre o DI por prazo e espécie de dívida para os emissores \stApFigTickerUm{} (grau \stApFigGrauUm), \stApFigTickerDois{} (grau \stApFigGrauDois) e \stApFigTickerTres{} (grau \stApFigGrauTres), escolhidos como o de maior número de debêntures em cada grau. O spread é a soma do prêmio de liquidez $\ell$ do DI e da parcela de crédito $\mathrm{LGD}_e\,h_Q(T)$, em pontos-base ao ano.}\label{fig:curvas}
+\end{figure}
+
+Quanto ao nível do spread do modelo em relação ao do mercado, \citet{hull2004} examinam o modelo de Merton como gerador de spreads de crédito comparáveis aos observados, e \citet{huang2012} mostram que, em modelos estruturais calibrados às perdas históricas de default, o risco de crédito explica uma parcela pequena do spread de grau de investimento e uma parcela maior no grau especulativo. Na amostra de estimação, a parcela de crédito em $Q$ corresponde a \stApCredBaixo{} do spread médio de mercado nos graus G1 a G4, a \stApCredMedio{} nos graus G5 a G7 e a \stApCredAlto{} nos graus G8 e G9, e a \stApCredTotal{} no conjunto. A ordem de grandeza e o aumento do primeiro para o segundo grupo são compatíveis com a evidência daqueles autores, e a queda no terceiro grupo indica que o prêmio de liquidez e o resíduo pesam mais nos emissores de maior risco. A comparação é limitada, porque a escala mestra não corresponde a ratings de agência e porque $\ell$ e $\alpha$ são pouco separáveis. Com a probabilidade do mundo real, sem o deslocamento, a parcela de crédito chegaria a \stApCredPTotal{} do spread médio. Isso sugere que a EDF, combinada com a perda dado o default adotada, está acima do que os preços comportam. Sob prêmio de risco positivo, esperar-se-ia $\PD_Q\ge\PD_P$, o que os preços não mostram, e a explicação pode estar em uma perda dado o default menor do que a adotada, em um nível da EDF conservador (Seção~\ref{ap:calibragem}) ou em uma combinação desses fatores.
+
+
+\subsubsection{Critério de marcação}\label{sec:criterio}
+
+\paragraph{Hierarquia de degraus.} O critério ordena as fontes de preço da mais próxima da observação de mercado para a mais dependente de modelo (Tabela~\ref{tab:degraus}). No degrau 1, o preço vem dos negócios extragrupo do próprio papel na B3 nos últimos \stApNDiasJanela{} dias úteis, em média ponderada pelo volume, depois de descartados os negócios que ficam a mais de \stApFiltroBp{} bp da indicativa e exigido um mínimo de \stApMinNeg{} negócios. O degrau 2 usa a taxa indicativa da ANBIMA. O degrau 2b recorre aos negócios intragrupo e só se aplica na ausência de indicativa. O degrau 3 interpola os outros papéis do mesmo emissor na duration, com o mesmo indexador e tratamento fiscal. O degrau 4 combina comparáveis e modelo, com pesos pelo inverso do erro quadrático do backtest da faixa de liquidez do emissor, e os comparáveis só entram se passarem pelo filtro de qualidade, com grau a até \stApCompGrau{} degrau da escala, duration a até \stApCompDur{} anos e ao menos \stApCompMin{} comparáveis. O degrau 5 usa o modelo sozinho. O degrau 6 usa uma curva de spread por grau, setor e duration, calibrada nos papéis marcados nos degraus 1 a 3 da mesma data, com a mediana da célula. A célula que reúne menos de \stApMinCelCurva{} papéis é agregada, primeiro em setor e duration e depois só em duration. O degrau 6g é a mesma curva quando só a duration serve de célula. O degrau D cobre os papéis em default formal. O spread equivalente é o spread efetivo anual sobre a curva do indexador na duration.
+
+\begin{table}[H]\centering\small
+\caption{Hierarquia de degraus do critério de marcação e nível correspondente do CPC 46.}\label{tab:degraus}
+\input{tex/tab_degraus.tex}
+\end{table}
+
+\paragraph{Níveis do CPC 46 e do IFRS 13.} O nível 1 é atribuído ao degrau 1 quando há mercado ativo, definido como negócios extragrupo, já depois do filtro, em ao menos \stApMinDias{} dos dias úteis da janela e volume mínimo de R\$~\stApMinVol{} milhão na janela. Para volumes mínimos de R\$~\stApVolBaixo{}, R\$~\stApMinVol{} e R\$~\stApVolAlto{} milhões, o nível 1 reúne \stApNAtivoBaixo{}, \stApNAtivoBase{} e \stApNAtivoAlto{} papéis, respectivamente, entre os \stApNDegUm{} papéis do degrau 1. O nível 2 reúne o degrau 1 sem mercado ativo e os degraus 2, 2b e 3, que usam dados observáveis do próprio papel ou do emissor. O nível 3 reúne o modelo, sozinho ou combinado (degraus 4 e 5), as curvas genéricas (degraus 6 e 6g) e o default (degrau D), em que há insumo relevante não observável. Essa atribuição é uma convenção operacional do critério. A conclusão sobre o nível a divulgar pertence à administração e ao auditor.
+
+\paragraph{Exclusão do intragrupo.} A B3 classifica cada negócio como intragrupo ou extragrupo. Na janela de marcação, a fração intragrupo do volume é de \stApIntraCRA{} nos CRA, \stApIntraCRI{} nos CRI e \stApIntraDEB{} nas debêntures, de modo que contar esses negócios como mercado ativo mudaria o resultado de forma material. Para decidir o tratamento, escondeu-se o negócio extragrupo do dia e previu-se o seu spread com quatro preços, a saber, (i) os negócios extragrupo, (ii) os intragrupo, (iii) a indicativa da ANBIMA da véspera e (iv) todos os negócios, que era a regra anterior do degrau 1. A Tabela~\ref{tab:bt_intra} mostra que os negócios intragrupo erram mais do que os extragrupo, com mediana de \stApBiIntraIs{} bp contra \stApBiExtraIs{} bp nos isentos e de \stApBiIntraTr{} bp contra \stApBiExtraTr{} bp nos tributados, e que a indicativa fica próxima dos extragrupo (\stApBiIndIs{} bp nos isentos e \stApBiIndTr{} bp nos tributados). A diferença é pequena em valores absolutos, e a regra adotada é conservadora. O degrau 1 usa só negócios extragrupo, a indicativa vem em seguida, e os intragrupo ficam no degrau 2b. Se fossem contados no degrau 1, \stApNMudaNivel{} papéis passariam do nível 2 para o nível 1.
+
+\begin{table}[H]\centering\small\setlength{\tabcolsep}{4pt}
+\caption{Erro absoluto, em pontos-base, na previsão do negócio extragrupo do dia escondido, por preço usado, na amostra comum aos quatro preços.}\label{tab:bt_intra}
+\input{tex/tab_bt_intragrupo.tex}
+\end{table}
+
+No degrau 2b, a ausência de indicativa deixa os negócios intragrupo sem referência externa. Por isso, os que ficam a mais de \stApFiltroBp{} bp da curva do emissor (degrau 3) são descartados, e, sem a curva do emissor, usa-se como referência a curva do degrau 6.
+
+\paragraph{Default formal.} O degrau D se aplica ao papel com evento formal de crédito. No IPE da CVM contam a recuperação judicial, a falência e o Chapter 11, a recuperação extrajudicial somente quando requerida e o vencimento antecipado somente quando declarado. No SND contam juros, amortização ou vencimento não liquidados. Quando o evento vem apenas do SND, exigem-se duas condições, o não pagamento mais antigo em aberto vencido há ao menos \stApDuSnd{} dias úteis e a confirmação de preço, isto é, negócios próprios do papel na janela com PU médio abaixo de \stApPuMin{} do par. Sem as duas condições, o papel permanece no degrau que lhe cabe e recebe o sinal \texttt{alerta\_snd} para revisão manual, o que ocorre em \stApNAlertaSnd{} papéis. O preço e o spread nunca classificam um papel como default, para que o critério de classificação não dependa do preço que se quer medir. Há \stApNDefault{} papéis no degrau D, dos quais \stApNDefIpe{} por evento do IPE, \stApNDefIpeSnd{} por IPE e SND e \stApNDefSnd{} só por SND. A marcação usa o PU médio dos negócios do papel, e, sem negócios, o PU em percentual do par dos outros papéis do mesmo emissor e espécie em default, ponderado pelo volume. Na falta desses, usa-se a recuperação padrão de \stApRecPadrao{} do PU par, e, sem PU par, o papel fica sem marcação (\stApNDefSemMarc{} papéis).
+
+\paragraph{Prêmio de isenção.} Os papéis incentivados pagam spread menor do que os tributados. Nos degraus 5 e 6, o isento parte do spread de referência dos tributados e soma o prêmio de isenção, definido como a mediana da diferença entre o spread dos isentos e o dos tributados sobre todos os pares, por grupo de indexador (DI, IPCA e prefixado, que têm curvas livres de risco distintas) e faixa de duration, nos papéis marcados nos degraus 1 a 3. A célula só vale com ao menos \stApMinCelula{} papéis isentos e \stApMinCelula{} tributados, e o prêmio não pode ser positivo, porque a isenção não encarece o papel, de modo que mediana bruta positiva é substituída por zero. Das \stApNCelPremio{} células de indexador e faixa, \stApNCelValida{} satisfazem a regra, e apenas uma tem prêmio diferente de zero, de \stApPremioDI{} bp, na faixa de menor duration do DI. A outra célula válida tem mediana bruta de \stApPremioBrutoDI{} bp e fica em zero. As demais não têm base de tributados. Nas células de IPCA, que concentram os isentos, há no máximo \stApMaxTribIPCA{} tributados por faixa, e nenhuma na faixa de maior duration, porque debêntures tributadas indexadas ao IPCA são raras. Por isso quase todas as células ficam em zero, e apenas \stApNMudaPremio{} papéis têm a marcação alterada pelo prêmio.
+
+\paragraph{Degrau 6g.} Quando o emissor não tem grau nem setor, ou quando as células por grau e setor não reúnem o mínimo de papéis, a curva de spread usa somente a duration como célula. O degrau 6g tem \stApNSeis{} papéis, todos de nível 3, e a rodada emite sobre eles o aviso de provável subestimação do spread de emissões pequenas. A curva reflete a mediana do mercado, formada em maior parte por emissores grandes e líquidos, e as emissões pequenas costumam pagar mais do que essa mediana. No backtest, o degrau 6 tem erro mediano de \stApSeisMedTr{} bp nos tributados e de \stApSeisMedIs{} bp nos isentos, maior do que o do método (a) (\stApEmiMedTr{} e \stApEmiMedIs{} bp).
+
+
+
+\begin{thebibliography}{99}\small
+\bibitem[Black e Scholes(1973)]{blackscholes1973} Black, F.; Scholes, M. (1973). The pricing of options and corporate liabilities. \textit{Journal of Political Economy}, 81(3), 637--654.
+\bibitem[Crosbie e Bohn(2003)]{crosbie2003} Crosbie, P.; Bohn, J. (2003). \textit{Modeling default risk}. San Francisco: Moody's KMV.
+\bibitem[Duan(1994)]{duan1994} Duan, J.-C. (1994). Maximum likelihood estimation using price data of the derivative contract. \textit{Mathematical Finance}, 4(2), 155--167.
+\bibitem[Huang e Huang(2012)]{huang2012} Huang, J.-Z.; Huang, M. (2012). How much of the corporate-treasury yield spread is due to credit risk? \textit{Review of Asset Pricing Studies}, 2(2), 153--202.
+\bibitem[Hull et al.(2004)]{hull2004} Hull, J.; Nelken, I.; White, A. (2004). Merton's model, credit risk, and volatility skews. \textit{Journal of Credit Risk}, 1(1), 3--28.
+\bibitem[Jones et al.(1984)]{jones1984} Jones, E. P.; Mason, S. P.; Rosenfeld, E. (1984). Contingent claims analysis of corporate capital structures: an empirical investigation. \textit{Journal of Finance}, 39(3), 611--625.
+\bibitem[Kealhofer(2003)]{kealhofer2003} Kealhofer, S. (2003). Quantifying credit risk I: default prediction. \textit{Financial Analysts Journal}, 59(1), 30--44.
+\bibitem[Ronn e Verma(1986)]{ronn1986} Ronn, E. I.; Verma, A. K. (1986). Pricing risk-adjusted deposit insurance: an option-based model. \textit{Journal of Finance}, 41(4), 871--895.
+\bibitem[Vassalou e Xing(2004)]{vassalou2004} Vassalou, M.; Xing, Y. (2004). Default risk in equity returns. \textit{Journal of Finance}, 59(2), 831--868.
+\end{thebibliography}
+
+\end{document}

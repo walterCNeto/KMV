@@ -15,10 +15,10 @@ import edf as edf_mod  # calibragem DD→EDF e divergências (src/edf.py)
 import fontes  # contingência das fontes externas (src/fontes.py)
 import matrizes as mz  # zonas e faixas das matrizes de PD por escore (src/matrizes.py)
 from aplicacoes import consistencia as cons, curvas as cv, historico, juros, marcacao as marc_mod, marcacao_rodada as marc_rod  # marcação a mercado (aplicações)
-sys.path.insert(0, os.path.join(BASE, 'artigo'))
+sys.path.insert(0, os.path.join(BASE, 'relatorio'))
 import matplotlib.pyplot as plt
-import figs  # figuras do artigo (artigo/figs.py): fichas de Merton
-PDF_ARTIGO = os.path.join(BASE, 'saida', 'artigo', 'KMV_B3_artigo.pdf')
+import figs  # figuras do relatório (relatorio/figs.py): fichas de Merton
+PDF_RELATORIO = os.path.join(BASE, 'saida', 'relatorio', 'KMV_B3_relatorio.pdf')
 C_ESC, C_AZ, C_VM, C_CZ, C_RD = '#44546a', '#2f5d8a', '#9a3b3b', '#7f8c8d', '#b8860b'
 
 st.markdown('''<style>
@@ -239,17 +239,17 @@ def calculadora_marcacao():
 # ---------------------------------------------------------------- barra lateral
 datas = rodadas()
 @st.cache_data(show_spinner=False)
-def _pdf_artigo(mtime):
-    """Bytes do PDF do artigo, lidos uma vez; o mtime do arquivo invalida o cache quando ele é regerado."""
-    with open(PDF_ARTIGO, 'rb') as fh: return fh.read()
+def _pdf_relatorio(mtime):
+    """Bytes do PDF do relatório, lidos uma vez; o mtime do arquivo invalida o cache quando ele é regerado."""
+    with open(PDF_RELATORIO, 'rb') as fh: return fh.read()
 
 c_tit, c_pdf = st.columns([4, 1], vertical_alignment='center')
 c_tit.title('Merton / KMV — companhias abertas da B3')
-if os.path.exists(PDF_ARTIGO):
-    _mt = os.path.getmtime(PDF_ARTIGO)
-    c_pdf.download_button('📄 Baixar o artigo (PDF)', _pdf_artigo(_mt), 'KMV_B3_artigo.pdf', 'application/pdf', type='primary', use_container_width=True, key='dl_artigo_topo',
-                          help='Artigo completo: modelo, calibragem DD→EDF e aplicação ao crédito privado')
-    c_pdf.caption('Atualizado em ' + datetime.datetime.fromtimestamp(_mt).strftime('%d/%m/%Y'))
+if os.path.exists(PDF_RELATORIO):
+    _mt = os.path.getmtime(PDF_RELATORIO)
+    c_pdf.download_button('📄 Baixar o relatório semanal (PDF)', _pdf_relatorio(_mt), 'KMV_B3_relatorio.pdf', 'application/pdf', type='primary', use_container_width=True, key='dl_relatorio_topo',
+                          help='Relatório semanal: risco de crédito (PD), pricing e marcação a mercado, qualidade e controles')
+    c_pdf.caption('Relatório de ' + datetime.datetime.fromtimestamp(_mt).strftime('%d/%m/%Y') + ' (atualizado às sextas)')
 sb = st.sidebar
 sb.header('Filtros')
 if os.path.isdir(os.path.join(BASE, 'raw')):  # execução local
@@ -401,7 +401,7 @@ with tabs[2]:
                 v = e0[k]; lin.append({'Escore': nome, 'Valor': fmt.esc3(v), 'Zona': e0[f'zona_{k}'] if pd.notna(e0[f'zona_{k}']) else '–',
                                        'Motivo (quando vazio)': '' if pd.notna(v) else str(e0[f'motivo_{k}'] if pd.notna(e0[f'motivo_{k}']) else '')})
             st.table(pd.DataFrame(lin))
-            st.caption(f"Balanço de {e0.data_balanco} (recebido em {e0.dt_receb}). Escores de {dq}; zonas e fórmulas no artigo e no README.")
+            st.caption(f"Balanço de {e0.data_balanco} (recebido em {e0.dt_receb}). Escores de {dq}; zonas e fórmulas no relatório e no README.")
         # preço do ticker de σ_E com pregões descartados
         pr = carrega_opc('precos', data + '.parquet')
         if pr is not None: pr = pr.assign(date=pd.to_datetime(pr.date))
@@ -427,7 +427,7 @@ with tabs[2]:
         if S is not None and pr is not None:
             fig, rec = figs.ficha_fig(types.SimpleNamespace(**row.to_dict()), S, pr, data, params.get('r_continuo', np.log(1.1365)), 'RW' if modo.startswith('μ = m') else 'RN', estilo='app')
             st.pyplot(fig); plt.close(fig)
-            st.caption('Ficha no padrão do artigo (cinza): trajetória de V_t, difusão ±1/±2σ, densidade de V_T deitada no horizonte, área abaixo do DP (PD), seta do DD e payoff com a mesma densidade.'
+            st.caption('Ficha no padrão do relatório (cinza): trajetória de V_t, difusão ±1/±2σ, densidade de V_T deitada no horizonte, área abaixo do DP (PD), seta do DD e payoff com a mesma densidade.'
                        + (' Trajetória de V_t reconstruída a partir do preço (sem série completa do método iterativo).' if rec else ''))
         else: st.info('Sem séries/preços nesta rodada para desenhar a ficha.')
 

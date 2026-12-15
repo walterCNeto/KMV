@@ -1,5 +1,5 @@
 """Formatação pt-BR (milhar com ponto, decimal com vírgula) para a exibição no app. Não altera os dados: só texto.
-Artigo e planilha do relatório não usam este módulo (ficam com 3 casas)."""
+Relatório semanal e planilha não usam este módulo (ficam com 3 casas)."""
 import math, re
 import numpy as np
 

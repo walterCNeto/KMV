@@ -1,5 +1,5 @@
-"""Estatísticas (macros em tex/stats.tex), tabelas LaTeX e figuras de resultados do artigo. Uso: python tabelas.py [--data AAAA-MM-DD]
-Todo número escrito no texto de artigo.tex vem de uma macro gerada aqui (nomes só com letras, sem colisão)."""
+"""Estatísticas (macros em tex/stats.tex), tabelas LaTeX e figuras de resultados do relatório. Uso: python tabelas.py [--data AAAA-MM-DD]
+Todo número escrito no texto de relatorio.tex vem de uma macro gerada aqui (nomes só com letras, sem colisão)."""
 import os, re, json, numpy as np, pandas as pd
 import matplotlib; matplotlib.use('Agg')
 import matplotlib.pyplot as plt
@@ -335,7 +335,7 @@ if os.path.exists(_cj) and os.path.exists(f'{H}/kmv_painel.parquet'):
         ax.yaxis.set_major_formatter(lambda v, _: formato.pct(v)); ax.legend(fontsize=7.2, loc='lower left')
         fig.tight_layout(pad=.3); fig.savefig(f'{OUT}/fig/edf_calibragem.pdf'); plt.close(fig)
 else:
-    print('AVISO: sem calibragem DD→EDF (rode python run_painel.py); a seção do artigo fica sem números.')
+    print('AVISO: sem calibragem DD→EDF (rode python run_painel.py); a seção do relatório fica sem números.')
 
 # ------------------------------------------------------------------ aplicação ao crédito privado (src/aplicacoes; saídas já gravadas em saida/historico, nada é recalculado)
 from aplicacoes import marcacao as mc, consistencia as cons, curvas as cv
@@ -351,7 +351,7 @@ def escreve(nome_, linhas): open(f'{OUT}/tex/{nome_}.tex', 'w', encoding='utf-8'
 
 _have_ap = all(os.path.exists(_ap(n_)) for n_ in ('marcacao', 'marcacao_distribuicao', 'backtest_hierarquia_resumo', 'backtest_intragrupo', 'backtest_resumo', 'consistencia_resumo', 'pla_resumo', 'debentures_spread', 'premio_isencao'))
 if not _have_ap:
-    print('AVISO: sem as saídas de run_aplicacoes.py para a data-base; a seção de aplicação do artigo fica sem números.')
+    print('AVISO: sem as saídas de run_aplicacoes.py para a data-base; a seção de aplicação do relatório fica sem números.')
 else:
     # --- curvas de crédito (a)
     CC = pd.read_parquet(f'{H}/curvas_credito_{DATA}.parquet'); DS = _apl('debentures_spread')
@@ -513,6 +513,109 @@ else:
     # histórico curto (limitações)
     an = lambda f_: pd.read_parquet(f'{H}/{f_}.parquet'); dn = lambda d_: int((pd.to_datetime(d_.data) <= pd.Timestamp(DATA)).pipe(lambda m_: d_.data[m_].nunique()))
     for k, v in dict(ApDiasNeg=dn(an('negocios_b3')), ApDiasAnbDeb=dn(an('anbima_debentures')), ApDiasAnbCri=dn(an('anbima_cri_cra')), ApDiasEmpJanela=int(NG.data.nunique())).items(): put(k, v)
+
+# ------------------------------------------------------------------ relatório semanal: resultados de PD e de pricing (macros \stRl..., tabelas tab_rl_*)
+if _have_ap:
+    import migracao as _mg, glob as _gl
+    from aplicacoes import preco as _pr
+    esc_g = _mg.carrega_escala(); rot_g = _mg.rotulos(esc_g)
+    A['grau'] = _mg.edf_para_grau(A.EDF.values, esc_g)
+    curto = lambda s_, n_=34: (lambda t_: t_ if len(t_) <= n_ else t_[:n_ - 1].rstrip(' .,') + '.')(titulo(str(s_)) if str(s_).isupper() else str(s_))
+    TOK = {'rec_extrajudicial': 'recuperação extrajudicial', 'pedido_rj': 'pedido de recuperação judicial', 'vencimento_antecipado': 'vencimento antecipado', 'falencia': 'falência', 'chapter_11': 'Chapter 11', 'deferimento_rj': 'deferimento de recuperação judicial'}
+    def dmy(t_):
+        t_ = re.sub(r'(\d{4})-(\d{2})-(\d{2})', r'\3/\2/\1', str(t_))
+        for a_, b_ in TOK.items(): t_ = t_.replace(a_, b_)
+        t_ = re.sub(r'a (\d+\.\d+)%', lambda m_: 'a ' + n3(float(m_.group(1))) + '%', t_)
+        return t_.replace('não liquidado(a)', 'não liquidado')
+    pp = lambda x_: m3(100 * x_)                       # variação de probabilidade em pontos percentuais
+
+    # --- EDF por grau e por setor
+    L = ['\\begin{tabular}{lrrrrrr}', '\\toprule', 'Grau & EDF de (\\%) & EDF até (\\%) & $n$ & Parte (\\%) & DD mediano & PD$_{RW}$ mediana (\\%) \\\\', '\\midrule']
+    for r_ in esc_g.itertuples():
+        x_ = A[A.grau == r_.grau]
+        L.append(f'{r_.grau} & {pl(r_.edf_min)[:-2]} & {pl(r_.edf_max)[:-2]} & {len(x_)} & {m3(100 * len(x_) / len(A))} & {n3(x_.DD.median())} & {pl(x_.PD_RW.median())[:-2]} \\\\')
+    L += ['\\midrule', f'Total & & & {len(A)} & 100{{,}}000 & {n3(A.DD.median())} & {pl(A.PD_RW.median())[:-2]} \\\\', '\\bottomrule', '\\end{tabular}']; escreve('tab_rl_graus', L)
+    gset = A.groupby('setor_c').filter(lambda d_: len(d_) >= 5).groupby('setor_c').agg(n=('cnpj', 'size'), edf=('EDF', 'median'), rn=('PD_RN', 'median'), dd=('DD', 'median')).sort_values('edf', ascending=False).head(15)
+    L = ['\\begin{tabular}{lrrrr}', '\\toprule', 'Setor (CVM) & $n$ & EDF mediana (\\%) & PD$_{RN}$ mediana (\\%) & DD mediano \\\\', '\\midrule']
+    L += [f'{esc(s_)} & {int(e_.n)} & {pl(e_.edf)[:-2]} & {pl(e_.rn)[:-2]} & {n3(e_.dd)} \\\\' for s_, e_ in gset.iterrows()]
+    L += ['\\bottomrule', '\\end{tabular}']; escreve('tab_rl_setores', L)
+    T20 = A.sort_values(['EDF', 'PD_RN'], ascending=False).head(20)
+    L = ['\\begin{tabular}{rllrrrrr}', '\\toprule', '\\# & Companhia & Ticker & Grau & DD & EDF (\\%) & PD$_{RW}$ (\\%) & PD$_{RN}$ (\\%) \\\\', '\\midrule']
+    L += [f'{i_} & {esc(curto(e_.nome))} & {e_.ticker} & {e_.grau} & {n3(e_.DD)} & {pl(e_.EDF)[:-2]} & {pl(e_.PD_RW)[:-2]} & {pl(e_.PD_RN)[:-2]} \\\\' for i_, e_ in enumerate(T20.itertuples(), 1)]
+    L += ['\\bottomrule', '\\end{tabular}']; escreve('tab_rl_top20', L)
+
+    # --- variação da EDF contra a rodada de cinco dias úteis antes (ou a mais antiga com EDF)
+    ds_ = sorted(re.search(r'resultado_(\d{4}-\d{2}-\d{2})\.csv$', f_).group(1) for f_ in _gl.glob(f'{H}/resultado_*.csv') if not os.path.basename(f_).startswith('ref_'))
+    ds_todas = ds_
+    ds_ = [d_ for d_ in ds_ if d_ < DATA and 'EDF' in pd.read_csv(f'{H}/resultado_{d_}.csv', nrows=1).columns]
+    alvo_ = str(np.busday_offset(np.datetime64(DATA), -5, roll='backward', holidays=_pr.FERIADOS))
+    ref_ = max([d_ for d_ in ds_ if d_ <= alvo_] or [min(ds_)]) if ds_ else None
+    if ref_:
+        Rr = pd.read_csv(f'{H}/resultado_{ref_}.csv', dtype={'cnpj': str}); Rr = Rr[Rr.status == 'analisada'].drop_duplicates('cnpj').set_index('cnpj').EDF
+        V_ = A.assign(edf_ref=A.cnpj.map(Rr)).dropna(subset=['edf_ref', 'EDF']); V_['d'] = V_.EDF - V_.edf_ref
+        V_['grau_ref'] = _mg.edf_para_grau(V_.edf_ref.values, esc_g)
+        frase_ref = (f'A comparação usa a rodada de {data_longa(ref_)}, de cinco dias úteis antes.' if ref_ == alvo_ else
+                     f'Não há rodada com EDF em {data_longa(alvo_)}, de cinco dias úteis antes, e a comparação usa a mais antiga disponível, de {data_longa(ref_)}.')
+        for k, v in dict(RlFraseRef=frase_ref, RlDataRef=data_longa(ref_), RlNComp=len(V_), RlNPioraram=int((V_.d > 0).sum()), RlNMelhoraram=int((V_.d < 0).sum()),
+                         RlNGrauPior=int((V_.grau.map(rot_g.index) > V_.grau_ref.map(rot_g.index)).sum()), RlNGrauMelhor=int((V_.grau.map(rot_g.index) < V_.grau_ref.map(rot_g.index)).sum()),
+                         RlMedDelta=pp(V_.d.median())).items(): put(k, v)
+        def tab_var(nome_, x_):
+            L = ['\\begin{tabular}{llrrrl}', '\\toprule', 'Companhia & Ticker & EDF anterior (\\%) & EDF atual (\\%) & Variação (p.p.) & Grau \\\\', '\\midrule']
+            L += [f'{esc(curto(e_.nome, 30))} & {e_.ticker} & {pl(e_.edf_ref)[:-2]} & {pl(e_.EDF)[:-2]} & {pp(e_.d)} & {e_.grau_ref}$\\to${e_.grau} \\\\' for e_ in x_.itertuples()]
+            L += ['\\bottomrule', '\\end{tabular}']; escreve(nome_, L)
+        P_ = V_.sort_values('d', ascending=False).head(10); tab_var('tab_rl_pioras', P_); tab_var('tab_rl_melhoras', V_.sort_values('d').head(10))
+        for i_, sf in enumerate(('Um', 'Dois', 'Tres')):
+            e_ = P_.iloc[i_]; put('RlPior' + sf, esc(curto(e_.nome, 70))); put('RlPior' + sf + 'Tk', e_.ticker); put('RlPior' + sf + 'D', pp(e_.d)); put('RlPior' + sf + 'Para', pl(e_.EDF))
+        e_ = V_.sort_values('d').iloc[0]; put('RlMelhorUm', esc(curto(e_.nome, 70))); put('RlMelhorUmD', pp(e_.d))
+    # --- PD real e neutra ao risco, só o essencial
+    for k, v in dict(RlMedPdRw=pl(A.PD_RW.median()), RlMedEdf=pl(A.EDF.median()), RlMediaEdf=pl(A.EDF.mean()), RlRazaoRnRw=(A.PD_RN / A.PD_RW).median(),
+                     RlNGrauAlto=int(A.grau.isin(['G8', 'G9']).sum()), RlPctGrauAlto=pc3(100 * A.grau.isin(['G8', 'G9']).mean()), RlNEdfBaixa=int((A.edf_dd_baixo.fillna(False).astype(bool)).sum())).items(): put(k, v)
+    # --- eventos de crédito dos últimos doze meses (até 20 linhas, os mais recentes)
+    rot_ev = dict(TIPOS_EV); porcnpj = A.drop_duplicates('cnpj').set_index('cnpj'); todos = R.drop_duplicates('cnpj').set_index('cnpj')
+    L = ['\\begin{tabular}{llllrr}', '\\toprule', 'Companhia & Ticker & Data & Tipo & EDF (\\%) & PD$_{RN}$ (\\%) \\\\', '\\midrule']
+    for e_ in DEF12.head(20).itertuples():
+        r_ = porcnpj.loc[e_.cnpj] if e_.cnpj in porcnpj.index else None
+        nm_ = nome(todos.loc[e_.cnpj]) if e_.cnpj in todos.index else titulo(re.sub(r'\s*-?\s*EM RECUPERA[ÇC][ÃA]O (JUDICIAL|EXTRAJUDICIAL)', '', str(_nomes_ev.get(e_.cnpj, e_.cnpj)), flags=re.I).strip(' -'))
+        tk_ = r_.ticker if r_ is not None else (todos.loc[e_.cnpj].ticker if e_.cnpj in todos.index and isinstance(todos.loc[e_.cnpj].ticker, str) else '--')
+        L.append(f'{esc(curto(nm_, 34))} & {tk_} & {e_.data_evento:%d/%m/%Y} & {rot_ev[e_.tipo]} & {pl(r_.EDF)[:-2] if r_ is not None else "--"} & {pl(r_.PD_RN)[:-2] if r_ is not None else "--"} \\\\')
+    if not len(DEF12): L.append('\\multicolumn{6}{c}{Nenhum default nos últimos 12 meses.} \\\\')
+    L += ['\\bottomrule', '\\end{tabular}']; escreve('tab_rl_eventos', L)
+    # --- curvas por grau (companhias do KMV, spread de crédito mais prêmio de liquidez do DI, quirografária)
+    CK = CC[CC.cnpj.isin(A.cnpj) & (CC.grau != 'D')].copy(); CK['s'] = 1e4 * (CK.spread_quirografaria + CK.l_di)
+    L = ['\\begin{tabular}{lrrrrr}', '\\toprule', 'Grau & Emissores & $\\PD_P$ em 1 ano (\\%) & Spread 1 ano (bp) & Spread 3 anos (bp) & Spread 5 anos (bp) \\\\', '\\midrule']
+    for g_ in rot_g[:-1]:
+        x_ = CK[CK.grau == g_]
+        if not len(x_): continue
+        L.append(f"{g_} & {x_.cnpj.nunique()} & {pl(x_[x_['T'] == 1].cpd_p_efetiva.median())[:-2]} & " + ' & '.join(n3(x_[x_['T'] == t_].s.median()) for t_ in (1, 3, 5)) + ' \\\\')
+    L += ['\\bottomrule', '\\end{tabular}']; escreve('tab_rl_curvas', L)
+    # --- papéis em default (D) e em alerta_snd
+    D_ = M0[M0.degrau == 'D'].sort_values(['emissor', 'papel'])
+    L = ['\\begin{tabular}{llllr}', '\\toprule', 'Papel & Emissor & Origem & Evento e data & \\% do par \\\\', '\\midrule']
+    L += [f"{esc(e_.papel)} & {esc(curto(e_.emissor, 22))} & {esc(e_.default_origem)} & {esc(dmy(str(e_.default_evento).replace('IPE: ', '').replace('SND: ', '').split(';')[0]))} & {n3(e_.pct_par)} \\\\" for e_ in D_.itertuples()]
+    L += ['\\bottomrule', '\\end{tabular}']; escreve('tab_rl_default', L)
+    AL_ = M0[M0.alerta_snd.astype(bool)].sort_values(['emissor', 'papel'])
+    L = ['\\begin{tabular}{llp{7.2cm}}', '\\toprule', 'Papel & Emissor & Evento do SND e data \\\\', '\\midrule']
+    L += [f"{esc(e_.papel)} & {esc(curto(e_.emissor, 28))} & {esc(dmy(str(e_.alerta_snd_evento).replace('SND: ', '')))} \\\\" for e_ in AL_.itertuples()]
+    L += ['\\bottomrule', '\\end{tabular}']; escreve('tab_rl_alerta', L)
+    # --- maiores desvios contra a curva do emissor
+    DV_ = M0[M0.desvio_emissor_bps.notna()].assign(ad=lambda d_: d_.desvio_emissor_bps.abs()).sort_values('ad', ascending=False).head(20)
+    L = ['\\begin{tabular}{llllrrr}', '\\toprule', 'Papel & Emissor & Degrau & Classe & Spread (bp) & Desvio (bp) & P90 (bp) \\\\', '\\midrule']
+    L += [f"{esc(e_.papel)} & {esc(curto(e_.emissor, 26))} & {e_.degrau} & {e_.classe} & {m3(e_.spread_bps).replace('{,}', ',')} & {m3(e_.desvio_emissor_bps).replace('{,}', ',')} & {n3(e_.p90_emissor_bps)} \\\\" for e_ in DV_.itertuples()]
+    L += ['\\bottomrule', '\\end{tabular}']; escreve('tab_rl_desvios', L)
+    for k, v in dict(RlMaiorDesvio=DV_.desvio_emissor_bps.iloc[0], RlMaiorDesvioPapel=esc(DV_.papel.iloc[0]), RlNDesvioTres=int(((M0.degrau == '3') & M0.flag_desvio_emissor.astype(bool)).sum())).items(): put(k, v)
+    # --- fontes e cobertura da coleta diária
+    FT = pd.read_csv(f'{H}/fontes_{DATA}.csv')
+    L = ['\\begin{tabular}{llrrl}', '\\toprule', 'Fonte & Situação & Data do dado & Defasagem (dias) & Criticidade \\\\', '\\midrule']
+    L += [f"{esc(e_.fonte)} & {esc(e_.status)} & {dmy(e_.data_dado)} & {e_.defasagem} {e_.unidade} & {esc(e_.criticidade)} \\\\" for e_ in FT.itertuples()]
+    L += ['\\bottomrule', '\\end{tabular}']; escreve('tab_rl_fontes', L)
+    put('RlNFontes', len(FT)); put('RlNContingencia', int((FT.status != 'ok').sum()))
+    cob = [('Rodadas do KMV (resultado)', pd.Series(ds_todas)), ('Negócios da B3', an('negocios_b3').data), ('ANBIMA, debêntures', an('anbima_debentures').data), ('ANBIMA, CRI e CRA', an('anbima_cri_cra').data),
+           ('ANBIMA, ETTJ', an('anbima_ettj').data), ('ANBIMA, títulos públicos', an('anbima_titulos_publicos').data), ('SND, eventos', an('snd_eventos').data)]
+    L = ['\\begin{tabular}{lrrr}', '\\toprule', 'Fonte & Primeira data & Última data & Dias acumulados \\\\', '\\midrule']
+    for nm_, s_ in cob:
+        s_ = pd.to_datetime(s_); s_ = s_[s_ <= pd.Timestamp(DATA)]
+        L.append(f'{nm_} & {s_.min():%d/%m/%Y} & {s_.max():%d/%m/%Y} & {s_.nunique()} \\\\')
+    L += ['\\bottomrule', '\\end{tabular}']; escreve('tab_rl_coleta', L)
 
 # nomes de macro: só letras e sem colisão
 # nota automática da seção de dados: fontes em contingência na rodada (saida/historico/fontes_<data>.csv)
