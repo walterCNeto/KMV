@@ -37,4 +37,5 @@ if __name__ == '__main__':
     with open(log, 'a', encoding='utf-8') as h:
         h.write(f'\n=== {dt.datetime.now():%Y-%m-%d %H:%M} ===\n'); sys.stdout = Tee(sys.__stdout__, h)
         code = main(sys.argv[1] if len(sys.argv) > 1 else None)
+        sys.stdout = sys.__stdout__
     sys.exit(code)
