@@ -400,8 +400,8 @@ else:
     MA = _apl('marcacao'); M0 = MA[MA.metodo.fillna('') != mc.FALTA_CADASTRO].copy(); MK = M0[M0.degrau.notna()]
     d1 = M0[M0.degrau == '1']; ativo = lambda v: int(sum(mc.mercado_ativo(a_, b_, min_volume=v) for a_, b_ in zip(d1.dias_extra, d1.volume_extra)))
     mud = M0[M0.nivel_cpc46.notna() & (M0.nivel_cpc46 != M0.nivel_cpc46_com_intragrupo)]
-    NG = pd.read_parquet(f'{H}/marcacao_negocios_{DATA}.parquet'); NG = NG[(NG.data >= f'{mc.inicio_janela(DATA, mc.N_DIAS):%Y-%m-%d}') & (NG.data <= DATA)]
-    pg = 100 * NG[NG.classe == 'INTRAGRUPO'].groupby('tipo').volume.sum() / NG.groupby('tipo').volume.sum()
+    NG = pd.read_parquet(f'{H}/marcacao_negocios_{DATA}.parquet'); NG = NG[(NG.data >= f'{mc.inicio_janela(DATA, mc.N_DIAS):%Y-%m-%d}') & (NG.data <= DATA)]      # só a contagem de dias da janela
+    pg = mc.intragrupo_por_tipo(pd.read_parquet(f'{H}/negocios_b3.parquet'), DATA).set_index('tipo').pct_intragrupo      # definição única, a mesma do laudo
     DG = _apl('marcacao_distribuicao'); DG.columns = ['degrau', 'n1', 'n2', 'n3', 'sn', 'total']
     tot = DG[DG.degrau == 'total'].iloc[0]; nmarc = int(tot.total - tot.sn)
     B3SC = _apl('marcacao_distribuicao_b3_sem_cadastro'); b3 = dict(zip(B3SC.iloc[:, 0], B3SC.iloc[:, 1]))

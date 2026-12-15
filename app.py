@@ -238,7 +238,18 @@ def calculadora_marcacao():
 
 # ---------------------------------------------------------------- barra lateral
 datas = rodadas()
-st.title('Merton / KMV — companhias abertas da B3')
+@st.cache_data(show_spinner=False)
+def _pdf_artigo(mtime):
+    """Bytes do PDF do artigo, lidos uma vez; o mtime do arquivo invalida o cache quando ele é regerado."""
+    with open(PDF_ARTIGO, 'rb') as fh: return fh.read()
+
+c_tit, c_pdf = st.columns([4, 1], vertical_alignment='center')
+c_tit.title('Merton / KMV — companhias abertas da B3')
+if os.path.exists(PDF_ARTIGO):
+    _mt = os.path.getmtime(PDF_ARTIGO)
+    c_pdf.download_button('📄 Baixar o artigo (PDF)', _pdf_artigo(_mt), 'KMV_B3_artigo.pdf', 'application/pdf', type='primary', use_container_width=True, key='dl_artigo_topo',
+                          help='Artigo completo: modelo, calibragem DD→EDF e aplicação ao crédito privado')
+    c_pdf.caption('Atualizado em ' + datetime.datetime.fromtimestamp(_mt).strftime('%d/%m/%Y'))
 sb = st.sidebar
 sb.header('Filtros')
 if os.path.isdir(os.path.join(BASE, 'raw')):  # execução local
@@ -656,8 +667,7 @@ with tabs[8]:
     if os.path.exists(PDF_ARTIGO):
         gerado = datetime.datetime.fromtimestamp(os.path.getmtime(PDF_ARTIGO)).strftime('%d/%m/%Y %H:%M')
         st.write(f'PDF gerado em **{gerado}** · rodada mais recente do histórico: **{datas[-1]}**')
-        with open(PDF_ARTIGO, 'rb') as fh:
-            st.download_button('Baixar PDF do artigo', fh.read(), 'KMV_B3_artigo.pdf', 'application/pdf', key='dl_artigo')
+        st.download_button('Baixar PDF do artigo', _pdf_artigo(os.path.getmtime(PDF_ARTIGO)), 'KMV_B3_artigo.pdf', 'application/pdf', type='primary', key='dl_artigo')
         Rl = carrega(datas[-1]); Al = Rl[Rl.status == 'analisada']; yl = Al.caso_conhecido.astype(int).values
         al, pm = auc(Al.PD_RN.values, yl), Al.PD_RN.median()
         cartoes([('Amostra (analisadas)', f'{len(Al)}', ''), ('AUC PD_RN', fmt.num(al), fmt.exato(al, 'num')), ('PD_RN mediana', fmt.pct(pm), fmt.exato(pm, 'pct'))])

@@ -300,12 +300,7 @@ def resumo_intra(B):
                                               mediana_abs_bp=float(e.abs().median()), p90_abs_bp=float(e.abs().quantile(.9)), vies_mediano_bp=float(e.median())))
     return pd.DataFrame(linhas, columns=['alvo', 'classe', 'amostra', 'preco', 'papeis', 'n', 'mediana_abs_bp', 'p90_abs_bp', 'vies_mediano_bp'])
 
-def intragrupo_por_tipo(N, data, n=mc.N_DIAS):
-    """Volume na janela e fração intragrupo por tipo (DEB, CRI, CRA), sobre os negócios coletados."""
-    if N is None or 'tipo' not in N: return pd.DataFrame(columns=['tipo', 'volume', 'pct_intragrupo'])
-    x = N[(N.data >= f'{mc.inicio_janela(data, n):%Y-%m-%d}') & (N.data <= f'{pd.Timestamp(data):%Y-%m-%d}')]
-    v = x.groupby('tipo').volume.sum(); i = x[x.classe == 'INTRAGRUPO'].groupby('tipo').volume.sum().reindex(v.index).fillna(0)
-    return pd.DataFrame(dict(tipo=v.index, volume=v.values, pct_intragrupo=100 * i.values / v.values))
+intragrupo_por_tipo = mc.intragrupo_por_tipo      # definição única em marcacao.py
 
 def recuperacoes(P, N, data):
     """Para os papéis em default: o % do PU par que cada um negociou e, para todos, o dos outros papéis do emissor da mesma espécie."""

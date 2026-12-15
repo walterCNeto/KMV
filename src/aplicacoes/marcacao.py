@@ -105,6 +105,14 @@ def inicio_janela(data, n):
     """Primeiro dos n dias úteis que terminam na data-base."""
     return pd.Timestamp(np.busday_offset(np.datetime64(pd.Timestamp(data).date()), -(n - 1), roll='backward', holidays=preco.FERIADOS))
 
+def intragrupo_por_tipo(N, data, n=N_DIAS):
+    """Definição única da fração intragrupo (laudo e artigo): volume intragrupo ÷ volume total dos negócios coletados (negocios_b3, todos os papéis, antes de qualquer filtro) nos n dias úteis
+    da janela do degrau 1 até a data, por tipo (DEB, CRI, CRA). Colunas tipo, volume, pct_intragrupo."""
+    if N is None or 'tipo' not in N: return pd.DataFrame(columns=['tipo', 'volume', 'pct_intragrupo'])
+    x = N[(N.data >= f'{inicio_janela(data, n):%Y-%m-%d}') & (N.data <= f'{pd.Timestamp(data):%Y-%m-%d}')]
+    v = x.groupby('tipo').volume.sum(); i = x[x.classe == 'INTRAGRUPO'].groupby('tipo').volume.sum().reindex(v.index).fillna(0)
+    return pd.DataFrame(dict(tipo=v.index, volume=v.values, pct_intragrupo=100 * i.values / v.values))
+
 def _mediana_ponderada(x, w):
     i = np.argsort(x); c = np.cumsum(w[i])
     return float(x[i][np.searchsorted(c, c[-1] / 2)])

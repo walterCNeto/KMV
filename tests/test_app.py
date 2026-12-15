@@ -107,3 +107,10 @@ def test_calculadora_de_marcacao():
     at.selectbox(key='mc_idx').select('%DI').run(); assert not at.exception, at.exception              # sem pares nem modelo: curva de spread (degrau 6)
     assert _cartao(at.tabs[10], 'PU') != '–' and '(6g)' in _cartao(at.tabs[10], 'Degrau / método')      # sem rating nem setor: curva genérica
     at.checkbox(key='mc_pulv').check().run(); assert not at.exception, at.exception
+
+
+def test_botoes_do_artigo():
+    """O botão em destaque do topo e o da aba Artigo existem, ambos primários, e o app carrega sem exceção."""
+    at = _app(); bt = {getattr(b, 'key', None): b for b in at.get('download_button')}
+    assert 'dl_artigo_topo' in bt and 'dl_artigo' in bt, list(bt)
+    assert all(bt[k].proto.type == 'primary' for k in ('dl_artigo_topo', 'dl_artigo'))
