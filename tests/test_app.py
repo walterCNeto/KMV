@@ -109,3 +109,17 @@ def test_botao_do_relatorio():
     at = _app(); bt = {getattr(b, 'key', None): b for b in at.get('download_button')}
     assert 'dl_relatorio_topo' in bt and 'dl_artigo_topo' not in bt, list(bt)
     assert bt['dl_relatorio_topo'].proto.type == 'primary'
+
+
+def test_botao_xlsx_analitico():
+    """O botão do XLSX existe no topo; o arquivo tem as abas Papeis, Companhias e Leia-me e tantas linhas de papéis quantos papéis marcados."""
+    import io, re, sys, glob as _g
+    at = _app(); bt = {getattr(b, 'key', None): b for b in at.get('download_button')}
+    assert 'dl_xlsx_topo' in bt and 'dl_relatorio_topo' in bt, list(bt)
+    sys.path.insert(0, os.path.join(BASE, 'src')); import exporta_analitico as ex
+    d = sorted(re.search(r'marcacao_(\d{4}-\d{2}-\d{2})\.csv$', f).group(1) for f in _g.glob(os.path.join(HIST, 'marcacao_????-??-??.csv')))[-1]
+    X = pd.read_excel(io.BytesIO(ex.xlsx_bytes(HIST, d)), sheet_name=None)
+    assert list(X) == ['Papeis', 'Companhias', 'Leia-me']
+    M = pd.read_csv(os.path.join(HIST, f'marcacao_{d}.csv'))
+    assert len(X['Papeis']) == int((~M.metodo.astype(str).str.startswith('sem marcação')).sum())
+    assert len(X['Companhias']) > 0 and len(X['Leia-me']) > 5

@@ -12,6 +12,7 @@ import qualidade  # rodada degradada (src/qualidade.py)
 import conhecidos  # lista única de casos conhecidos (src/conhecidos.py)
 import formato as fmt  # formatação pt-BR só para exibição (src/formato.py); CSV/XLSX seguem com valores crus
 import edf as edf_mod  # calibragem DD→EDF e divergências (src/edf.py)
+import exporta_analitico  # XLSX de resultados analíticos (src/exporta_analitico.py)
 import fontes  # contingência das fontes externas (src/fontes.py)
 import matrizes as mz  # zonas e faixas das matrizes de PD por escore (src/matrizes.py)
 from aplicacoes import consistencia as cons, curvas as cv, historico, juros, marcacao as marc_mod, marcacao_rodada as marc_rod  # marcação a mercado (aplicações)
@@ -243,8 +244,17 @@ def _pdf_relatorio(mtime):
     """Bytes do PDF do relatório, lidos uma vez; o mtime do arquivo invalida o cache quando ele é regerado."""
     with open(PDF_RELATORIO, 'rb') as fh: return fh.read()
 
-c_tit, c_pdf = st.columns([4, 1], vertical_alignment='center')
+@st.cache_data(show_spinner='Gerando a planilha…')
+def _xlsx_analitico(data):
+    """XLSX de resultados analíticos da rodada `data` (papéis, companhias, leia-me); cacheado pela data da rodada."""
+    return exporta_analitico.xlsx_bytes(HIST, data)
+
+c_tit, c_xls, c_pdf = st.columns([3, 1, 1], vertical_alignment='center')
 c_tit.title('Merton / KMV — companhias abertas da B3')
+if datas and os.path.exists(os.path.join(HIST, f'marcacao_{datas[-1]}.csv')):
+    c_xls.download_button('📊 Baixar resultados analíticos (XLSX)', _xlsx_analitico(datas[-1]), f'KMV_B3_resultados_{datas[-1]}.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                          use_container_width=True, key='dl_xlsx_topo', help='Papéis marcados e companhias analisadas da rodada mais recente, com valores crus')
+    c_xls.caption('Rodada de ' + datetime.datetime.strptime(datas[-1], '%Y-%m-%d').strftime('%d/%m/%Y') + ' (atualizado a cada rodada)')
 if os.path.exists(PDF_RELATORIO):
     _mt = os.path.getmtime(PDF_RELATORIO)
     c_pdf.download_button('📄 Baixar o relatório semanal (PDF)', _pdf_relatorio(_mt), 'KMV_B3_relatorio.pdf', 'application/pdf', type='primary', use_container_width=True, key='dl_relatorio_topo',
