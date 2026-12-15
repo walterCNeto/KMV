@@ -252,9 +252,13 @@ def _xlsx_analitico(data):
 c_tit, c_xls, c_pdf = st.columns([3, 1, 1], vertical_alignment='center')
 c_tit.title('Merton / KMV — companhias abertas da B3')
 if datas and os.path.exists(os.path.join(HIST, f'marcacao_{datas[-1]}.csv')):
-    c_xls.download_button('📊 Baixar resultados analíticos (XLSX)', _xlsx_analitico(datas[-1]), f'KMV_B3_resultados_{datas[-1]}.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-                          use_container_width=True, key='dl_xlsx_topo', help='Papéis marcados e companhias analisadas da rodada mais recente, com valores crus')
-    c_xls.caption('Rodada de ' + datetime.datetime.strptime(datas[-1], '%Y-%m-%d').strftime('%d/%m/%Y') + ' (atualizado a cada rodada)')
+    try:                                                                  # falha na planilha do topo não pode derrubar o app
+        _xl = _xlsx_analitico(datas[-1])
+        c_xls.download_button('📊 Baixar resultados analíticos (XLSX)', _xl, f'KMV_B3_resultados_{datas[-1]}.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                              use_container_width=True, key='dl_xlsx_topo', help='Papéis marcados e companhias analisadas da rodada mais recente, com valores crus')
+        c_xls.caption('Rodada de ' + datetime.datetime.strptime(datas[-1], '%Y-%m-%d').strftime('%d/%m/%Y') + ' (atualizado a cada rodada)')
+    except Exception as e_xl:
+        c_xls.warning(f'Planilha de resultados indisponível nesta rodada ({type(e_xl).__name__}: {e_xl}).')
 if os.path.exists(PDF_RELATORIO):
     _mt = os.path.getmtime(PDF_RELATORIO)
     c_pdf.download_button('📄 Baixar o relatório semanal (PDF)', _pdf_relatorio(_mt), 'KMV_B3_relatorio.pdf', 'application/pdf', type='primary', use_container_width=True, key='dl_relatorio_topo',
