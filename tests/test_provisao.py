@@ -11,9 +11,18 @@ P = ecl.carrega_params()
 PM = dict(P, prioridade_pd='mercado')      # regra alternativa: a EDF prevalece
 
 CN = '11111111000111'
-def _painel(origem, cnpj=CN):
-    """Painel com uma observação (30/09/2025), antes da contratação da operação-base."""
-    return pd.DataFrame(dict(cnpj=[cnpj], data=pd.to_datetime(['2025-09-30']), EDF=[origem]))
+PARES = [f'{i:08d}000100' for i in range(2, 6)]     # companhias com EDF parada em 1%: seguram a mediana da amostra, e a razão relativa iguala a absoluta
+ANTES, MES_ANT = '2025-09-30', '2026-11-11'            # originação (antes da contratação da operação-base) e a observação um mês antes da data-base
+
+def _obs(data, valores):
+    return pd.DataFrame(dict(cnpj=list(valores), data=pd.Timestamp(data), EDF=list(valores.values())))
+
+def _mercado(origem, atual, anterior=None, pares=(0.01, 0.01, 0.01), setores=None, curva=None):
+    """Base com a companhia CN e pares; pares = EDF dos pares (originação, um mês antes, atual). anterior=None repete a atual; anterior=False não tem observação mensal."""
+    o, m, a = pares
+    painel = _obs(ANTES, {CN: origem, **{c: o for c in PARES}})
+    mensal = None if anterior is False else _obs(MES_ANT, {CN: atual if anterior is None else anterior, **{c: m for c in PARES}})
+    return _base(edf={CN: atual, **{c: a for c in PARES}}, curvas={CN: pdm.curva_de_pd12(curva or atual)}, painel=painel, mensal=mensal, setor=setores)
 
 def _ops(**kw):
     """Uma operação-base válida; kw sobrescreve campos (listas para várias linhas)."""
@@ -23,10 +32,10 @@ def _ops(**kw):
     if n > 1 and 'id_operacao' not in kw: d['id_operacao'] = [f'T{i}' for i in range(n)]
     return layout.valida(pd.DataFrame({k: (v if isinstance(v, list) else [v] * n) for k, v in d.items()}), DB)[0]
 
-def _base(edf=None, eventos=None, curvas=None, grau=None, setor=None, painel=None, controladores=None):
+def _base(edf=None, eventos=None, curvas=None, grau=None, setor=None, painel=None, controladores=None, mensal=None):
     ed = pd.Series(edf or {}, dtype=float)
     return pdm.Base(data=DB, edf=ed, setor=pd.Series(setor or {}, dtype=object), grau=pd.Series(grau or {}, dtype=object), curvas=curvas or {}, eventos=eventos or {},
-                    controladores=controladores or {},
+                    controladores=controladores or {}, mensal=mensal if mensal is not None else pd.DataFrame(columns=['cnpj', 'data', 'EDF']),
                     painel=painel if painel is not None else pd.DataFrame(columns=['cnpj', 'data', 'EDF']))
 
 # ---------------------------------------------------------------- layout
@@ -53,9 +62,10 @@ def test_layout_defaults_e_tipos():
     o = _ops(); assert o.dias_atraso.iloc[0] == 0 and o.tipo_garantia.iloc[0] == 'sem_garantia' and o.limite_nao_utilizado.iloc[0] == 0 and o.reestruturado_dificuldade_financeira.iloc[0] == False and o.renegociado_comercial.iloc[0] == False
 
 # ---------------------------------------------------------------- estágios
-def _est(ops, base=None, ref_pd=0.02, origem=None, **kw):
-    """ref_pd: EDF atual; origem: EDF do painel na contratação (None: sem painel)."""
-    base = base or _base(edf={CN: ref_pd}, curvas={CN: pdm.curva_de_pd12(ref_pd)}, painel=None if origem is None else _painel(origem)); return ecl.calcula(ops, base, P, **kw)
+def _est(ops, base=None, ref_pd=0.02, origem=None, params=None, **kw):
+    """ref_pd: EDF atual; origem: EDF do painel na contratação (None: sem painel); params: PM para o modo mercado."""
+    if base is None: base = _base(edf={CN: ref_pd}, curvas={CN: pdm.curva_de_pd12(ref_pd)}) if origem is None else _mercado(origem, ref_pd)
+    return ecl.calcula(ops, base, params or P, **kw)
 
 def test_estagio_por_atraso_31_e_91_e_fronteiras():
     R = _est(_ops(dias_atraso=[0, 30, 31, 90, 91], pd_originacao=0.02)); assert R.estagio.tolist() == [1, 1, 2, 2, 3]
@@ -66,24 +76,73 @@ def test_estagio_evento_formal_sobrepoe_tudo():
     assert R.estagio.iloc[0] == 3 and 'IPE' in R.motivo_estagio.iloc[0]
 
 def test_estagio_sicr_exige_aumento_relativo_e_absoluto():
-    est = lambda origem, atual: _est(_ops(), ref_pd=atual, origem=origem).estagio.iloc[0]
+    est = lambda origem, atual: _est(_ops(), ref_pd=atual, origem=origem, params=PM).estagio.iloc[0]
     assert [est(0.01, 0.02), est(0.015, 0.02), est(0.0005, 0.02), est(0.02, 0.02)] == [2, 1, 2, 1]      # 2x e +1pp; 1,33x; 40x; sem aumento
     assert est(0.001, 0.0015) == 1 and est(0.0001, 0.0009) == 1                                           # abaixo do relativo; abaixo do absoluto
-    assert 'série EDF KMV' in _est(_ops(), origem=0.005).motivo_estagio.iloc[0]
+    assert 'SICR de mercado' in _est(_ops(), origem=0.005, params=PM).motivo_estagio.iloc[0]
 
-def test_sicr_antecipado_pelo_mercado():
+# ---------------------------------------------------------------- 1) SICR relativo ao setor
+def test_sicr_relativo_desconta_o_movimento_do_setor():
+    tudo_sobe = _mercado(0.01, 0.03, pares=(0.01, 0.03, 0.03))                       # a companhia triplica junto com o mercado
+    R = ecl.calcula(_ops(), tudo_sobe, PM)
+    assert R.razao_absoluta.iloc[0] == pytest.approx(3.0) and R.razao_relativa.iloc[0] == pytest.approx(1.0) and R.estagio.iloc[0] == 1 and not R.sicr_mercado.iloc[0]
+    so_ela = _mercado(0.01, 0.03)                                                     # triplica com o mercado parado
+    R = ecl.calcula(_ops(), so_ela, PM); assert R.razao_relativa.iloc[0] == pytest.approx(3.0) and R.estagio.iloc[0] == 2
+    cai = _mercado(0.02, 0.02, pares=(0.02, 0.01, 0.01))                             # parada enquanto o mercado cai à metade: piora relativa
+    R = ecl.calcula(_ops(), cai, PM); assert R.razao_absoluta.iloc[0] == pytest.approx(1.0) and R.razao_relativa.iloc[0] == pytest.approx(2.0) and R.estagio.iloc[0] == 2
+    pouco = _mercado(0.01, 0.024, pares=(0.01, 0.012, 0.012))                        # 2,0x relativo, mas o excesso sobre o setor (0,024 − 0,012) passa de 0,5 p.p.
+    assert ecl.calcula(_ops(), pouco, PM).estagio.iloc[0] == 2
+    minimo = _mercado(0.001, 0.006, pares=(0.01, 0.025, 0.025))                      # 2,4x relativo, excesso de só 0,35 p.p.: abaixo do limiar absoluto
+    R = ecl.calcula(_ops(), minimo, PM); assert R.razao_relativa.iloc[0] == pytest.approx(2.4) and R.estagio.iloc[0] == 1
+
+def test_referencia_e_o_setor_quando_ha_pares_e_a_amostra_quando_nao():
+    setores = {CN: 'Energia', PARES[0]: 'Energia', PARES[1]: 'Energia'}
+    b = _mercado(0.01, 0.03, setores=setores)
+    for df, data_v in ((b.mensal, 0.03), (b.painel, 0.01)):                          # o setor Energia triplica; o resto da amostra fica parado
+        df.loc[df.cnpj.isin(PARES[:2]), 'EDF'] = data_v
+    b.edf[PARES[:2]] = 0.03
+    R = ecl.calcula(_ops(), b, PM); assert R.referencia_setorial.iloc[0] == 'setor' and R.razao_relativa.iloc[0] == pytest.approx(1.0) and R.estagio.iloc[0] == 1
+    R = ecl.calcula(_ops(), _mercado(0.01, 0.03, setores={CN: 'Energia'}), PM)      # sem pares no setor: mediana da amostra, que não se moveu; assert R.referencia_setorial.iloc[0] == 'amostra' and R.razao_relativa.iloc[0] == pytest.approx(3.0)
+
+# ---------------------------------------------------------------- 2) persistência no modo mercado
+def test_persistencia_de_duas_observacoes_mensais():
+    ok = ecl.calcula(_ops(), _mercado(0.01, 0.03, anterior=0.025), PM); assert ok.estagio.iloc[0] == 2 and ok.sicr_mercado_persistente.iloc[0]
+    um = ecl.calcula(_ops(), _mercado(0.01, 0.03, anterior=0.012), PM)
+    assert um.estagio.iloc[0] == 1 and um.sicr_mercado.iloc[0] and not um.sicr_mercado_persistente.iloc[0] and 'sem persistência' in um.alertas.iloc[0]
+    falta = ecl.calcula(_ops(), _mercado(0.01, 0.03, anterior=False), PM)
+    assert falta.estagio.iloc[0] == 1 and not falta.persistencia_verificavel.iloc[0] and 'não verificável' in falta.alertas.iloc[0]
+    assert ecl.calcula(_ops(), _mercado(0.01, 0.03, anterior=False), dict(PM, persistencia=1)).estagio.iloc[0] == 2
+    assert P['persistencia'] == 2
+
+# ---------------------------------------------------------------- 3) modo interna: o mercado só sinaliza
+def test_modo_interna_sinaliza_sem_mudar_o_estagio():
     R = _est(_ops(pd_originacao=0.005, pd_interna_12m=0.006), ref_pd=0.03, origem=0.005)
-    assert R.estagio.iloc[0] == 2 and R.estagio_interno.iloc[0] == 1 and bool(R.sicr_antecipado_mercado.iloc[0])
+    assert R.estagio.iloc[0] == 1 and R.sicr_mercado_sinalizado.iloc[0] and not R.sicr.iloc[0] and 'SICR sinalizado pelo mercado' in R.alertas.iloc[0] and not R.sicr_antecipado_mercado.iloc[0]
+    assert dict(ecl.contagens(R))['SICR sinalizado pelo mercado'] == 1
+    SM = ecl.acompanhamento_mercado(R); assert len(SM) == 1 and SM.razao_absoluta.iloc[0] == pytest.approx(6.0) and SM.razao_relativa.iloc[0] == pytest.approx(6.0)
+    R = _est(_ops(pd_originacao=0.005, pd_interna_12m=0.02), ref_pd=0.005, origem=0.005)      # a PD interna muda o estágio mesmo com a EDF parada
+    assert R.estagio.iloc[0] == 2 and 'PD interna' in R.motivo_estagio.iloc[0] and not R.sicr_mercado_sinalizado.iloc[0]
+    R = _est(_ops(dias_atraso=120, pd_originacao=0.005), ref_pd=0.03, origem=0.005); assert R.estagio.iloc[0] == 3 and not R.sicr_mercado_sinalizado.iloc[0]
+
+def test_sicr_antecipado_no_modo_mercado():
+    R = _est(_ops(pd_originacao=0.005, pd_interna_12m=0.006), ref_pd=0.03, origem=0.005, params=PM)
+    assert R.estagio.iloc[0] == 2 and R.estagio_interno.iloc[0] == 1 and bool(R.sicr_antecipado_mercado.iloc[0]) and not R.sicr_mercado_sinalizado.iloc[0]
 
 def test_sicr_nunca_cruza_series():
-    R = _est(_ops(pd_originacao=0.001), ref_pd=0.05)                        # sem painel e sem PD interna: EDF atual não se compara com a pd_originacao do banco
+    R = _est(_ops(pd_originacao=0.001), ref_pd=0.05, params=PM)               # sem painel e sem PD interna: EDF atual não se compara com a pd_originacao do banco
     assert R.estagio.iloc[0] == 1 and R.serie_sicr.iloc[0] == 'sem comparação' and np.isnan(R.pd_atual_sicr.iloc[0])
-    R = _est(_ops(pd_originacao=0.01, pd_interna_12m=0.012), ref_pd=0.05)    # sem painel: banco × banco
-    assert R.estagio.iloc[0] == 1 and R.serie_sicr.iloc[0] == 'PD interna' and R.pd_atual_sicr.iloc[0] == 0.012
-    R = _est(_ops(pd_originacao=0.001, pd_interna_12m=0.012), ref_pd=0.012, origem=0.01)    # com painel: EDF × EDF, ignora a informada
+    R = _est(_ops(pd_originacao=0.005, pd_interna_12m=0.02), ref_pd=0.05, params=PM)    # sem painel: banco × banco
+    assert R.estagio.iloc[0] == 2 and R.serie_sicr.iloc[0] == 'PD interna' and R.pd_atual_sicr.iloc[0] == 0.02
+    R = _est(_ops(pd_originacao=0.001, pd_interna_12m=0.012), ref_pd=0.012, origem=0.01, params=PM)    # com painel: EDF × EDF
     assert R.estagio.iloc[0] == 1 and R.serie_sicr.iloc[0] == 'EDF KMV' and R.pd_originacao.iloc[0] == 0.01 and R.pd_atual_sicr.iloc[0] == 0.012
-    c = _base(edf={CN: 0.01}, curvas={CN: pdm.curva_de_pd12(0.09)}, painel=_painel(0.01))       # a curva (que pode ter suporte de grupo misturado) não entra no SICR
-    assert ecl.calcula(_ops(), c, P).estagio.iloc[0] == 1
+    c = _mercado(0.01, 0.01, curva=0.09)                                        # a curva (que pode ter suporte de grupo misturado) não entra no SICR
+    assert ecl.calcula(_ops(), c, PM).estagio.iloc[0] == 1
+
+def test_choque_sistemico_usa_as_mesmas_companhias():
+    b = _base(edf={CN: 0.04, PARES[0]: 0.02}, painel=pd.concat([_obs('2025-12-31', {CN: 0.01, PARES[0]: 0.01}), _obs('2026-09-30', {CN: 0.02, PARES[0]: 0.02, PARES[1]: 0.9})]))
+    X = pdm.choque_sistemico(b).set_index('comparacao')
+    assert X.companhias.tolist() == [2, 2] and X.data_referencia.tolist() == ['2026-09-30', '2025-12-31']
+    assert X.variacao_relativa.tolist() == pytest.approx([0.5, 2.0])
 
 def test_reestruturacao_vai_ao_estagio_3_e_renegociacao_comercial_nao_muda():
     R = _est(_ops(reestruturado_dificuldade_financeira=['sim', 'não'], renegociado_comercial=['não', 'sim']))
@@ -103,7 +162,7 @@ def test_ecl_estagio2_bullet_3_anos_conferido_a_mao():
     v = ecl.ecl_estagio2(1000.0, 36, 'bullet', 0.10, 0.0, 0.45, cum, passo=12)
     mao = 450 * (0.02 / 1.10 + 0.0196 / 1.10 ** 2 + 0.019208 / 1.10 ** 3)                           # = 450 × 0,0488113
     assert round(v, 3) == round(mao, 3) == 21.965
-    R = _est(_ops(), ref_pd=0.02, origem=0.005, passo=12); assert R.estagio.iloc[0] == 2 and round(R.provisao.iloc[0], 3) == 21.965   # mesmo cálculo via calcula()
+R = _est(_ops(), ref_pd=0.02, origem=0.005, params=PM, passo=12); assert R.estagio.iloc[0] == 2 and round(R.provisao.iloc[0], 3) == 21.965   # mesmo cálculo via calcula()
 
 def test_ecl_estagio2_price_e_sac_amortizam():
     cum = lambda t: 1 - (1 - 0.02) ** np.asarray(t, float)
@@ -158,9 +217,9 @@ def test_prioridade_pd_nos_dois_modos():
     assert i.pd_usada.iloc[1] == m.pd_usada.iloc[1] == 0.04 and i.fonte_pd.iloc[1] == pdm.FONTE_INTERNA
     with pytest.raises(ValueError, match='prioridade_pd'): pdm.pd_referencia(ops, b, 'outra')
 
-def test_edf_alimenta_o_sicr_mesmo_com_pd_interna_prevalecendo():
+def test_edf_so_sinaliza_quando_a_pd_interna_prevalece():
     R = _est(_ops(pd_interna_12m=0.006), ref_pd=0.03, origem=0.005)
-    assert R.pd_usada.iloc[0] == 0.006 and R.estagio.iloc[0] == 2 and R.ecl_12m.iloc[0] == pytest.approx(0.006 * 0.45 * 1000)      # ECL pela interna; estágio pela EDF
+    assert R.pd_usada.iloc[0] == 0.006 and R.sicr_mercado_sinalizado.iloc[0] and R.estagio.iloc[0] == 1 and R.ecl_12m.iloc[0] == pytest.approx(0.006 * 0.45 * 1000)      # ECL e estágio pela interna; EDF sinaliza
     with pytest.raises(ValueError, match='prioridade_pd'):
         T = ecl.parametros_df(); T.loc[T.chave == 'prioridade_pd', 'valor'] = 'x'; ecl.carrega_params(T)
 
@@ -252,6 +311,10 @@ def test_simulada_proporcoes(carteira, semente):
     assert len(R) == 150 and R.simulada.all() and R.provisao.notna().all() and (R.provisao >= 0).all()
     assert (ops.dias_atraso.between(31, 90)).sum() == 7 and 0.02 <= (R.estagio == 3).mean() <= 0.04 and (R.estagio == 2).sum() >= 5      # atrasos dosados; o SICR não é
     assert (R.serie_sicr[R.sicr] != 'sem comparação').all()
+    M = ecl.calcula(ops, B, PM)
+    assert R.sicr_mercado_sinalizado.sum() > 0 and not M.sicr_mercado_sinalizado.any() and (M.estagio == 2).sum() < 0.5 * len(M)
+    assert (M.sicr_mercado_persistente <= M.sicr_mercado).all() and M.persistencia_verificavel[M.serie_sicr == 'EDF KMV'].mean() > 0.95
+    assert not R.motivo_estagio.str.startswith('SICR de mercado').any()                     # modo interna: estágio nunca pelo mercado
     assert set(R.casamento) == set(pdm.CASAMENTOS) and R.sem_identificacao.sum() == 5 and R.pd_ultimo_recurso.sum() >= 2 and R.suporte_grupo.sum() == 8
 
 @precisa_hist
@@ -276,6 +339,7 @@ def test_xlsx_resultado_auditavel(carteira):
     assert list(X) == ['Operacoes', 'Resumo', 'Divergencias', 'Avisos', 'Fora_da_carteira', 'Parametros', 'Leia-me'] and len(X['Operacoes']) == len(a)
     assert {'casamento', 'pd_usada', 'pd_alternativa', 'fonte_pd', 'suporte_grupo', 'sem_identificacao', 'pd_ultimo_recurso', 'motivo_estagio', 'piso_pct', 'piso_aplicado'} <= set(X['Operacoes'].columns)
     leia = ' | '.join(X['Leia-me'].valor.astype(str)); assert B.data in leia and 'interna' in leia and 'Res. BCB 352/2023' in leia and hashlib.sha256(raw).hexdigest() in leia
+    av_x = X['Avisos']; assert (av_x.tipo == 'SICR sinalizado pelo mercado').sum() == R.sicr_mercado_sinalizado.sum() and av_x[av_x.tipo == 'SICR sinalizado pelo mercado'].razao_relativa.notna().all()
     av_x = X['Avisos']; assert (av_x.tipo == 'aviso').sum() == len(av) and av_x.set_index('descricao').valor['PD de último recurso'] == R.pd_ultimo_recurso.sum()
     Y = pd.read_excel(io.BytesIO(ecl.xlsx_resultado(R, ecl.resumo_estagios(R), ecl.parametros_df(), True, **kw)), sheet_name='Leia-me')
     assert f'semente {simulada.SEMENTE}' in ' '.join(Y.valor.astype(str))

@@ -2,6 +2,7 @@ grupo,chave,faixa_min,faixa_max,valor,descricao,referencia
 pd,prioridade_pd,,,interna,"Qual PD prevalece: interna (modelo aprovado do banco; a EDF é desafiante e alimenta o SICR) ou mercado (sem modelo próprio: EDF/curva do KMV)",premissa da ferramenta
 sicr,aumento_relativo_pd,,,2.0,SICR se PD 12m atual / PD na originação >= este valor (e o aumento absoluto também for atingido),CMN 4.966 art. 37 (aumento significativo do risco); limiar é premissa da ferramenta
 sicr,aumento_absoluto_pd,,,0.005,SICR se PD 12m atual - PD na originação >= este valor (fração; 0.005 = 0.5 p.p.),CMN 4.966 art. 37; limiar é premissa da ferramenta
+sicr,sicr_persistencia_meses,,,2,"prioridade_pd = mercado: o SICR pelo mercado só leva ao estágio 2 se valer em N observações mensais consecutivas (a da data-base e as N-1 anteriores)",premissa da ferramenta
 sicr,atraso_dias,,,30,SICR se dias_atraso > este valor,CMN 4.966 art. 37 (presunção de 30 dias)
 estagio3,atraso_dias,,,90,Estágio 3 se dias_atraso > este valor (além de evento formal de default),CMN 4.966 / Res. BCB 352/2023 (ativo com problema de recuperação de crédito)
 ccf,padrao,,,0.5,CCF aplicado ao limite não utilizado quando a operação não informa ccf,premissa da ferramenta

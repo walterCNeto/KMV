@@ -4,6 +4,7 @@ Prioridade da PD (parâmetro prioridade_pd): "interna" = modelo do banco, depois
 e, em último caso, mediana da amostra (PD de último recurso, com flag). Tomador sem CNPJ: só PD interna ou último recurso.
 SICR compara duas PDs DA MESMA SÉRIE: a EDF do KMV (originação no painel trimestral, atual na rodada da data-base: mesmo método e mesma calibragem) ou, sem ela, a PD do modelo do banco
 (pd_originacao informada × pd_interna_12m). Nunca uma contra a outra.
+SICR de mercado relativo ao setor: (EDF da companhia / mediana EDF do setor) atual sobre a mesma razão na originação; equivale a comparar a EDF atual com a da originação corrigida pelo movimento do setor.
 Curvas: PD acumulada (P) nos vértices VERT; entre vértices, hazard constante (log-linear na sobrevivência)."""
 import glob, os, re, unicodedata
 from dataclasses import dataclass, field
@@ -11,7 +12,9 @@ import numpy as np, pandas as pd
 from . import layout
 
 VERT = np.array([0.25, 0.5, 1, 2, 3, 5, 7, 10], float)
-MIN_PARES = 3          # pares mínimos para a mediana do setor × grau
+MIN_PARES = 3          # pares mínimos para a mediana do setor × grau (e do setor, no SICR relativo)
+ARQUIVO_MENSAL = 'kmv_mensal.parquet'   # observações mensais (provisao/painel_mensal.py)
+TOLERANCIA_MENSAL = 20      # dias: idade máxima da observação em relação a data-base − k meses
 FONTE_KMV, FONTE_SUPORTE, FONTE_INTERNA, FONTE_SETGRAU, FONTE_GRAU, FONTE_NENHUMA = ('EDF KMV (curvas de crédito)', 'EDF da controladora (suporte de grupo)', 'PD interna (modelo do banco)',
     'mediana EDF setor × grau', 'mediana EDF do grau', 'PD de último recurso (mediana da amostra)')
 CASAMENTOS = ('exato', 'raiz', 'grupo', 'nenhum')
@@ -38,6 +41,8 @@ class Base:
     data_ant: str = ''
     eventos: dict = field(default_factory=dict)
     painel: pd.DataFrame = field(default_factory=lambda: pd.DataFrame(columns=['cnpj', 'data', 'EDF']))
+    mensal: pd.DataFrame = field(default_factory=lambda: pd.DataFrame(columns=['cnpj', 'data', 'EDF']))    # observações mensais e rodadas anteriores
+    setores: dict = field(default_factory=dict)           # cnpj14 -> setor, incluídas as companhias fora da rodada atual
 
 def curva_de_pd12(pd12):
     """PD acumulada em VERT com hazard constante igual ao da PD de 12 meses."""
@@ -60,8 +65,9 @@ def carrega_base(hist, data=None):
     if data is None: return Base()
     R = pd.read_csv(os.path.join(hist, f'resultado_{data}.csv'), dtype={'cnpj': str})
     falidas = set(cnpj14(R[R.situacao_emissor == 'FALIDA'].cnpj).values) - {''} if 'situacao_emissor' in R else set()
+    setores = {c: s for c, s in zip(cnpj14(R.cnpj).values, R.setor) if c and isinstance(s, str)}
     R = R[(R.status == 'analisada') & R.EDF.notna()].copy(); R['cnpj'] = cnpj14(R.cnpj).values; R = R.drop_duplicates('cnpj')
-    B = Base(data=data, edf=R.set_index('cnpj').EDF.astype(float), setor=R.set_index('cnpj').setor, nomes=R.set_index('cnpj').empresa.to_dict(), falidas=falidas)
+    B = Base(data=data, edf=R.set_index('cnpj').EDF.astype(float), setor=R.set_index('cnpj').setor, nomes=R.set_index('cnpj').empresa.to_dict(), falidas=falidas, setores=setores)
     B.grau = pd.Series(migracao.edf_para_grau(B.edf.values, migracao.carrega_escala()), index=B.edf.index)
     da = ultima(hist, 'resultado_{}.csv', str((pd.Timestamp(data) - pd.Timedelta(days=7)).date()))
     if da:
@@ -104,7 +110,25 @@ def carrega_base(hist, data=None):
         P = pd.read_parquet(fp, columns=['cnpj', 'data', 'status', 'DD']); P = P[(P.status == 'analisada') & P.DD.notna()].copy()
         P['EDF'] = edf_mod.prob(cal['modelos']['A'], pd.DataFrame(dict(DD=P.DD.astype(float).values, zem=np.nan)))
         B.painel = pd.DataFrame(dict(cnpj=cnpj14(P.cnpj).values, data=pd.to_datetime(P.data).values.astype('datetime64[ns]'), EDF=P.EDF.values)).sort_values('data').reset_index(drop=True)
+    B.mensal = carrega_mensal(hist, data, cal)
     return B
+
+def carrega_mensal(hist, data, cal):
+    """Observações intermediárias anteriores à data-base, na mesma régua: o arquivo mensal (DD → EDF pela calibragem vigente) e as rodadas com pelo menos 25 dias de antecedência."""
+    if cal is None: return Base().mensal
+    import edf as edf_mod
+    L = []; f = os.path.join(hist, ARQUIVO_MENSAL)
+    if os.path.exists(f):
+        M = pd.read_parquet(f); L.append(pd.DataFrame(dict(cnpj=cnpj14(M.cnpj).values, data=pd.to_datetime(M.data), EDF=edf_mod.prob(cal['modelos']['A'], pd.DataFrame(dict(DD=M.DD.astype(float).values, zem=np.nan))))))
+    for p in glob.glob(os.path.join(hist, 'resultado_????-??-??.csv')):
+        d = pd.Timestamp(re.search(r'(\d{4}-\d{2}-\d{2})', os.path.basename(p)).group(1))
+        if d > pd.Timestamp(data) - pd.Timedelta(days=25): continue
+        A = pd.read_csv(p, dtype={'cnpj': str})
+        if 'EDF' not in A: A = edf_mod.aplica(A, cal)
+        A = A[(A.status == 'analisada') & A.EDF.notna()]; L.append(pd.DataFrame(dict(cnpj=cnpj14(A.cnpj).values, data=d, EDF=A.EDF.astype(float).values)))
+    if not L: return Base().mensal
+    M = pd.concat(L, ignore_index=True).drop_duplicates(['cnpj', 'data']); M['data'] = M.data.values.astype('datetime64[ns]')
+    return M[M.data < pd.Timestamp(data)].sort_values('data').reset_index(drop=True)
 
 def casa(cnpjs, base):
     """DataFrame (casamento, cnpj_kmv, suporte): exato → raiz → grupo → nenhum. cnpj_kmv é a companhia com ações cuja EDF representa o tomador ('' se nenhum);
@@ -142,25 +166,68 @@ def pd_grupo(ck, emissor, suporte, base):
     esc = migracao.carrega_escala(); g = migracao.edf_para_grau(np.array([base.edf[ck]]), esc)[0]; i = min(list(esc.grau).index(g) + 1, len(esc) - 1)
     p = max(float(esc.pd_ref.iloc[i]), float(base.edf[ck])); return p, curva_de_pd12(p)
 
-def serie_sicr(ops, base, tolerancia_dias=200):
-    """Par de PDs da mesma série para o SICR (índice de `ops`): pd_originacao, fonte_pd_originacao, pd_atual_sicr, serie_sicr ('EDF KMV' | 'PD interna' | '').
-    EDF KMV: originação no painel trimestral (último trimestre até a contratação, no máximo `tolerancia_dias` antes) e atual na rodada da data-base, da companhia casada (no grupo, a controladora,
-    sem a penalidade de grau, que é de nível). Sem painel na contratação: pd_originacao informada × pd_interna_12m. Sem um dos pares, não há comparação."""
-    K = casa(ops.cnpj, base); n = len(ops)
+def _observacoes(base):
+    """Todas as observações (cnpj, data, EDF) da série: painel trimestral, mensais e a rodada da data-base."""
+    hoje = pd.DataFrame(dict(cnpj=base.edf.index.astype(str), data=pd.Timestamp(base.data or pd.Timestamp.today().normalize()), EDF=base.edf.values.astype(float)))
+    L = [x[['cnpj', 'data', 'EDF']] for x in (base.painel, base.mensal) if len(x)] + [hoje]
+    O = pd.concat(L, ignore_index=True); O['data'] = pd.to_datetime(O.data).values.astype('datetime64[ns]'); O['cnpj'] = O.cnpj.astype(str)
+    return O.drop_duplicates(['cnpj', 'data'], keep='last').sort_values('data').reset_index(drop=True)
+
+def _medianas(O, base):
+    """({data: mediana da amostra}, {(data, setor): mediana do setor, só com MIN_PARES ou mais})."""
+    setores = {**base.setores, **{c: s for c, s in base.setor.items() if isinstance(s, str)}}
+    X = O.assign(setor=O.cnpj.map(lambda c: chave_setor(setores[c]) if c in setores else ''))
+    g = X[X.setor != ''].groupby(['data', 'setor']).EDF.agg(['median', 'size'])
+    return X.groupby('data').EDF.median().to_dict(), g[g['size'] >= MIN_PARES]['median'].to_dict(), {c: chave_setor(s) for c, s in setores.items()}
+
+def serie_sicr(ops, base, persistencia=2, tolerancia_dias=200):
+    """Pares de PDs da mesma série para o SICR (índice de `ops`).
+    serie_sicr: 'EDF KMV' (originação no painel trimestral até a contratação, atual na rodada da data-base; da companhia casada, no grupo a controladora sem penalidade de grau), 'PD interna'
+    (sem painel: pd_originacao informada × pd_interna_12m) ou ''. Colunas: pd_originacao, fonte_pd_originacao, pd_atual_sicr; na série EDF KMV também po_setorial (originação corrigida pelo movimento
+    da mediana do setor, ou da amostra: é o denominador da razão relativa), referencia_setorial e, para k = 1..persistencia-1, pd_obs_k e po_setorial_k (observação de k meses antes; NaN se não há)."""
+    K = casa(ops.cnpj, base); n = len(ops); db = pd.Timestamp(base.data or pd.Timestamp.today().normalize())
     X = pd.DataFrame(dict(i=np.arange(n), cnpj=K.cnpj_kmv.values, data=pd.to_datetime(ops.data_contratacao).values.astype('datetime64[ns]'))).sort_values('data').astype({'cnpj': str})
-    painel = np.full(n, np.nan)
+    painel = np.full(n, np.nan); quando = np.full(n, np.datetime64('NaT', 'ns'))
     if len(base.painel):
         Q = base.painel.assign(data=base.painel.data.astype('datetime64[ns]'), cnpj=base.painel.cnpj.astype(str)).rename(columns={'data': 'dt_painel'}).sort_values('dt_painel')
         m = pd.merge_asof(X, Q, left_on='data', right_on='dt_painel', by='cnpj', direction='backward')
         ok = (m.EDF.notna() & ((m.data - m.dt_painel).dt.days <= tolerancia_dias)).values
-        painel[m.i.values[ok]] = m.EDF.values[ok]
+        painel[m.i.values[ok]] = m.EDF.values[ok]; quando[m.i.values[ok]] = m.dt_painel.values[ok]
     atual = np.array([float(base.edf[c]) if c else np.nan for c in K.cnpj_kmv])
     inf = pd.to_numeric(ops.pd_originacao, errors='coerce').values.astype(float); inter = pd.to_numeric(ops.pd_interna_12m, errors='coerce').values.astype(float)
     mkt = ~np.isnan(painel) & ~np.isnan(atual); intr = ~mkt & ~np.isnan(inf) & ~np.isnan(inter)
-    po = np.where(mkt, painel, inf)
     fonte = np.where(mkt, np.where(K.casamento.values == 'grupo', 'EDF do painel KMV da controladora', 'EDF do painel KMV'), np.where(np.isnan(inf), '', 'pd_originacao informada'))
-    return pd.DataFrame(dict(pd_originacao=po, fonte_pd_originacao=fonte, pd_atual_sicr=np.where(mkt, atual, np.where(intr, inter, np.nan)),
-                             serie_sicr=np.where(mkt, 'EDF KMV', np.where(intr, 'PD interna', ''))), index=ops.index)
+    S = pd.DataFrame(dict(pd_originacao=np.where(mkt, painel, inf), fonte_pd_originacao=fonte, pd_atual_sicr=np.where(mkt, atual, np.where(intr, inter, np.nan)),
+                          serie_sicr=np.where(mkt, 'EDF KMV', np.where(intr, 'PD interna', ''))), index=ops.index)
+    O = _observacoes(base); amostra, setorial, setor_de = _medianas(O, base)
+    agora = pd.Timestamp(db).to_datetime64().astype('datetime64[ns]'); chave = lambda d: pd.Timestamp(d)
+    obs = {(c, d): v for c, d, v in zip(O.cnpj, O.data, O.EDF)}; datas = {c: g.data.values for c, g in O.groupby('cnpj')}
+    cols = {'po_setorial': np.full(n, np.nan), **{f'{a}_{k}': np.full(n, np.nan) for k in range(1, persistencia) for a in ('pd_obs', 'po_setorial')}}; ref = np.array([''] * n, dtype=object)
+
+    def fator(setor, d0, d1):
+        """Movimento da mediana de referência entre d0 (originação) e d1: setor se há pares nas duas datas, senão a amostra."""
+        a, b = setorial.get((chave(d0), setor)), setorial.get((chave(d1), setor))
+        return (b / a, 'setor') if a and b else (amostra[chave(d1)] / amostra[chave(d0)], 'amostra')
+
+    for i in np.flatnonzero(mkt):
+        c = K.cnpj_kmv.iloc[i]; setor = setor_de.get(c, ''); d0 = quando[i]
+        f, ref[i] = fator(setor, d0, agora); cols['po_setorial'][i] = painel[i] * f
+        for k in range(1, persistencia):
+            alvo = (db - pd.DateOffset(months=k)).to_datetime64().astype('datetime64[ns]'); d = datas[c]; j = np.searchsorted(d, alvo, side='right') - 1
+            if j < 0 or (alvo - d[j]) / np.timedelta64(1, 'D') > TOLERANCIA_MENSAL or d[j] < d0: continue
+            cols[f'pd_obs_{k}'][i] = obs[(c, chave(d[j]))]; cols[f'po_setorial_{k}'][i] = painel[i] * fator(setor, d0, d[j])[0]
+    return S.assign(referencia_setorial=ref, **cols)
+
+def choque_sistemico(base):
+    """Variação da mediana da EDF da amostra: rodada atual × último trimestre do painel e × o trimestre mais próximo de 12 meses antes. Mesmas companhias nas duas datas de cada linha."""
+    if not len(base.painel) or not len(base.edf): return pd.DataFrame(columns=['comparacao', 'data_referencia', 'companhias', 'mediana_referencia', 'mediana_atual', 'variacao_pp', 'variacao_relativa'])
+    db = pd.Timestamp(base.data); datas = pd.Series(sorted(base.painel.data.unique())); ano = datas.iloc[(datas - (db - pd.DateOffset(months=12))).abs().argmin()]; L = []
+    for nome, d in (('último trimestre do painel', datas.iloc[-1]), ('12 meses antes', ano)):
+        a = base.painel[base.painel.data == d].drop_duplicates('cnpj').set_index('cnpj').EDF; j = base.edf.to_frame('atual').join(a.rename('ref'), how='inner')
+        if not len(j): continue
+        r, t = float(j['ref'].median()), float(j.atual.median())
+        L.append(dict(comparacao=nome, data_referencia=pd.Timestamp(d).date().isoformat(), companhias=len(j), mediana_referencia=r, mediana_atual=t, variacao_pp=(t - r) * 100, variacao_relativa=t / r - 1))
+    return pd.DataFrame(L)
 
 def pd_referencia(ops, base, prioridade='interna'):
     """DataFrame (índice de `ops`): casamento, cnpj_kmv, suporte, pd_usada, fonte_pd, pd_alternativa, fonte_pd_alternativa, pd_mercado (KMV, NaN se não há), pd_interna,

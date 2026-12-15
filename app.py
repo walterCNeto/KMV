@@ -878,10 +878,12 @@ def _prov_calcula(dados, dt):
     P = P or prov_ecl.carrega_params()
     ops, av = prov_layout.valida(ops, B.data); avisos += av
     R = prov_ecl.calcula(ops, B, P); RS = prov_ecl.resumo_estagios(R); fora = prov_ecl.fora_da_carteira(R, B)
+    nv = int((R.sicr_mercado & ~R.persistencia_verificavel).sum())
+    if P['prioridade_pd'] == 'mercado' and nv: avisos.append(f'Persistência do SICR não verificável em {nv} operação(ões): falta observação mensal. Rode src/provisao/painel_mensal.py após a rodada.')
     xlsx, erro_xlsx = None, ''
     try: xlsx = prov_ecl.xlsx_resultado(R, RS, par, simulada, data_kmv=B.data, prioridade=P['prioridade_pd'], ref_piso=P['ref_piso'], avisos=avisos, fora=fora, arquivo=dados, semente=prov_sim.SEMENTE)
     except Exception as e: erro_xlsx = f'{type(e).__name__}: {e}'
-    return dict(R=R, RS=RS, avisos=avisos, simulada=simulada, data=B.data, data_ant=B.data_ant, prioridade=P['prioridade_pd'], ref_piso=P['ref_piso'], fora=fora, xlsx=xlsx, erro_xlsx=erro_xlsx)
+    return dict(R=R, RS=RS, avisos=avisos, simulada=simulada, data=B.data, data_ant=B.data_ant, prioridade=P['prioridade_pd'], ref_piso=P['ref_piso'], fora=fora, xlsx=xlsx, erro_xlsx=erro_xlsx, choque=prov_pd.choque_sistemico(B), persistencia=P['persistencia'])
 
 with tabs[11]:
     st.subheader('Provisão corporate (Res. CMN 4.966 / IFRS 9) com PD de mercado')
@@ -904,8 +906,9 @@ with tabs[11]:
             if X_ is not None:
                 R, RS, avisos, simulada, dt_kmv = X_['R'], X_['RS'], X_['avisos'], X_['simulada'], X_['data']
                 if simulada: st.warning('**BASE SIMULADA**: nenhuma operação é real. Mistura companhias reais da amostra do KMV (CNPJ exato, filiais e subsidiárias), empresas fictícias sem ações e operações sem CNPJ. PDs internas, saldos, atrasos e datas são sorteados (semente fixa); só os atrasos são dosados.')
-                for a in avisos: (st.warning if 'sem identificação' in a or 'descontinuada' in a else st.caption)(a)
-                regra = {'interna': 'prevalece a **PD interna** (modelo do banco); a EDF é desafiante e alimenta o SICR', 'mercado': 'prevalece a **PD de mercado** (EDF do KMV); a PD interna é a alternativa'}[X_['prioridade']]
+                for a in avisos: (st.warning if 'sem identificação' in a or 'descontinuada' in a or 'não verificável' in a else st.caption)(a)
+                regra = {'interna': 'prevalece a **PD interna** (modelo do banco). O estágio automático vem só de atraso, evento formal, reestruturação e PD interna; o SICR pelo mercado é **sinal de acompanhamento**',
+                         'mercado': f'prevalece a **PD de mercado** (EDF do KMV). O SICR pela EDF relativa ao setor leva ao estágio 2 se valer em {X_["persistencia"]} observações mensais consecutivas'}[X_['prioridade']]
                 st.info(f'Regra ativa `prioridade_pd = {X_["prioridade"]}`: {regra}.')
                 st.caption(f'PD de mercado da rodada de {datetime.datetime.strptime(dt_kmv, "%Y-%m-%d"):%d/%m/%Y}. {len(R)} operações; {int(R.cnpj[R.cnpj != ""].nunique())} tomadores identificados.')
                 UR = R[R.pd_ultimo_recurso]
@@ -918,7 +921,7 @@ with tabs[11]:
                 cartoes([('EAD total', fmt.brl(tot.ead), fmt.num(tot.ead)), *[(f'Estágio {k}: operações · cobertura', f'{int(e[k].operacoes)} · {fmt.pct(e[k].cobertura)}', 'EAD ' + fmt.num(e[k].ead)) for k in (1, 2, 3)]])
                 n_cas = R.casamento.value_counts()
                 cartoes([('PD de último recurso', str(int(R.pd_ultimo_recurso.sum())), 'operações'), ('Sem identificação do tomador', str(int(R.sem_identificacao.sum())), 'operações sem CNPJ'),
-                         ('Suporte de grupo', str(int(R.suporte_grupo.sum())), 'referência: controladora'), ('Casamento exato · raiz', f'{n_cas.get("exato", 0)} · {n_cas.get("raiz", 0)}', f'grupo {n_cas.get("grupo", 0)} · nenhum {n_cas.get("nenhum", 0)}')])
+                         ('Suporte de grupo', str(int(R.suporte_grupo.sum())), 'referência: controladora'), ('SICR sinalizado pelo mercado', str(int(R.sicr_mercado_sinalizado.sum())), 'acompanhamento; não muda o estágio'), ('Casamento exato · raiz', f'{n_cas.get("exato", 0)} · {n_cas.get("raiz", 0)}', f'grupo {n_cas.get("grupo", 0)} · nenhum {n_cas.get("nenhum", 0)}')])
                 st.markdown('**Por estágio**')
                 st.dataframe(RS.rename(columns={'estagio': 'Estágio', 'operacoes': 'Operações', 'ead': 'EAD (R$)', 'provisao': 'Provisão (R$)', 'cobertura': 'Cobertura'}).style.format(
                     {'EAD (R$)': '{:,.0f}', 'Provisão (R$)': '{:,.0f}', 'Cobertura': '{:.2%}', 'Operações': '{:.0f}'}, decimal=',', thousands='.', na_rep='–'), hide_index=True, width='stretch')
@@ -948,13 +951,27 @@ with tabs[11]:
                     st.dataframe(DV.rename(columns={'cnpj': 'CNPJ', 'razao_social': 'Razão social', 'pd_interna': 'PD interna', 'pd_mercado': 'EDF', 'razao': 'Interna / EDF', 'estagio': 'Estágio (mercado)',
                                                     'estagio_interno': 'Estágio (interno)', 'saldo_devedor': 'Saldo (R$)', 'divergencia_abs': '|ln(razão)|'}).style.format(
                         {'PD interna': '{:.2%}', 'EDF': '{:.2%}', 'Interna / EDF': '{:.2f}x', 'Saldo (R$)': '{:,.0f}', '|ln(razão)|': '{:.2f}'}, decimal=',', thousands='.'), hide_index=True, width='stretch')
-                st.markdown('**SICR antecipado pelo mercado** (estágio 2 pela EDF; o olhar interno ainda os mantém no estágio 1)')
-                SA = R[R.sicr_antecipado_mercado]
-                if len(SA) == 0: st.caption('Nenhuma operação.')
+                ROT_ = {'id_operacao': 'Operação', 'razao_social': 'Razão social', 'estagio': 'Estágio', 'estagio_interno': 'Estágio (interno)', 'pd_originacao': 'EDF originação', 'pd_atual_sicr': 'EDF atual',
+                        'razao_absoluta': 'Razão absoluta', 'razao_relativa': 'Razão relativa ao setor', 'referencia_setorial': 'Referência', 'sicr_mercado_persistente': 'Persistente', 'ead': 'EAD (R$)', 'provisao': 'Provisão (R$)'}
+                FMT_ = {'EDF originação': '{:.2%}', 'EDF atual': '{:.2%}', 'Razão absoluta': '{:.2f}x', 'Razão relativa ao setor': '{:.2f}x', 'EAD (R$)': '{:,.0f}', 'Provisão (R$)': '{:,.0f}'}
+                def quadro_(T):
+                    T = T.rename(columns=ROT_)
+                    st.dataframe(T.style.format({k: v for k, v in FMT_.items() if k in T}, decimal=',', thousands='.', na_rep='–'), hide_index=True, width='stretch')
+                if X_['prioridade'] == 'interna':
+                    st.markdown('**SICR sinalizado pelo mercado: lista de acompanhamento** (EDF relativa ao setor acima dos limiares; o estágio não muda)')
+                    SM = prov_ecl.acompanhamento_mercado(R)
+                    if len(SM) == 0: st.caption('Nenhuma operação.')
+                    else: quadro_(SM)
                 else:
-                    st.dataframe(SA[['id_operacao', 'razao_social', 'estagio_interno', 'pd_originacao', 'pd_atual_sicr', 'ead', 'provisao']].rename(columns={'id_operacao': 'Operação', 'razao_social': 'Razão social',
-                                 'estagio_interno': 'Estágio (interno)', 'pd_originacao': 'PD originação', 'pd_atual_sicr': 'EDF atual', 'ead': 'EAD (R$)', 'provisao': 'Provisão (R$)'}).style.format(
-                        {'PD originação': '{:.2%}', 'EDF atual': '{:.2%}', 'EAD (R$)': '{:,.0f}', 'Provisão (R$)': '{:,.0f}', 'Estágio (interno)': '{:.0f}'}, decimal=',', thousands='.', na_rep='–'), hide_index=True, width='stretch')
+                    st.markdown('**SICR antecipado pelo mercado** (estágio 2 pela EDF; o olhar interno ainda os mantém no estágio 1)')
+                    SA = R[R.sicr_antecipado_mercado]
+                    if len(SA) == 0: st.caption('Nenhuma operação.')
+                    else: quadro_(SA[['id_operacao', 'razao_social', 'estagio_interno', 'pd_originacao', 'pd_atual_sicr', 'razao_absoluta', 'razao_relativa', 'ead', 'provisao']])
+                st.markdown('**Choque sistêmico** (mediana da EDF da amostra)')
+                st.caption('Evidência para ajuste prospectivo (overlay). Informativo: fora do estagiamento e da provisão. Mesmas companhias nas duas datas de cada linha.')
+                st.dataframe(X_['choque'].rename(columns={'comparacao': 'Rodada atual contra', 'data_referencia': 'Data de referência', 'companhias': 'Companhias', 'mediana_referencia': 'Mediana na referência',
+                             'mediana_atual': 'Mediana atual', 'variacao_pp': 'Variação (p.p.)', 'variacao_relativa': 'Variação relativa'}).style.format(
+                    {'Mediana na referência': '{:.2%}', 'Mediana atual': '{:.2%}', 'Variação (p.p.)': '{:+.2f}', 'Variação relativa': '{:+.0%}'}, decimal=',', thousands='.'), hide_index=True, width='stretch')
                 st.markdown('**Universo de mercado fora da carteira** (companhias do KMV que não são tomadoras na base; informativo, fora da provisão)')
                 FC = X_['fora']; c1_, c2_ = st.columns([1, 3])
                 ordem = c1_.selectbox('Ordenar por', ['EDF', 'Piora na semana'], key='prov_fora_ordem')
