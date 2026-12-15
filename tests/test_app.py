@@ -23,7 +23,7 @@ def _res():
 
 def test_abas_e_filtro():
     at = _app()
-    assert len(at.tabs) == 11
+    assert len(at.tabs) == 12
     at.sidebar.multiselect(key='metodo').select('iterativo').run(); assert not at.exception
     at.sidebar.checkbox(key='exc_iliq').check().run(); assert not at.exception
     at.sidebar.radio(key='metrica').set_value('PD_RW').run(); assert not at.exception

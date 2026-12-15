@@ -15,6 +15,7 @@ import edf as edf_mod  # calibragem DD→EDF e divergências (src/edf.py)
 import exporta_analitico  # XLSX de resultados analíticos (src/exporta_analitico.py)
 import fontes  # contingência das fontes externas (src/fontes.py)
 import matrizes as mz  # zonas e faixas das matrizes de PD por escore (src/matrizes.py)
+from provisao import layout as prov_layout, pd as prov_pd, ecl as prov_ecl, simulada as prov_sim  # provisão corporate (src/provisao/)
 from aplicacoes import consistencia as cons, curvas as cv, historico, juros, marcacao as marc_mod, marcacao_rodada as marc_rod  # marcação a mercado (aplicações)
 sys.path.insert(0, os.path.join(BASE, 'relatorio'))
 import matplotlib.pyplot as plt
@@ -328,7 +329,7 @@ def filtra(D):
 
 F = filtra(R); A = R[R.status == 'analisada']; FA = F[F.status == 'analisada']
 params = carrega_opc('params', data + '.json') or {}
-tabs = st.tabs(['Visão geral', 'Tabela', 'Empresa', 'Ranking', 'Consistência', 'Tratamento de preços e exclusões', 'Eventos de crédito', 'Escores e matrizes', 'Curvas de crédito', 'Instrumentos', 'Consistência de preços'])
+tabs = st.tabs(['Visão geral', 'Tabela', 'Empresa', 'Ranking', 'Consistência', 'Tratamento de preços e exclusões', 'Eventos de crédito', 'Escores e matrizes', 'Curvas de crédito', 'Instrumentos', 'Consistência de preços', 'Provisão (4.966)'])
 
 # ---------------------------------------------------------------- 1. visão geral
 with tabs[0]:
@@ -856,3 +857,81 @@ with tabs[10]:
             co = c_[1].selectbox('Corte', list(BH.corte.unique()), key='bh_corte'); am = c_[2].selectbox('Amostra', list(BH.amostra.unique()), key='bh_amostra')
             st.dataframe(num3(BH[(BH.classe == cl) & (BH.corte == co) & (BH.amostra == am)].drop(columns=['classe', 'corte', 'amostra']).rename(columns={'faixa': 'Faixa', 'metodo': 'Método', 'n': 'Papéis',
                               'mediana_abs_bp': 'Mediana |erro|', 'p90_abs_bp': 'P90 |erro|'}), ['Mediana |erro|', 'P90 |erro|']), hide_index=True, width='stretch')
+
+# ---------------------------------------------------------------- 12. provisão corporate (CMN 4.966 / IFRS 9; src/provisao/)
+@st.cache_resource(show_spinner=False)
+def _prov_base(dt): return prov_pd.carrega_base(HIST, dt)
+
+@st.cache_data(show_spinner='Calculando a provisão…', max_entries=3)
+def _prov_calcula(dados, dt):
+    """Calcula em memória (cache_data não grava em disco). dados: bytes do XLSX enviado, ou None para a base simulada. Devolve (resultado, resumo, avisos, parametros, simulada)."""
+    B = _prov_base(dt); par = prov_ecl.parametros_df(); avisos = []; P = None
+    if dados is None: ops, simulada = prov_sim.gera(B), True
+    else:
+        X = pd.ExcelFile(io.BytesIO(dados)); simulada = False
+        if 'Operacoes' not in X.sheet_names: raise ValueError('o XLSX não tem a aba "Operacoes" (use o layout baixado aqui)')
+        ops = X.parse('Operacoes', dtype=object)
+        if 'Parametros' in X.sheet_names:
+            try: P = prov_ecl.carrega_params(X.parse('Parametros')); par = X.parse('Parametros'); avisos.append('Parâmetros lidos da aba Parametros do arquivo enviado.')
+            except Exception as e: avisos.append(f'Aba Parametros ignorada ({e}); usando os parâmetros padrão.')
+    ops, av = prov_layout.valida(ops, B.data); avisos += av
+    R = prov_ecl.calcula(ops, B, P or prov_ecl.carrega_params())
+    return R, prov_ecl.resumo_estagios(R), avisos, par, simulada, B.data
+
+with tabs[11]:
+    st.subheader('Provisão corporate (Res. CMN 4.966 / IFRS 9) com PD de mercado')
+    st.caption('Ferramenta de apoio: não substitui o modelo do banco. Estágios e ECL usam a EDF/curvas de crédito do KMV como PD de referência; pisos da Res. BCB 352/2023 e limiares de SICR são premissas '
+               '(parametros_provisao.csv): conferir contra o texto vigente. O que você envia é processado em memória e não é gravado em disco.')
+    if not datas: st.info('Sem rodada do KMV.')
+    else:
+        dt_prov = datas[-1]
+        c_a, c_b, c_c = st.columns([1, 1, 2])
+        c_a.download_button('Baixar layout (XLSX)', prov_layout.template_xlsx(prov_ecl.parametros_df()), 'layout_provisao_corporate.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', key='dl_layout_prov',
+                            help='Abas Operacoes (10 linhas de exemplo), Dicionario e Parametros')
+        if c_b.button('Usar base simulada', key='prov_usa_sim'): st.session_state['prov_sim'] = True
+        up = c_c.file_uploader('Enviar o layout preenchido (XLSX)', type=['xlsx'], key='prov_upload', on_change=lambda: st.session_state.update(prov_sim=False))
+        dados = None if (st.session_state.get('prov_sim') or up is None) else up.getvalue()
+        if up is None and not st.session_state.get('prov_sim'): st.info('Baixe o layout, preencha a aba Operacoes e envie o arquivo; ou use a base simulada para ver a ferramenta funcionando.')
+        else:
+            try: R, RS, avisos, par, simulada, dt_kmv = _prov_calcula(dados, dt_prov)
+            except ValueError as e: st.error(str(e)); R = None
+            except Exception as e: st.error(f'Não foi possível calcular a provisão ({type(e).__name__}: {e}).'); R = None
+            if R is not None:
+                if simulada: st.warning('**BASE SIMULADA**: nenhuma operação é real. 70% das operações usam companhias reais da amostra do KMV; 30% usam empresas fictícias sem ações. PDs internas, saldos e atrasos são sorteados (semente fixa).')
+                for a in avisos: st.caption(a)
+                st.caption(f'PD de mercado da rodada de {datetime.datetime.strptime(dt_kmv, "%Y-%m-%d"):%d/%m/%Y}. {len(R)} operações; {int(R.cnpj.nunique())} tomadores.')
+                tot = RS[RS.estagio == 'Total'].iloc[0]; e = {k: RS[RS.estagio == str(k)].iloc[0] for k in (1, 2, 3)}
+                cartoes([('Provisão total', fmt.brl(tot.provisao), fmt.num(tot.provisao)), *[(f'Estágio {k}: provisão', fmt.brl(e[k].provisao), fmt.num(e[k].provisao)) for k in (1, 2, 3)]])
+                cartoes([('EAD total', fmt.brl(tot.ead), fmt.num(tot.ead)), *[(f'Estágio {k}: operações · cobertura', f'{int(e[k].operacoes)} · {fmt.pct(e[k].cobertura)}', 'EAD ' + fmt.num(e[k].ead)) for k in (1, 2, 3)]])
+                st.markdown('**Por estágio**')
+                st.dataframe(RS.rename(columns={'estagio': 'Estágio', 'operacoes': 'Operações', 'ead': 'EAD (R$)', 'provisao': 'Provisão (R$)', 'cobertura': 'Cobertura'}).style.format(
+                    {'EAD (R$)': '{:,.0f}', 'Provisão (R$)': '{:,.0f}', 'Cobertura': '{:.2%}', 'Operações': '{:.0f}'}, decimal=',', thousands='.', na_rep='–'), hide_index=True, width='stretch')
+                st.markdown('**Por operação**')
+                cols_op = ['id_operacao', 'razao_social', 'estagio', 'motivo_estagio', 'estagio_interno', 'estagio_atual', 'ead', 'pd12m', 'fonte_pd', 'pd_interna', 'pd_originacao', 'lgd', 'prazo_meses', 'provisao', 'cobertura', 'piso_pct', 'piso_aplicado', 'alertas']
+                est_f = st.multiselect('Filtrar estágio', [1, 2, 3], default=[1, 2, 3], key='prov_est')
+                T_ = R[R.estagio.isin(est_f)][cols_op]
+                st.dataframe(T_.style.format({'ead': '{:,.0f}', 'provisao': '{:,.0f}', 'pd12m': '{:.2%}', 'pd_interna': '{:.2%}', 'pd_originacao': '{:.2%}', 'lgd': '{:.1%}', 'cobertura': '{:.2%}', 'piso_pct': '{:.0%}',
+                                                'estagio_atual': '{:.0f}'}, decimal=',', thousands='.', na_rep='–'), hide_index=True, width='stretch', height=360)
+                st.markdown('**PD interna × EDF (PD de mercado)**')
+                DV = prov_ecl.divergencias(R, 20); BO = R[R.pd_interna.notna() & R.pd_mercado.notna()]
+                if len(BO) == 0: st.info('Nenhuma operação tem as duas PDs (interna e EDF).')
+                else:
+                    fig = go.Figure(go.Scatter(x=BO.pd_mercado, y=BO.pd_interna, mode='markers', text=BO.razao_social + ' (' + BO.id_operacao + ')', marker=dict(color=C_AZ, size=7, opacity=.7),
+                                               hovertemplate='%{text}<br>EDF %{x:.2%}<br>PD interna %{y:.2%}<extra></extra>', name='operações'))
+                    lo, hi = float(min(BO.pd_mercado.min(), BO.pd_interna.min())), float(max(BO.pd_mercado.max(), BO.pd_interna.max()))
+                    fig.add_trace(go.Scatter(x=[lo, hi], y=[lo, hi], mode='lines', line=dict(color=C_CZ, dash='dash'), name='PD interna = EDF'))
+                    fig.update_layout(xaxis=dict(title='EDF (PD de mercado, 12m)', type='log', **PCT2), yaxis=dict(title='PD interna 12m', type='log', **PCT2), height=420, margin=dict(t=20), legend=dict(orientation='h'))
+                    graf(fig)
+                    st.markdown('**As 20 maiores divergências** (uma linha por tomador, a operação de maior saldo; |ln(PD interna / EDF)|)')
+                    st.dataframe(DV.rename(columns={'cnpj': 'CNPJ', 'razao_social': 'Razão social', 'pd_interna': 'PD interna', 'pd_mercado': 'EDF', 'razao': 'Interna / EDF', 'estagio': 'Estágio (mercado)',
+                                                    'estagio_interno': 'Estágio (interno)', 'saldo_devedor': 'Saldo (R$)', 'divergencia_abs': '|ln(razão)|'}).style.format(
+                        {'PD interna': '{:.2%}', 'EDF': '{:.2%}', 'Interna / EDF': '{:.2f}x', 'Saldo (R$)': '{:,.0f}', '|ln(razão)|': '{:.2f}'}, decimal=',', thousands='.'), hide_index=True, width='stretch')
+                st.markdown('**SICR antecipado pelo mercado** (estágio 2 pela EDF, sem atraso nem renegociação; o olhar interno ainda os mantém no estágio 1)')
+                SA = R[R.sicr_antecipado_mercado]
+                if len(SA) == 0: st.caption('Nenhuma operação.')
+                else:
+                    st.dataframe(SA[['id_operacao', 'razao_social', 'estagio_interno', 'pd_originacao', 'pd12m', 'ead', 'provisao']].rename(columns={'id_operacao': 'Operação', 'razao_social': 'Razão social',
+                                 'estagio_interno': 'Estágio (interno)', 'pd_originacao': 'PD originação', 'pd12m': 'EDF 12m', 'ead': 'EAD (R$)', 'provisao': 'Provisão (R$)'}).style.format(
+                        {'PD originação': '{:.2%}', 'EDF 12m': '{:.2%}', 'EAD (R$)': '{:,.0f}', 'Provisão (R$)': '{:,.0f}', 'Estágio (interno)': '{:.0f}'}, decimal=',', thousands='.', na_rep='–'), hide_index=True, width='stretch')
+                try: st.download_button('Baixar o resultado (XLSX)', prov_ecl.xlsx_resultado(R, RS, par, simulada), f'provisao_corporate_{dt_kmv}.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', key='dl_prov_res')
+                except Exception as e_x: st.warning(f'Planilha de resultado indisponível ({type(e_x).__name__}: {e_x}).')

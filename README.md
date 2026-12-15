@@ -194,6 +194,23 @@ CRI/CRA sem indexador cadastrado ficam **sem marcação**. Para os que a ANBIMA 
 - **Sem cadastro:** CRI/CRA são precificados pelo fluxo equivalente na duration; sem taxa/PU, ou com lastro pulverizado, por um cronograma sintético (mensal com SAC e CPR no pulverizado).
 
 
+## Provisão corporate (`src/provisao/`, aba "Provisão (4.966)" do app)
+
+Ferramenta de **apoio** ao cálculo de provisão da carteira corporate (Res. CMN 4.966 / IFRS 9) com a PD de mercado do KMV. **Não substitui o modelo do banco**: serve para comparar o estágio e a perda esperada do banco com o que a EDF mostra.
+
+**Uso:** na aba, "Baixar layout (XLSX)" (abas `Operacoes` com 10 linhas de exemplo, `Dicionario` e `Parametros`), preencher `Operacoes`, enviar o arquivo; ou "Usar base simulada". Saída: provisão total e por estágio, tabela por operação (fonte da PD, motivo do estágio, piso aplicado), PD interna × EDF (dispersão e as 20 maiores divergências), lista "SICR antecipado pelo mercado" (estágio 2 pela EDF, sem atraso e com estágio 1 no olhar interno) e XLSX do resultado. O arquivo enviado é lido em memória: nada é gravado em disco. A base simulada (`simulada.py`, semente fixa, 150 operações, 70% em companhias reais da amostra e 30% em empresas fictícias sem ações, `simulada=True`) mostra um aviso fixo.
+
+**Layout** (`layout.py`; `valida` junta todos os erros, com as linhas da planilha). Obrigatórias: `id_operacao`, `cnpj`, `modalidade`, `data_contratacao`, `data_vencimento`, `tipo_amortizacao` (`bullet`|`price`|`sac`), `saldo_devedor`, `taxa_efetiva_aa`.
+Opcionais: `razao_social`, `setor` (acréscimo ao layout básico: serve ao fallback de PD), `limite_nao_utilizado`, `ccf`, `lgd`, `tipo_garantia`, `valor_garantia`, `dias_atraso`, `renegociado`, `carteira_bcb` (C1..C5), `pd_interna_12m`, `rating_interno`, `pd_originacao`, `estagio_atual`. Taxas, PDs, CCF e LGD em fração (0,14 = 14%).
+
+**PD** (`pd.py`), na ordem: (1) EDF e curva de PD acumulada (`curvas_credito`, vértices de 3 meses a 10 anos) da rodada mais recente; (2) `pd_interna_12m`, para empresa sem ações; (3) mediana da EDF do setor × grau (`rating_interno` G1..G9; mínimo de 3 pares) ou, sem pares, do grau; (4) sem PD de mercado: mediana da EDF da amostra, com o alerta `sem PD de mercado`. Sem curva, a PD de 12 meses vira hazard constante. PD na originação: EDF do painel trimestral do KMV na `data_contratacao` (até 200 dias antes); senão a `pd_originacao` informada.
+
+**Estágios e ECL** (`ecl.py`). Estágio 3: evento formal (degrau D, episódio de default no IPE ou default no SND) ou atraso > 90 dias. Estágio 2: atraso > 30 dias, SICR (PD 12m atual ≥ 2× a da originação **e** ≥ 0,5 p.p. acima) ou operação renegociada. Estágio 1: os demais. EAD = saldo + CCF × limite não utilizado. ECL: estágio 1 = PD(12m, ou até o vencimento se menor) × LGD × EAD, sem desconto; estágio 2 = Σ ΔPD(t) × LGD × EAD(t) × desconto pela taxa efetiva, em base mensal, com a amortização da operação, nunca abaixo da ECL de 12 meses; estágio 3 = máx(LGD × EAD, piso da carteira BCB × EAD). LGD: a informada ou a padrão da garantia (ponderada pela cobertura `valor_garantia`/EAD).
+
+**Parâmetros** (`parametros_provisao.csv`; a aba `Parametros` de um arquivo enviado os substitui): limites de SICR e de estágio 3, CCF e LGD padrão, carteira assumida e pisos por carteira e faixa de atraso. **Os pisos citados da Res. BCB 352/2023 são valores ilustrativos, não transcritos do texto: conferir contra o texto vigente antes de qualquer uso**; os limiares de SICR e as LGD padrão também são premissas da ferramenta.
+
+**Limitações:** sem ajuste prospectivo (cenários macro), sem cura nem migração entre estágios, fluxo mensal sem cupom intermediário, taxa efetiva constante, PD de mercado só para companhias do KMV (as demais caem no fallback), pisos ilustrativos, EAD do limite por CCF único, evento formal só pelas fontes públicas (IPE, SND, degrau D).
+
 ## Coleta diária das fontes (`coleta_diaria.py`)
 
 Só baixa e acumula em `saida/historico/` (sem KMV nem aplicações): ANBIMA debêntures e ETTJ, ANBIMA CRI/CRA, negócios da B3 (DEB, CRI, CRA) e SND (`snd_cadastro.parquet` e `snd_eventos.parquet`, com os eventos pagos e não liquidados que o degrau D lê). As fontes públicas guardam poucos dias; coletar todo dia útil evita buracos. `python coleta_diaria.py [AAAA-MM-DD]`; log em `saida/coleta_diaria.log`; saída 1 se alguma fonte falhou.

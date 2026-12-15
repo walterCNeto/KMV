@@ -1,0 +1,35 @@
+grupo,chave,faixa_min,faixa_max,valor,descricao,referencia
+sicr,aumento_relativo_pd,,,2.0,SICR se PD 12m atual / PD na originação >= este valor (e o aumento absoluto também for atingido),CMN 4.966 art. 37 (aumento significativo do risco); limiar é premissa da ferramenta
+sicr,aumento_absoluto_pd,,,0.005,SICR se PD 12m atual - PD na originação >= este valor (fração; 0.005 = 0.5 p.p.),CMN 4.966 art. 37; limiar é premissa da ferramenta
+sicr,atraso_dias,,,30,SICR se dias_atraso > este valor,CMN 4.966 art. 37 (presunção de 30 dias)
+estagio3,atraso_dias,,,90,Estágio 3 se dias_atraso > este valor (além de evento formal de default),CMN 4.966 / Res. BCB 352/2023 (ativo com problema de recuperação de crédito)
+estagio3,renegociado_estagio_minimo,,,2,Estágio mínimo de operação renegociada (premissa da ferramenta),premissa da ferramenta
+ccf,padrao,,,0.5,CCF aplicado ao limite não utilizado quando a operação não informa ccf,premissa da ferramenta
+carteira,padrao,,,C3,Carteira BCB assumida quando a operação não informa carteira_bcb (usada só nos pisos),premissa da ferramenta
+lgd,sem_garantia,,,0.60,LGD padrão sem garantia,premissa da ferramenta (substituir pela LGD do banco)
+lgd,aval_fianca,,,0.50,LGD padrão com aval ou fiança,premissa da ferramenta
+lgd,recebiveis,,,0.40,LGD padrão com garantia de recebíveis,premissa da ferramenta
+lgd,veiculos_equipamentos,,,0.40,LGD padrão com veículos ou equipamentos,premissa da ferramenta
+lgd,imoveis,,,0.30,LGD padrão com imóveis,premissa da ferramenta
+lgd,financeira,,,0.15,"LGD padrão com garantia financeira (depósito, títulos)",premissa da ferramenta
+lgd,outro,,,0.50,LGD padrão com outra garantia,premissa da ferramenta
+piso,C1,91,180,0.10,Piso de provisão (fração do saldo) para ativo inadimplido da carteira C1 com atraso na faixa,Res. BCB 352/2023 - VALORES ILUSTRATIVOS: conferir contra o texto vigente
+piso,C1,181,360,0.30,,Res. BCB 352/2023 - VALORES ILUSTRATIVOS: conferir contra o texto vigente
+piso,C1,361,720,0.60,,Res. BCB 352/2023 - VALORES ILUSTRATIVOS: conferir contra o texto vigente
+piso,C1,721,,1.00,,Res. BCB 352/2023 - VALORES ILUSTRATIVOS: conferir contra o texto vigente
+piso,C2,91,180,0.15,,Res. BCB 352/2023 - VALORES ILUSTRATIVOS: conferir contra o texto vigente
+piso,C2,181,360,0.35,,Res. BCB 352/2023 - VALORES ILUSTRATIVOS: conferir contra o texto vigente
+piso,C2,361,720,0.65,,Res. BCB 352/2023 - VALORES ILUSTRATIVOS: conferir contra o texto vigente
+piso,C2,721,,1.00,,Res. BCB 352/2023 - VALORES ILUSTRATIVOS: conferir contra o texto vigente
+piso,C3,91,180,0.25,,Res. BCB 352/2023 - VALORES ILUSTRATIVOS: conferir contra o texto vigente
+piso,C3,181,360,0.45,,Res. BCB 352/2023 - VALORES ILUSTRATIVOS: conferir contra o texto vigente
+piso,C3,361,720,0.75,,Res. BCB 352/2023 - VALORES ILUSTRATIVOS: conferir contra o texto vigente
+piso,C3,721,,1.00,,Res. BCB 352/2023 - VALORES ILUSTRATIVOS: conferir contra o texto vigente
+piso,C4,91,180,0.35,,Res. BCB 352/2023 - VALORES ILUSTRATIVOS: conferir contra o texto vigente
+piso,C4,181,360,0.55,,Res. BCB 352/2023 - VALORES ILUSTRATIVOS: conferir contra o texto vigente
+piso,C4,361,720,0.85,,Res. BCB 352/2023 - VALORES ILUSTRATIVOS: conferir contra o texto vigente
+piso,C4,721,,1.00,,Res. BCB 352/2023 - VALORES ILUSTRATIVOS: conferir contra o texto vigente
+piso,C5,91,180,0.50,,Res. BCB 352/2023 - VALORES ILUSTRATIVOS: conferir contra o texto vigente
+piso,C5,181,360,0.70,,Res. BCB 352/2023 - VALORES ILUSTRATIVOS: conferir contra o texto vigente
+piso,C5,361,720,0.90,,Res. BCB 352/2023 - VALORES ILUSTRATIVOS: conferir contra o texto vigente
+piso,C5,721,,1.00,,Res. BCB 352/2023 - VALORES ILUSTRATIVOS: conferir contra o texto vigente
