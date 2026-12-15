@@ -91,8 +91,12 @@ def consistencia_precos(p, tab, data, dia, dias, d, E, r, lgd, z, snd, agenda, a
     for corte in ('total', 'papéis do emissor', 'valor de mercado'):
         p(f'{corte}:'); tab(BR[BR.corte == corte].drop(columns='corte'))
 
-    cad_cri = cadastro_cri_cra.carrega(BASE, data, cadastro_cri_cra.sem_indice(cri))
-    marc = mr.roda(BASE, HIST, data, d, Rd, snd, agenda_hist, dias, cri, N, E, r, lgd, z, C, porte, vm.to_dict(), cdi, ipca, cadastro=cad_cri)
+    deb_b3, cri_b3 = mr.universo_b3(N, data, set(d.papel), set(cri.papel) if cri is not None else set())      # negociados na B3 sem taxa indicativa da ANBIMA
+    p(f'Universo da marcação além da ANBIMA (negócios da B3 nos últimos {mr.JANELA_NEGOCIOS} dias úteis): {len(deb_b3)} debêntures, {len(cri_b3)} CRI/CRA')
+    cad_cri = cadastro_cri_cra.carrega(BASE, data, cadastro_cri_cra.sem_indice(cri) + cri_b3)
+    f_ev = os.path.join(HIST, 'eventos_credito.csv'); EV = pd.read_csv(f_ev, dtype=str) if os.path.exists(f_ev) else None
+    pagos_default = db.baixa_pagos(BASE, pd.Timestamp(data) - pd.Timedelta(days=mc.JANELA_DEFAULT), data)      # não pagamentos do SND no último ano (degrau D)
+    marc = mr.roda(BASE, HIST, data, d, Rd, snd, agenda_hist, dias, cri, N, E, r, lgd, z, C, porte, vm.to_dict(), cdi, ipca, cadastro=cad_cri, eventos=EV, pagos_default=pagos_default, universo=(deb_b3, cri_b3))
 
     p('\n== 11. Explicação de P&L (PLA): só risco nos dois lados ==')
     ruins = set(Rd.papel[(Rd.evento != '') | (Rd.erro_bp.abs() > 10)])

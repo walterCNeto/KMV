@@ -257,7 +257,7 @@ def test_cri_sem_indice_nao_vira_prefixado():
     x = linhas[0]
     assert x['indexador'] == 'outro' and not fluxos and 'indexador não cadastrado' in x['flags']
     r = mc.marca(dict(_alvo(), **x), None, curva(), _neg_pu(['2026-12-09', '2026-12-10', '2026-12-11']), _tabela(), REF)
-    assert r['degrau'] == '' and r['nivel_cpc46'] is None and r['metodo'] == 'sem marcação: indexador não cadastrado' and np.isnan(r['pu'])
+    assert r['degrau'] == '' and r['nivel_cpc46'] is None and r['metodo'] == 'sem marcação: falta cadastro' and np.isnan(r['pu'])
 
 # ------------------------------------------------------------------ degrau 6: curva de spread
 def _base(linhas):
@@ -386,3 +386,163 @@ def test_semaforo_do_pla_so_com_60_dias():
     assert set(S.corte) == {'total', 'indexador', 'papéis do emissor', 'valor de mercado'} and set(S.zona) <= {'em acompanhamento', ''}
     t = S[(S.corte == 'total') & (S.metodo == 'reavaliação completa') & (S.nivel == 'papel-dia')].set_index('amostra')
     assert t.n['todos os pares'] == 100 and t.n['sem empates'] == 50 and t.empates_pct.iloc[0] == 50
+
+
+# ================================================================== lote: default formal, 2b, universo B3, prêmio de isenção, controles, calculadora
+def _ev(linhas):
+    return pd.DataFrame([dict(cnpj=c, data_entrega=d, categorias=k, assunto=a, situacao=sit, terceiro='False', revisao='') for c, d, k, a, sit in linhas])
+
+# ------------------------------------------------------------------ 1) default formal
+def test_evento_formal_so_com_ajuizamento_ou_declaracao():
+    assert mc.evento_formal('pedido_rj', 'Pedido de Recuperação Judicial') == 'pedido_rj'
+    assert mc.evento_formal('rec_extrajudicial', 'Pedido de recuperação extrajudicial') == 'rec_extrajudicial'
+    assert mc.evento_formal('rec_extrajudicial', 'Estudos sobre eventual recuperação extrajudicial') == ''          # só estudada
+    assert mc.evento_formal('vencimento_antecipado', 'Declaração de vencimento antecipado das debêntures') == 'vencimento_antecipado'
+    assert mc.evento_formal('vencimento_antecipado', 'Assembleia delibera sobre vencimento antecipado') == ''      # só em discussão
+    for c in ('inadimplemento', 'waiver_covenant', 'reestruturacao_divida', 'pedido_falencia_credor', 'pre_rj'): assert mc.evento_formal(c, 'qualquer') == ''
+
+def test_default_ipe_episodio_atual_e_encerramento():
+    EV = _ev([('11.111.111/0001-11', '2026-08-16', 'pedido_rj', 'Pedido de Recuperação Judicial', 'default'), ('11.111.111/0001-11', '2026-10-19', 'pedido_rj', 'Ratificação', 'continuacao'),
+              ('22.222.222/0001-22', '2026-09-01', 'reestruturacao_divida', 'Reestruturação de dívida', 'default'),                 # episódio sem evento formal
+              ('33.333.333/0001-33', '2026-03-01', 'pedido_rj', 'Pedido de Recuperação Judicial', 'default'), ('33.333.333/0001-33', '2026-06-01', 'encerramento_rj', 'Encerramento da RJ', 'continuacao'),
+              ('44.444.444/0001-44', '2025-01-10', 'pedido_rj', 'Pedido de Recuperação Judicial', 'default')])                      # episódio de mais de 365 dias sem atividade
+    m = mc.default_ipe(EV, '2026-12-11')
+    assert m == {'11111111': ('2026-08-16', 'pedido_rj')}
+    assert mc.episodio_sem_formal(EV, '2026-12-11', m) == {'22222222', '33333333'}
+
+def test_default_snd_nao_liquidado_com_cura_e_sem_o_proprio_dia():
+    P = pd.DataFrame(dict(papel=['A', 'A', 'B', 'B', 'C', 'D', 'E'], data=pd.to_datetime(['2026-06-15', '2026-12-10', '2026-05-15', '2026-11-16', '2026-12-11', '2026-10-01', '2026-10-01']),
+                          evento=['Juros', 'Juros', 'Juros', 'Amortização', 'Juros', 'Prêmio', 'Juros'], liquidado=[False, False, False, True, False, False, False]))
+    P.loc[6, 'data'] = pd.Timestamp('2025-11-01')
+    m = mc.default_snd(P, '2026-12-11')
+    assert m == {'A': ('2026-06-15', 'Juros')}      # B pagou depois; C vence na própria data-base; D é prêmio; E é de mais de um ano
+    assert set(mc.default_snd(P, '2026-06-20')) == {'A', 'B', 'E'}      # em junho o pagamento de B ainda não tinha ocorrido
+
+def test_origem_do_default_no_laudo_e_preco_sozinho_nao_classifica():
+    ipe = {'11111111': ('2026-08-16', 'pedido_rj')}; snd = {'X1': ('2026-11-09', 'Juros'), 'X2': ('2026-11-10', 'Juros')}
+    assert mc.descricao_default('X1', '11111111', ipe, snd) == ('IPE+SND', 'IPE: pedido_rj em 2026-08-16; SND: Juros não liquidado(a) desde 2026-11-09')
+    assert mc.descricao_default('X3', '11111111', ipe, snd)[0] == 'IPE' and mc.descricao_default('X2', '', ipe, snd)[0] == 'SND' and mc.descricao_default('X4', '9', ipe, snd) == ('', '')
+    T = _tabela(); caro = _alvo(spread_ind=5000.0, pu_par=1000.0)      # 50% a.a. de spread e nenhum evento: continua no degrau 2
+    assert mc.hierarquia(caro, _neg_pu(['2026-12-11'], pu=100.0), T, REF)['degrau'] in ('1', '2') and mc.hierarquia(caro, None, T, REF)['degrau'] == '2'
+    lau = mc.laudo(dict(papel='X', tipo='debênture', data='2026-12-11', classe='tributado', flags='', degrau='D', default_evento='IPE: pedido_rj em 2026-08-16', nivel_cpc46=3))
+    assert 'default (D) por: IPE: pedido_rj em 2026-08-16' in lau
+
+# ------------------------------------------------------------------ 2) filtro do 2b
+def test_2b_descarta_negocio_intragrupo_fora_da_curva_do_emissor():
+    F = fluxo('DI+'); dur = mc.duration(F, curva(), 'DI+'); pu_med = mc.pu_de_spread(F, curva(), 'DI+', 210.0, dur)
+    spread_pu = lambda pu: mc.spread_de_pu(F, curva(), 'DI+', pu, dur)
+    dias = ['2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11']
+    N = pd.DataFrame([dict(data=d, spread_bps=spread_pu(pu), volume=v, n_negocios=2, pu_medio=pu, quantidade=10.0, classe='INTRAGRUPO')
+                      for d, pu, v in zip(dias, [pu_med] * 3 + [0.5 * pu_med], [1e6, 1e6, 1e6, 6e6])])      # o outlier (PU pela metade) pesa mais que os outros juntos
+    assert N.spread_bps.iloc[3] > 1000
+    T = _tabela(); sem = dict(spread_ind=np.nan)
+    r = mc.hierarquia(_alvo(**sem, s_emissor=200.0), N, T, REF)
+    assert r['degrau'] == '2b' and r['spread_bps'] == pytest.approx(210.0, abs=1e-6) and r['n_negocios'] == 6 and r['filtro_2b'].startswith('curva do emissor')
+    B = _base([('G3', 'x', 3.0, 190.0)] * 6)
+    r = mc.hierarquia(_alvo(**sem), N, T, REF, curva_spread=B)      # sem curva do emissor: a do degrau 6
+    assert r['degrau'] == '2b' and r['spread_bps'] == pytest.approx(210.0, abs=1e-6) and r['filtro_2b'] == 'curva do degrau 6'
+    r = mc.hierarquia(_alvo(**sem), N, T, REF)                      # sem nenhuma curva: o que sobra é a mediana ponderada dos próprios negócios
+    assert r['filtro_2b'] == 'mediana dos próprios negócios'
+    r = mc.hierarquia(_alvo(**sem, s_emissor=1100.0), N, T, REF)      # nenhum negócio a até 100 bps da curva do emissor: o 2b não marca e o papel desce ao degrau 3
+    assert r['degrau'] == '3' and r['spread_bps'] == 1100.0
+
+# ------------------------------------------------------------------ 3) universo B3 e cadastro manual com PU par
+def test_universo_b3_so_o_que_a_anbima_nao_tem():
+    N = pd.DataFrame(dict(data=['2026-12-11'] * 5 + ['2026-10-01'], papel=['D1', 'D2', 'R1', 'C1', 'R2', 'D3'], tipo=['DEB', 'DEB', 'CRI', 'CRA', 'CRI', 'DEB'], volume=[1.0] * 6))
+    assert mr.universo_b3(N, '2026-12-11', {'D1'}, {'R2'}) == (['D2'], ['C1', 'R1'])      # D3 está fora da janela de 20 dias úteis
+    assert mr.universo_b3(None, '2026-12-11', set(), set()) == ([], [])
+
+def test_indexador_do_snd():
+    s = lambda i, p, c: pd.Series(dict(indice_snd=i, percentual_indice=p, juros_taxa=c))
+    assert mr.indexador_snd(s('DI', 100.0, 1.5)) == 'DI+' and mr.indexador_snd(s('DI', 112.0, 0.0)) == '%DI' and mr.indexador_snd(s('DI', 112.0, 1.0)) == 'outro'
+    assert mr.indexador_snd(s('IPCA', np.nan, 7.0)) == 'IPCA+' and mr.indexador_snd(s('PRÉ', np.nan, 14.0)) == 'PRE' and mr.indexador_snd(s('IGP-M', np.nan, 7.0)) == 'outro'
+
+def test_cri_so_da_b3_com_cadastro_manual_pu_par_ou_vna(tmp_path):
+    f = tmp_path / 'm.csv'
+    f.write_text('codigo,indexador,taxa_emissao,vencimento,pu_par,vna\nR1,IPCA+,7.5,2029-01-15,1234.5,\nR2,DI+,2.0,2029-01-15,,980\nR3,PRE,13,2029-01-15,,\n', encoding='utf-8')
+    K = cad.junta(pd.DataFrame(columns=cad.COLUNAS), cad.manual(str(f)))
+    assert K.pu_par['R1'] == 1234.5 and K.vna['R2'] == 980.0
+    linhas, fluxos = mr.papeis_cri_cra(mr.cri_b3(['R1', 'R2', 'R3', 'R4']), '2026-12-11', curva(), dict(quirografaria=0.7), cadastro=K)
+    L = {x['papel']: x for x in linhas}
+    assert L['R1']['pu_par'] == 1234.5 and not L['R1']['sem_vna'] and L['R2']['pu_par'] == 980.0 and L['R3']['sem_vna'] and L['R3']['pu_par'] == 1000.0      # sem VNA: PU indicativo
+    assert L['R1']['taxa_emissao'] == 7.5 and fluxos['R1'].saldo_antes.iloc[0] == pytest.approx(1234.5) and 'fora da ANBIMA' in ' '.join(L['R1']['flags'])
+    assert L['R4']['falta_cadastro'] and 'R4' not in fluxos and not L['R1']['falta_cadastro']
+    r = mc.marca(dict(_alvo(), **L['R4']), None, curva(), _neg_pu(['2026-12-09', '2026-12-10', '2026-12-11']), _tabela(), REF)
+    assert r['metodo'] == 'sem marcação: falta cadastro' and r['degrau'] == ''
+
+# ------------------------------------------------------------------ 4) prêmio de isenção
+def _base2(linhas):
+    return pd.DataFrame([dict(papel=f'B{i}', raiz=f'{i:08d}', grupo='DI', classe=c, grau='G3', setor=s, duration=d, faixa_duration=mc.faixa_duration(d), spread_bps=v) for i, (c, s, d, v) in enumerate(linhas)],
+                        columns=mc.COLUNAS_CURVA)
+
+def test_premio_de_isencao_mediana_dos_pares_por_setor_e_faixa():
+    B = _base2([('isento', 'x', 3.0, v) for v in (100, 110, 120, 130, 140)] + [('tributado', 'x', 3.0, v) for v in (150, 160, 170, 180, 190)] + [('isento', 'y', 3.0, 90.0)] * 2 + [('tributado', 'y', 3.0, 200.0)] * 2)
+    P = mc.premios_isencao(B).set_index(['setor', 'faixa_duration'])
+    assert P.premio_bps['x', '2 a 4'] == pytest.approx(-50.0) and ('y', '2 a 4') not in P.index          # y tem 2 papéis de cada lado: fora
+    assert mc.premio_de(mc.premios_isencao(B), dict(setor='x', duration=3.0)) == (pytest.approx(-50.0), 'setor e faixa de duration')
+    r = mc.premio_de(mc.premios_isencao(B), dict(setor='y', duration=3.0))      # sem célula própria: cai para a faixa de duration, e daí para todos
+    assert r[1] == 'faixa de duration' and mc.premio_de(mc.premios_isencao(B), dict(setor='y', duration=9.0))[1] == 'todos'
+    assert mc.premio_de(None, dict(setor='x', duration=3.0)) is None
+
+def test_degraus_5_e_6_do_isento_partem_da_base_tributada_mais_o_premio():
+    B = _base2([('isento', 'x', 3.0, v) for v in (100, 110, 120, 130, 140)] + [('tributado', 'x', 3.0, v) for v in (150, 160, 170, 180, 190)])
+    PR = mc.premios_isencao(B); T = _tabela(); sem = dict(spread_ind=np.nan)
+    iso = _alvo(**sem, classe='isento', grau=None)
+    r = mc.hierarquia(iso, None, T, REF, curva_spread=B, premios=PR)
+    assert r['degrau'] == '6' and r['spread_bps'] == pytest.approx(170.0 - 50.0) and r['premio_isencao_bps'] == pytest.approx(-50.0) and 'tributados' in r['celula_curva']
+    assert mc.hierarquia(iso, None, T, REF, curva_spread=B)['spread_bps'] == pytest.approx(120.0)      # sem a tabela: a curva dos isentos, como antes
+    r = mc.hierarquia(dict(iso, s_modelo=100.0, s_modelo_trib=180.0), None, T, REF, curva_spread=B, premios=PR)
+    assert r['degrau'] == '5' and r['spread_bps'] == pytest.approx(130.0)
+    assert mc.hierarquia(dict(_alvo(**sem, s_modelo=100.0, s_modelo_trib=180.0)), None, T, REF, premios=PR)['spread_bps'] == pytest.approx(100.0)      # tributado: sem ajuste
+    d = mr.mudancas_premio(pd.DataFrame(dict(papel=['A'], degrau=['6'], pct_par=[95.0], spread_bps=[170.0])), pd.DataFrame(dict(papel=['A'], pct_par=[96.0], spread_bps=[120.0], premio_isencao_bps=[-50.0])))
+    assert d.dif_pct_par.iloc[0] == pytest.approx(1.0)
+
+# ------------------------------------------------------------------ 5) desvio do emissor
+def test_desvio_do_emissor_e_flag_pelo_p90_do_degrau_3():
+    T = _tabela()      # p90 do degrau 3 (emissor) = 30 bps
+    r = mc.marca(_alvo(s_emissor=220.0), fluxo('DI+'), curva(), None, T, REF)
+    assert r['desvio_emissor_bps'] == pytest.approx(-20.0) and r['p90_emissor_bps'] == 30 and not r['flag_desvio_emissor']
+    r = mc.marca(_alvo(s_emissor=260.0), fluxo('DI+'), curva(), None, T, REF)
+    assert r['desvio_emissor_bps'] == pytest.approx(-60.0) and r['flag_desvio_emissor']
+    assert np.isnan(mc.marca(_alvo(), fluxo('DI+'), curva(), None, T, REF)['desvio_emissor_bps'])      # sem curva do emissor não há desvio
+
+# ------------------------------------------------------------------ 6) emissão implícita
+@pytest.mark.parametrize('idx, taxa', [('DI+', 3.0), ('IPCA+', 7.0), ('PRE', 14.0), ('%DI', 108.0)])
+def test_emissao_implicita_no_par_e_a_propria_taxa_e_abaixo_do_par_e_maior(idx, taxa):
+    assert mc.emissao_implicita(idx, taxa, 100.0, 3.0, curva()) == pytest.approx(taxa, abs=1e-9)
+    assert mc.emissao_implicita(idx, taxa, 90.0, 3.0, curva()) < taxa      # PU abaixo do par: emitido a taxa menor que a de mercado
+    assert mc.emissao_implicita(idx, taxa, 110.0, 3.0, curva()) > taxa
+    assert np.isnan(mc.emissao_implicita(idx, taxa, 100.0, 0.1, curva())) and np.isnan(mc.emissao_implicita(idx, np.nan, 100.0, 3.0, curva()))
+
+def test_emissao_implicita_formula_e_flag():
+    assert mc.emissao_implicita('DI+', 3.0, 100 * (1.02 / 1.03) ** 3, 3.0, curva()) == pytest.approx(2.0, abs=1e-9)
+    assert mc.diverge_emissao('DI+', 2.30, 2.0)[1] and not mc.diverge_emissao('DI+', 2.20, 2.0)[1]      # 25 bps
+    assert mc.diverge_emissao('%DI', 108.4, 108.0)[1] is False and mc.diverge_emissao('%DI', 108.6, 108.0)[1]      # 0,5 p.p. do DI
+    r = mc.marca(_alvo(taxa_emissao=2.0, taxa_indicativa=3.0, pu_anbima=np.nan), fluxo('DI+', c=0.03), curva(), None, _tabela(), REF)
+    assert np.isfinite(r['emissao_implicita']) and r['flag_emissao'] == (abs(r['emissao_implicita'] - 2.0) > 0.25)
+
+# ------------------------------------------------------------------ 7) calculadora
+@pytest.mark.parametrize('idx', ['DI+', '%DI', 'IPCA+', 'PRE'])
+def test_calculadora_taxa_ou_pu_devolve_o_outro_valor(idx):
+    F = fluxo(idx, cv=INCLINADA); dur = mc.duration(F, INCLINADA, idx); T = _tabela()
+    alvo = _alvo(indexador=idx, duration=dur, spread_ind=200.0, s_emissor=210.0, taxa_emissao=2.0)
+    a = mc.calcula_informado(alvo, F, INCLINADA, None, T, REF, 2.5 if idx != '%DI' else 105.0, 'taxa')
+    b = mc.calcula_informado(alvo, F, INCLINADA, None, T, REF, a['pu'], 'pu')
+    assert b['taxa_pct'] == pytest.approx(a['taxa_pct'], abs=1e-7) and b['spread_bps'] == pytest.approx(a['spread_bps'], abs=1e-5)
+    assert a['pct_par'] == pytest.approx(100 * a['pu'] / 1000.0) and a['curva_emissor_bps'] == 210.0 and a['desvio_emissor_bps'] == pytest.approx(a['spread_bps'] - 210.0)
+    assert (a['degrau'], a['nivel_cpc46']) == ('2', 2) and np.isfinite(a['emissao_implicita']) and a['curva_emissor_taxa_pct'] > 0
+
+
+# ------------------------------------------------------------------ 8) coleta diária do SND
+def test_historico_do_snd_o_status_novo_substitui_o_antigo(tmp_path, monkeypatch):
+    from aplicacoes import snd_historico as sh
+    snd = pd.DataFrame(dict(papel=['A', 'B'], emissor=['x', 'y']))
+    ev = lambda liq: pd.DataFrame(dict(data=pd.to_datetime(['2026-12-01', '2026-12-02']), papel=['A', 'B'], evento='Juros', valor=1.0, liquidado=liq))
+    monkeypatch.setattr(sh.db, '_snd', lambda *a, **k: snd)
+    monkeypatch.setattr(sh.db, 'baixa_pagos', lambda *a, **k: ev([False, True]))
+    sh.atualiza(str(tmp_path), '2026-12-03', log=lambda *a: None)
+    monkeypatch.setattr(sh.db, 'baixa_pagos', lambda *a, **k: ev([True, True]).iloc[:1])      # A liquidou; B saiu da janela de revisão e fica como estava
+    sh.atualiza(str(tmp_path), '2026-12-04', log=lambda *a: None)
+    H = pd.read_parquet(tmp_path / 'saida' / 'historico' / sh.ARQ_EVENTOS).set_index('papel')
+    assert len(H) == 2 and bool(H.liquidado['A']) and bool(H.liquidado['B']) and H.data_coleta['A'] == '2026-12-04' and H.data_coleta['B'] == '2026-12-03'
+    assert len(pd.read_parquet(tmp_path / 'saida' / 'historico' / sh.ARQ_CADASTRO)) == 2

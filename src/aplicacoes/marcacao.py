@@ -1,13 +1,15 @@
 """Critério de marcação a mercado de debêntures, CRI e CRA, calibrado pelo backtest. Degraus da hierarquia:
-  (D) papel em default: PU médio dos negócios na janela; sem negócios, o PU em % do par dos outros papéis do emissor, da mesma espécie (SND), em default que negociaram
+  (D) papel em default FORMAL (RJ/RE ajuizada ou vencimento antecipado declarado no IPE da CVM, ou juros/amortização "NÃO LIQUIDADO" no SND; preço e spread nunca classificam): PU médio dos negócios na janela; sem negócios, o PU em % do par dos outros papéis do emissor, da mesma espécie (SND), em default que negociaram
       (média ponderada pelo volume); sem eles, a recuperação padrão. Não usa spread nem reporta taxa;
   (1) negócios EXTRAGRUPO do próprio papel nos últimos n dias úteis (B3), média ponderada pelo volume, sem os que se afastam da indicativa além do filtro, com um mínimo de negócios;
   (2) taxa indicativa ANBIMA do papel;
-  (2b) negócios intragrupo do papel, com o mesmo mínimo: só quando não há indicativa;
+  (2b) negócios intragrupo do papel, com o mesmo mínimo: só quando não há indicativa; sem indicativa, os que ficam a mais de FILTRO_BP da curva do emissor (degrau 3) ou, sem ela, da curva do
+       degrau 6 são descartados;
   (3) mesmo emissor: outros papéis do emissor interpolados na duration;
   (4) comparáveis (b) e modelo (c) combinados com pesos pelo inverso do erro quadrático do backtest na faixa de liquidez do emissor; (b) só entra com o filtro de qualidade;
   (5) modelo sozinho;
   (6) curva de spread por rating/setor e duration, calibrada nos papéis marcados nos degraus 1 a 3 da mesma data.
+Isentos nos degraus 5 e 6 partem do spread de referência tributado (ℓ dos tributados; curva dos tributados) mais o prêmio de isenção (mediana de isento − tributado por setor e faixa de duration nos degraus 1 a 3).
 O degrau é a regra interna; o nível do CPC 46 / IFRS 13 (nivel_cpc46) sai dele: 1 = degrau 1 em mercado ativo; 2 = degrau 1 sem mercado ativo, degraus 2, 2b, 3 e comparáveis;
 3 = modelo (sozinho ou combinado), curva (6) e default (D).
 Só usa o motor de preço (preco.py), as curvas e a calibragem existentes. Spread equivalente: spread efetivo anual sobre a curva do indexador na duration (debentures.spread_credito)."""
@@ -34,6 +36,10 @@ DEGRAUS = {'D': '(D) recuperação', '1': '(1) negócios do papel', '2': '(2) in
            '6': '(6) curva de spread por rating/setor e duration'}
 CHAVE_DEGRAU = {'1': 'negocios', '2': 'indicativa', '2b': 'intragrupo', '3': 'emissor', '4': 'combinacao', '5': 'modelo', '6': 'curva'}
 SEM_MARCACAO = 'sem marcação: '
+FALTA_CADASTRO = SEM_MARCACAO + 'falta cadastro'
+JANELA_DEFAULT = 365        # dias: episódio do IPE e não pagamentos do SND considerados
+TOL_EMISSAO = {'%DI': 0.5, 'DI+': 0.25, 'IPCA+': 0.25, 'PRE': 0.25}      # p.p. (%DI) e 25 bps: divergência entre a emissão implícita e a do cadastro
+DUR_MIN_EMISSAO = 0.25      # anos: abaixo disso o %PU par amplifica o arredondamento e a emissão implícita não é calculada
 
 def raiz(c): return ''.join(ch for ch in str(c) if ch.isdigit())[:8] if isinstance(c, str) else ''
 def classe(incentivada): return 'isento' if incentivada else 'tributado'
@@ -212,6 +218,122 @@ def recuperacao_emissor(P, raiz_, papel, especie):
     if not len(o): return np.nan, ''
     return float(np.average(o.pct_default, weights=o.vol_default)), ', '.join(sorted(o.papel))
 
+# ------------------------------------------------------------------ prêmio de isenção
+COLUNAS_PREMIO = ['setor', 'faixa_duration', 'nivel', 'n_isento', 'n_tributado', 'premio_bps']
+
+def premios_isencao(base, min_celula=MIN_CELULA):
+    """Mediana de (spread isento − spread tributado) por setor e faixa de duration, sobre todos os pares isento × tributado da célula, nos papéis marcados nos degraus 1 a 3 (`base`:
+    colunas classe, setor, faixa_duration, spread_bps). Níveis: setor e faixa; setor; faixa; todos. Célula com menos de min_celula papéis em algum dos lados fica fora."""
+    if base is None or not len(base): return pd.DataFrame(columns=COLUNAS_PREMIO)
+    b = base[np.isfinite(base.spread_bps)]; linhas = []
+    def cel(x, setor, faixa, nivel):
+        i, t = x.spread_bps[x.classe == 'isento'].values, x.spread_bps[x.classe == 'tributado'].values
+        if len(i) >= min_celula and len(t) >= min_celula: linhas.append(dict(setor=setor, faixa_duration=faixa, nivel=nivel, n_isento=len(i), n_tributado=len(t), premio_bps=float(np.median(np.subtract.outer(i, t)))))
+    for (s, f), x in b[b.setor.notna()].groupby(['setor', 'faixa_duration']): cel(x, s, f, 'setor e faixa de duration')
+    for s, x in b[b.setor.notna()].groupby('setor'): cel(x, s, 'todas', 'setor')
+    for f, x in b.groupby('faixa_duration'): cel(x, 'todos', f, 'faixa de duration')
+    cel(b, 'todos', 'todas', 'todos')
+    return pd.DataFrame(linhas, columns=COLUNAS_PREMIO)
+
+def premio_de(P, alvo):
+    """(prêmio em bps, nível) para o alvo: a célula mais específica disponível; None sem tabela ou sem célula."""
+    if P is None or not len(P) or not alvo.get('duration', 0) > 0: return None
+    s, f = alvo.get('setor'), faixa_duration(alvo['duration'])
+    for setor, faixa, nivel in ((s, f, 'setor e faixa de duration'), (s, 'todas', 'setor'), ('todos', f, 'faixa de duration'), ('todos', 'todas', 'todos')):
+        if not isinstance(setor, str): continue
+        x = P[(P.setor == setor) & (P.faixa_duration == faixa) & (P.nivel == nivel)]
+        if len(x): return float(x.premio_bps.iloc[0]), nivel
+    return None
+
+# ------------------------------------------------------------------ default formal (IPE e SND)
+CATEGORIAS_FORMAIS = ('pedido_rj', 'deferimento_rj', 'falencia', 'chapter_11')      # processo judicial aberto (RJ, falência, Chapter 11)
+RE_AJUIZADA = r'pedido|peticao|protocol|ajuiz|deferi|homologa|requer'                # recuperação extrajudicial de fato requerida (não só estudada ou negociada)
+VENC_DECLARADO = r'declar|decret|ocorr|notific'                                       # vencimento antecipado declarado (não só previsto ou dispensado)
+EVENTOS_SND = ('JUROS', 'AMORTIZAÇÃO', 'VENCIMENTO')
+
+def _norm(t):
+    import unicodedata
+    return re.sub(r'\s+', ' ', unicodedata.normalize('NFKD', str(t)).encode('ascii', 'ignore').decode().lower()).strip()
+
+def evento_formal(categorias, assunto):
+    """Categoria formal do documento do IPE ('' se não for): RJ, falência e Chapter 11; recuperação extrajudicial só se requerida; vencimento antecipado só se declarado."""
+    cats = set(str(categorias).split('|')); a = _norm(assunto)
+    for c in CATEGORIAS_FORMAIS:
+        if c in cats: return c
+    if 'rec_extrajudicial' in cats and re.search(RE_AJUIZADA, a): return 'rec_extrajudicial'
+    if 'vencimento_antecipado' in cats and re.search(VENC_DECLARADO, a): return 'vencimento_antecipado'
+    return ''
+
+def default_ipe(EV, data, janela=JANELA_DEFAULT):
+    """{raiz do CNPJ (8 dígitos): (data do evento formal, categoria)} dos emissores com episódio em curso no IPE (documento de episódio nos `janela` dias até a data) cujo episódio atual
+    (a partir do último 'default') tem evento formal e não foi encerrado depois dele (encerramento_rj). A data é a do primeiro evento formal do episódio. EV: eventos_credito.csv."""
+    if EV is None or not len(EV): return {}
+    E = EV[EV.situacao.isin(['default', 'continuacao']) & (EV.terceiro.astype(str) != 'True')].copy()
+    E['d'] = pd.to_datetime(E.data_entrega); E = E[E.d <= pd.Timestamp(data)]; out = {}
+    E['raiz'] = E.cnpj.astype(str).str.replace(r'\D', '', regex=True).str[:8]
+    for raiz_, g in E.sort_values('d', kind='stable').groupby('raiz'):
+        if g.d.max() <= pd.Timestamp(data) - pd.Timedelta(days=janela): continue
+        ini = np.flatnonzero((g.situacao == 'default').values)
+        g = g.iloc[ini[-1]:] if len(ini) else g
+        formais = [(r.d, c) for r in g.itertuples() if (c := evento_formal(r.categorias, r.assunto))]
+        if not formais: continue
+        ult = max(d for d, _ in formais)
+        if ((g.d > ult) & g.categorias.astype(str).str.contains('encerramento_rj')).any(): continue
+        out[raiz_] = (f'{formais[0][0]:%Y-%m-%d}', formais[0][1])
+    return out
+
+def episodio_sem_formal(EV, data, formais, janela=JANELA_DEFAULT):
+    """Raízes com episódio do IPE em curso mas sem evento formal (não entram em D)."""
+    if EV is None or not len(EV): return set()
+    E = EV[EV.situacao.isin(['default', 'continuacao']) & (EV.terceiro.astype(str) != 'True')]
+    d = pd.to_datetime(E.data_entrega); E = E[(d <= pd.Timestamp(data)) & (d > pd.Timestamp(data) - pd.Timedelta(days=janela))]
+    return set(E.cnpj.astype(str).str.replace(r'\D', '', regex=True).str[:8]) - set(formais)
+
+def default_snd(pagos, data, janela=JANELA_DEFAULT):
+    """{papel: (data do primeiro não pagamento em aberto, evento)}: juros, amortização ou vencimento 'NÃO LIQUIDADO' no SND nos `janela` dias, antes da data-base (o do próprio dia ainda
+    pode liquidar) e sem pagamento liquidado do papel depois dele. pagos: debentures.le_pagos."""
+    if pagos is None or not len(pagos): return {}
+    d0, d1 = pd.Timestamp(data) - pd.Timedelta(days=janela), pd.Timestamp(data)
+    x = pagos[pagos.evento.str.upper().isin(EVENTOS_SND) & (pagos.data > d0) & (pagos.data <= d1)]
+    pago = x[x.liquidado].groupby('papel').data.max(); out = {}
+    for p, g in x[~x.liquidado & (x.data < d1)].groupby('papel'):
+        if p in pago.index:
+            g = g[g.data > pago[p]]
+            if not len(g): continue
+        i = g.data.idxmin(); out[p] = (f'{g.data[i]:%Y-%m-%d}', str(g.evento[i]))
+    return out
+
+def descricao_default(papel, raiz_, ipe, snd):
+    """(origem, texto) do que colocou o papel em D: 'IPE', 'SND' ou 'IPE+SND', com evento e data."""
+    partes, orig = [], []
+    if raiz_ in ipe: orig.append('IPE'); partes.append(f'IPE: {ipe[raiz_][1]} em {ipe[raiz_][0]}')
+    if papel in snd: orig.append('SND'); partes.append(f'SND: {snd[papel][1]} não liquidado(a) desde {snd[papel][0]}')
+    return '+'.join(orig), '; '.join(partes)
+
+# ------------------------------------------------------------------ emissão implícita e desvio do emissor
+def emissao_implicita(indexador, taxa_pct, pct_par, dur, curva):
+    """Taxa de emissão (na forma do papel, em %) que, com a taxa de mercado e a duration, reproduz o %PU par: (1 + emissão)/(1 + mercado) elevado à duration = %PU par/100 (fluxo
+    equivalente de um pagamento só). No %DI, a conta é feita na taxa efetiva anual equivalente."""
+    if not (np.isfinite(taxa_pct) and np.isfinite(pct_par) and pct_par > 0 and np.isfinite(dur) and dur >= DUR_MIN_EMISSAO) or indexador not in IDX: return np.nan
+    f = (pct_par / 100) ** (1 / dur)
+    if indexador != '%DI': return 100 * ((1 + taxa_pct / 100) * f - 1)
+    d = (1 + float(curva.pre(dur))) ** (1 / 252) - 1; ic = (1 + ((1 + d * taxa_pct / 100) ** 252 - 1)) * f - 1
+    return 100 * ((1 + ic) ** (1 / 252) - 1) / d
+
+def diverge_emissao(indexador, implicita, cadastro):
+    """Diferença (implícita − cadastro, em p.p.) e flag: mais de 0,5 p.p. do DI no %DI; mais de 25 bps nos demais."""
+    if not (np.isfinite(implicita) and cadastro is not None and np.isfinite(cadastro)): return np.nan, False
+    dif = implicita - cadastro
+    return dif, bool(abs(dif) > TOL_EMISSAO.get(indexador, 0.25))
+
+def desvio_emissor(spread_bps, s_emissor, T, classe):
+    """(desvio em bps, p90 do degrau 3 da classe, flag): spread marcado − curva do emissor na duration; flag se |desvio| > p90 do |erro| do degrau 3 da classe."""
+    if not (np.isfinite(spread_bps) and s_emissor is not None and np.isfinite(s_emissor)): return np.nan, np.nan, False
+    l = linha_faixa(T, classe, 'emissor', 'todas', 'todas') if T is not None and len(T) else None
+    p90 = float(l.p90_abs_bp) if l is not None else np.nan
+    dev = float(spread_bps - s_emissor)
+    return dev, p90, bool(np.isfinite(p90) and abs(dev) > p90)
+
 # ------------------------------------------------------------------ hierarquia
 def mercado_ativo(dias, volume, n=N_DIAS, min_volume=None):
     return dias >= MIN_DIAS_NEG * n - 1e-9 and volume >= (MIN_VOLUME if min_volume is None else min_volume)
@@ -222,13 +344,13 @@ def nivel_cpc46(degrau, ativo=False, peso_modelo=0.0):
     if degrau == '4': return 3 if peso_modelo > 0 else 2
     return 3 if degrau in ('5', '6', 'D') else None
 
-def hierarquia(alvo, negocios, T, data, n=N_DIAS, filtro_bp=FILTRO_BP, min_negocios=MIN_NEGOCIOS, curva_spread=None):
+def hierarquia(alvo, negocios, T, data, n=N_DIAS, filtro_bp=FILTRO_BP, min_negocios=MIN_NEGOCIOS, curva_spread=None, premios=None):
     """alvo: dict(spread_ind, s_emissor, n_emissor, d_emissor, s_comp, n_comp, d_comp, s_modelo, classe, grupo, faixa_papeis, faixa_valor, em_default, pu_par), spreads em bps
     (nan = não disponível). negocios: DataFrame(data, spread_bps, volume, n_negocios[, pu_medio, quantidade, classe]) do papel. T: tabela de erros. curva_spread: base do degrau 6.
     Devolve degrau, nível CPC 46, método, spread, pesos, contagens, dispersão e p90."""
     fin = lambda k: alvo.get(k) is not None and np.isfinite(alvo.get(k))
     r = dict(degrau='', nivel_cpc46=None, metodo=SEM_MARCACAO + 'sem negócios, indicativa, pares, modelo ou curva', spread_bps=np.nan, peso_comparaveis=np.nan, peso_modelo=np.nan,
-             n_negocios=0, dias_com_negocio=0, volume_janela=0.0, dias_extra=0, volume_extra=0.0, nivel_cpc46_com_intragrupo=None, pct_intragrupo=np.nan, n_comparaveis=int(alvo.get('n_comp') or 0), n_emissor=int(alvo.get('n_emissor') or 0),
+             filtro_2b='', premio_isencao_bps=np.nan, premio_nivel='', n_negocios=0, dias_com_negocio=0, volume_janela=0.0, dias_extra=0, volume_extra=0.0, nivel_cpc46_com_intragrupo=None, pct_intragrupo=np.nan, n_comparaveis=int(alvo.get('n_comp') or 0), n_emissor=int(alvo.get('n_emissor') or 0),
              celula_curva='', n_celula=0, dispersao_bps=np.nan, p90_bps=np.nan, pu_negocios=np.nan, aviso='')
     janela = None
     if negocios is not None and len(negocios):
@@ -253,13 +375,21 @@ def hierarquia(alvo, negocios, T, data, n=N_DIAS, filtro_bp=FILTRO_BP, min_negoc
         else:
             r['metodo'] = SEM_MARCACAO + 'default sem negócios e sem PU par'; return r
         r.update(degrau='D', nivel_cpc46=3, nivel_cpc46_com_intragrupo=3, metodo=DEGRAUS['D']); return r
+    if alvo.get('falta_cadastro'): r['metodo'] = FALTA_CADASTRO; return r
     if 'indexador' in alvo and alvo['indexador'] not in IDX:
         cadastrado = alvo.get('tipo') != 'CRI/CRA' or str(alvo.get('indice') or '').strip()
-        r['metodo'] = SEM_MARCACAO + ('indexador não precificado' if cadastrado else 'indexador não cadastrado'); return r
+        r['metodo'] = SEM_MARCACAO + 'indexador não precificado' if cadastrado else FALTA_CADASTRO; return r
     todos_ativo = False
+    def referencia_2b():
+        """Sem indicativa, o filtro do 2b usa a curva do emissor (degrau 3); sem ela, a curva do degrau 6; sem nenhuma (só na construção da própria curva), a mediana dos negócios."""
+        if fin('s_emissor'): return alvo['s_emissor'], 'curva do emissor (degrau 3)'
+        s = spread_curva(curva_spread, alvo)[0] if curva_spread is not None else np.nan
+        return (s, 'curva do degrau 6') if np.isfinite(s) else (np.nan, 'mediana dos próprios negócios')
     def pelos_negocios(x, degrau):
         """Degraus 1 e 2b: média por volume dos negócios do grupo, filtrada, com o mínimo de negócios."""
-        x = filtra_negocios(x, alvo.get('spread_ind'), filtro_bp); s, disp, k, _ = agrega_negocios(x)
+        ref = alvo.get('spread_ind')
+        if degrau == '2b': ref, r['filtro_2b'] = referencia_2b()
+        x = filtra_negocios(x, ref, filtro_bp); s, disp, k, _ = agrega_negocios(x)
         if degrau == '1' or k >= min_negocios: r['n_negocios'] = k
         if k >= min_negocios: r.update(degrau=degrau, spread_bps=s, dispersao_bps=disp)
     if janela is not None:
@@ -275,9 +405,16 @@ def hierarquia(alvo, negocios, T, data, n=N_DIAS, filtro_bp=FILTRO_BP, min_negoc
             b, c = (linha_faixa(T, alvo['classe'], m, alvo['faixa_papeis'], alvo['faixa_valor']) for m in ('comparaveis_comum', 'modelo_comum'))
             wb, wc = pesos(np.nan if b is None else b.mse, np.nan if c is None else c.mse, True, fin('s_modelo'))
             r.update(degrau='4', spread_bps=wb * alvo['s_comp'] + (wc * alvo['s_modelo'] if wc else 0.0), peso_comparaveis=wb, peso_modelo=wc, dispersao_bps=alvo.get('d_comp', np.nan))
-        elif fin('s_modelo'): r.update(degrau='5', spread_bps=alvo['s_modelo'], peso_comparaveis=0.0, peso_modelo=1.0)
+        elif fin('s_modelo'):
+            s = alvo['s_modelo']; prem = premio_de(premios, alvo) if alvo.get('classe') == 'isento' and fin('s_modelo_trib') else None
+            if prem: s = alvo['s_modelo_trib'] + prem[0]; r.update(premio_isencao_bps=prem[0], premio_nivel=prem[1])
+            r.update(degrau='5', spread_bps=s, peso_comparaveis=0.0, peso_modelo=1.0)
         else:
             s, k, disp, cel = spread_curva(curva_spread, alvo)
+            prem = premio_de(premios, alvo) if alvo.get('classe') == 'isento' else None
+            if prem:      # base tributada + prêmio: a curva dos isentos já traz a isenção
+                s2, k2, disp2, cel2 = spread_curva(curva_spread, dict(alvo, classe='tributado'))
+                if k2: s, k, disp, cel = s2 + prem[0], k2, disp2, cel2 + ' (tributados + prêmio de isenção)'; r.update(premio_isencao_bps=prem[0], premio_nivel=prem[1])
             if k: r.update(degrau='6', spread_bps=s, dispersao_bps=disp, n_celula=k, celula_curva=cel)
     if r['degrau']:
         r['nivel_cpc46'] = nivel_cpc46(r['degrau'], r['degrau'] == '1' and mercado_ativo(r['dias_extra'], r['volume_extra'], n), np.nan_to_num(r['peso_modelo']))
@@ -294,7 +431,8 @@ def marca(alvo, F, curva, negocios, T, data, **par):
     r = hierarquia(alvo, negocios, T, data, **par); idx, dur = alvo['indexador'], alvo['duration']
     pu_neg = r.pop('pu_negocios')
     r.update(pu=np.nan, taxa_pct=np.nan, taxa_pct_di=np.nan, taxa_di_mais=np.nan, pct_par=np.nan, pu_min=np.nan, pu_max=np.nan, faixa_pu=np.nan, pu_modelo=np.nan,
-             dif_modelo_pu=np.nan, dif_modelo_bps=np.nan)
+             dif_modelo_pu=np.nan, dif_modelo_bps=np.nan, emissao_implicita=np.nan, emissao_cadastro=alvo.get('taxa_emissao', np.nan), dif_emissao_pp=np.nan, flag_emissao=False,
+             desvio_emissor_bps=np.nan, p90_emissor_bps=np.nan, flag_desvio_emissor=False)
     par_ = alvo.get('pu_par', np.nan)
     pct = lambda pu: 100 * pu / par_ if par_ > 0 else np.nan
     if r['degrau'] == 'D': r.update(pu=pu_neg, pct_par=pct(pu_neg)); return r
@@ -309,6 +447,9 @@ def marca(alvo, F, curva, negocios, T, data, **par):
     r['taxa_pct'] = alvo['taxa_indicativa'] if ind else taxa_de_pu(F, curva, idx, pu)
     r['taxa_pct_di'] = pct_di_de_pu(F, curva, idx, pu); r['taxa_di_mais'] = di_mais_de_pu(F, curva, idx, pu)
     r['pct_par'] = pct(pu)
+    r['emissao_implicita'] = emissao_implicita(idx, r['taxa_pct'], r['pct_par'], dur, curva)
+    r['dif_emissao_pp'], r['flag_emissao'] = diverge_emissao(idx, r['emissao_implicita'], r['emissao_cadastro'])
+    r['desvio_emissor_bps'], r['p90_emissor_bps'], r['flag_desvio_emissor'] = desvio_emissor(r['spread_bps'], alvo.get('s_emissor'), T, alvo['classe'])
     if np.isfinite(r['p90_bps']) and np.isfinite(r['spread_bps']):
         a, b = (pu_de_spread(F, curva, idx, r['spread_bps'] + s * r['p90_bps'], dur) for s in (1, -1))
         r.update(pu_min=min(a, b), pu_max=max(a, b), faixa_pu=abs(b - a) / 2)
@@ -361,7 +502,7 @@ def justificativa_ordem(B, cls):
     s = [f'{nome} {x.mediana_abs_bp[p]:.1f}/{x.p90_abs_bp[p]:.1f}' for p, nome in ORDEM_1B if p in x.index]
     return f'{cls} (n={int(x.n.max())}): ' + ', '.join(s) if s else ''
 
-def resumo_laudos(M, intragrupo, backtest_1b=None, excecoes=None):
+def resumo_laudos(M, intragrupo, backtest_1b=None, excecoes=None, premios=None, mudancas_premio=None, janela_excecoes=20):
     """Cabeçalho do arquivo de laudos: ordem do preço (tabela 1b), intragrupo por tipo, mudança de nível, sensibilidade do nível 1, exceções do cadastro e limitações.
     intragrupo: tabela tipo, volume, pct_intragrupo. excecoes: tabela papel, volume, pct_intragrupo dos CRI/CRA sem indexador."""
     d1 = M[M.degrau == '1']
@@ -374,8 +515,22 @@ def resumo_laudos(M, intragrupo, backtest_1b=None, excecoes=None):
     L.append(f'  Papéis que mudaram de nível CPC 46 por não contar o intragrupo no mercado ativo: {len(mud)} (1 → 2: {int(((mud.nivel_cpc46_com_intragrupo == 1) & (mud.nivel_cpc46 == 2)).sum())}).')
     s = ', '.join(f'R$ {m / 1e6:g} mi: {sum(mercado_ativo(a, b, min_volume=m) for a, b in zip(d1.dias_extra, d1.volume_extra))}' for m in VOLUMES_SENSIBILIDADE)
     L.append(f'  Sensibilidade do nível 1 ao volume mínimo (extragrupo), papéis no nível 1: {s}.')
+    D = M[M.degrau == 'D']
+    L += ['', f'Default (degrau D): {len(D)} papéis. Regra: RJ/RE ajuizada ou vencimento antecipado declarado (IPE da CVM) ou juros/amortização "NÃO LIQUIDADO" (SND); preço e spread nunca classificam.',
+          '  origem: ' + (', '.join(f'{k} {v}' for k, v in D.default_origem.value_counts().items()) or 'nenhum')]
+    L += [f'  {x.papel}: {x.default_evento}' for x in D.sort_values('papel').itertuples()]
+    if 'flag_desvio_emissor' in M:
+        f = M[M.flag_desvio_emissor == True]; c = M[M.desvio_emissor_bps.notna()]
+        L += ['', f'Controle por emissor (spread marcado − curva do emissor na duration; flag se |desvio| > p90 do degrau 3 da classe): {len(f)} de {len(c)} papéis com desvio calculado acima do p90.']
+        L += [f'  {x.papel}: desvio {x.desvio_emissor_bps:+.1f} bps (p90 {x.p90_emissor_bps:.1f}), degrau {x.degrau}' for x in f.reindex(f.desvio_emissor_bps.abs().sort_values(ascending=False).index).head(15).itertuples()]
+        e = M[M.flag_emissao == True]; n = M.emissao_implicita.notna().sum()
+        L += ['', f'Consistência taxa × PU (emissão implícita × cadastro; limite 0,5 p.p. no %DI e 25 bps nos demais): {len(e)} de {n} papéis divergentes.']
+        L += [f'  {x.papel} ({x.indexador}): implícita {x.emissao_implicita:.3f} × cadastro {x.emissao_cadastro:.3f} ({x.dif_emissao_pp:+.3f} p.p.)' for x in e.reindex(e.dif_emissao_pp.abs().sort_values(ascending=False).index).head(15).itertuples()]
+    if premios is not None and len(premios):
+        L += ['', 'Prêmio de isenção (mediana de isento − tributado, bps; degraus 1 a 3), aplicado aos isentos dos degraus 5 e 6 sobre a base tributada:', premios.round(1).to_string(index=False)]
+        if mudancas_premio is not None: L.append(f'  Papéis com PU alterado em mais de 0,5 p.p. do par pelo prêmio: {mudancas_premio}.')
     if excecoes is not None and len(excecoes):
-        L += ['', f'Exceções: {len(excecoes)} CRI/CRA sem indexador (preencher em src/aplicacoes/cadastro_manual_cri_cra.csv), por volume negociado na janela:']
+        L += ['', f'Sem marcação: falta cadastro: {len(excecoes)} papéis (preencher em src/aplicacoes/cadastro_manual_cri_cra.csv: indexador, taxa_emissao, vencimento e pu_par ou vna), por volume negociado nos últimos {janela_excecoes} dias úteis:']
         L += [f'  {x.papel}: R$ {x.volume:,.2f}' + (f' ({x.pct_intragrupo:.0f}% intragrupo)' if x.volume > 0 else ' (sem negócio)') for x in excecoes.itertuples()]
     L += ['', 'Limitações', f'  - {LIMITACAO_B3}.', '  - negócios intragrupo só formam preço quando não há extragrupo suficiente nem indicativa (2b); CRI/CRA sem VNA público têm PU apenas indicativo.']
     return '\n'.join(L)
@@ -394,6 +549,12 @@ def laudo(x, backtest_1b=None):
          f'  taxa de marcação {v("taxa_pct")}% na forma do papel · {v("taxa_pct_di")}% do DI · DI + {v("taxa_di_mais")}% · spread equivalente {v("spread_bps", 1)} bps',
          f'  PU {v("pu")} · % do PU par {v("pct_par")} · faixa de incerteza ±{v("p90_bps", 1)} bps (PU {v("pu_min")} a {v("pu_max")}) · dispersão {v("dispersao_bps", 1)} bps',
          f'  preço de modelo {v("pu_modelo")} · diferença {v("dif_modelo_pu")} em PU ({v("dif_modelo_bps", 1)} bps de spread)']
+    if isinstance(x.get('default_evento'), str) and x['default_evento']: L.append(f'  default (D) por: {x["default_evento"]}')
+    if x.get('degrau') == '2b' and isinstance(x.get('filtro_2b'), str) and x['filtro_2b']: L.append(f'  filtro do 2b (±{FILTRO_BP:g} bps) contra: {x["filtro_2b"]}')
+    if pd.notna(x.get('premio_isencao_bps')): L.append(f'  prêmio de isenção {x["premio_isencao_bps"]:+.1f} bps ({x.get("premio_nivel")}) sobre a base tributada')
+    if pd.notna(x.get('emissao_implicita')):
+        L.append(f'  emissão implícita {v("emissao_implicita")} × cadastro {v("emissao_cadastro")} ({v("dif_emissao_pp")} p.p.)' + (' · DIVERGENTE' if x.get('flag_emissao') == True else ''))
+    if pd.notna(x.get('desvio_emissor_bps')): L.append(f'  desvio da curva do emissor {v("desvio_emissor_bps", 1)} bps (p90 do degrau 3: {v("p90_emissor_bps", 1)})' + (' · ACIMA DO P90' if x.get('flag_desvio_emissor') == True else ''))
     if isinstance(x.get('flags'), str) and x['flags']: L.append(f'  observações: {x["flags"]}')
     t = justificativa_ordem(backtest_1b, x['classe']) if x.get('degrau') in ('1', '2', '2b') else ''
     if t: L.append(f'  ordem extragrupo → indicativa → intragrupo pelo backtest 1b, mediana/p90 em bps · {t}')
@@ -410,3 +571,19 @@ def laudo(x, backtest_1b=None):
     L.append(f'  - {LIMITACAO_B3}')
     if x.get('sem_vna') == True: L.append('  - CRI/CRA sem VNA público: o PU é indicativo (calculado sobre nominal de 1.000)')
     return '\n'.join(L)
+
+def calcula_informado(alvo, F, curva, negocios, T, data, valor, tipo, **par):
+    """Calculadora do app: o usuário informa a taxa (na forma do papel, em %) OU o PU. Devolve o outro valor, o %PU par, o spread equivalente, a emissão implícita (e a divergência do
+    cadastro), a curva do emissor na duration, o desvio em bps e o degrau e o nível do CPC 46 que o critério daria ao papel (`marca`, independente do valor informado)."""
+    idx, dur = alvo['indexador'], alvo['duration']
+    pu = pu_de_taxa(F, curva, idx, valor) if tipo == 'taxa' else float(valor)
+    taxa = float(valor) if tipo == 'taxa' else taxa_de_pu(F, curva, idx, pu)
+    par_ = alvo.get('pu_par', np.nan); pct = 100 * pu / par_ if par_ > 0 else np.nan
+    sp = spread_de_pu(F, curva, idx, pu, dur)
+    emi = emissao_implicita(idx, taxa, pct, dur, curva); dif, flag = diverge_emissao(idx, emi, alvo.get('taxa_emissao', np.nan))
+    se = alvo.get('s_emissor', np.nan); dev, p90, fl = desvio_emissor(sp, se, T, alvo['classe'])
+    m = marca(alvo, F, curva, negocios, T, data, **par)
+    return dict(pu=pu, taxa_pct=taxa, pct_par=pct, spread_bps=sp, emissao_implicita=emi, emissao_cadastro=alvo.get('taxa_emissao', np.nan), dif_emissao_pp=dif, flag_emissao=flag,
+                curva_emissor_bps=se, curva_emissor_taxa_pct=db.taxa_de_spread(idx, se / 1e4, dur, curva) if np.isfinite(se) else np.nan, desvio_emissor_bps=dev, p90_emissor_bps=p90,
+                flag_desvio_emissor=fl, degrau=m['degrau'], metodo=m['metodo'], nivel_cpc46=m['nivel_cpc46'], pu_criterio=m['pu'], spread_criterio_bps=m['spread_bps'],
+                dif_criterio_bps=sp - m['spread_bps'] if np.isfinite(m['spread_bps']) else np.nan)

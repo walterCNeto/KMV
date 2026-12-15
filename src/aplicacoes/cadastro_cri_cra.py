@@ -6,8 +6,8 @@ Regras (nada é deduzido pelo nível da taxa; fontes em conflito ficam sem cadas
   2. o texto diz IPCA: IPCA+, com a taxa do texto;
   3. o texto diz CDI: DI+ só se a B3 também registrar DI1 e a taxa for a mesma (ou o texto não trouxer taxa: vale o spread da B3);
   4. o texto traz só a taxa: PRE se a B3 registrar PRE.
-O que sobrar vai para cadastro_manual_cri_cra.csv (codigo, indexador, taxa_emissao, vencimento), que tem prioridade sobre as fontes públicas. indexador: DI+, %DI, IPCA+ ou PRE;
-taxa_emissao em % a.a. (no %DI, o percentual do DI); vencimento em AAAA-MM-DD."""
+O que sobrar vai para cadastro_manual_cri_cra.csv (codigo, indexador, taxa_emissao, vencimento, pu_par, vna), que tem prioridade sobre as fontes públicas. indexador: DI+, %DI, IPCA+ ou PRE;
+taxa_emissao em % a.a. (no %DI, o percentual do DI); vencimento em AAAA-MM-DD; pu_par (ou vna) é o saldo atualizado por unidade, opcional: sem ele o PU é indicativo (sobre nominal de 1.000) e os negócios não viram taxa."""
 import base64, csv, io, json, os, re, unicodedata, urllib.request, zipfile
 import numpy as np, pandas as pd
 import fontes
@@ -71,8 +71,11 @@ def combina(C, I):
 
 def manual(path=MANUAL):
     """Linhas do CSV manual já preenchidas (indexador válido e taxa)."""
-    if not os.path.exists(path): return pd.DataFrame(columns=['papel', 'indexador', 'taxa_emissao', 'vencimento'])
+    if not os.path.exists(path): return pd.DataFrame(columns=['papel', 'indexador', 'taxa_emissao', 'vencimento', 'pu_par', 'vna'])
     m = pd.read_csv(path, dtype=str).rename(columns={'codigo': 'papel'})
+    for c in ('pu_par', 'vna'):
+        if c not in m: m[c] = np.nan
+        m[c] = m[c].map(_num)
     m['taxa_emissao'] = m.taxa_emissao.map(_num)
     return m[m.indexador.isin(INDEXADORES) & m.taxa_emissao.notna()].reset_index(drop=True)
 
@@ -80,7 +83,8 @@ def junta(publico, m):
     """Cadastro por papel (índice): o manual vale sobre o público. Colunas indexador, taxa_emissao, vencimento, fonte."""
     a = publico[publico.indexador.astype(str).isin(INDEXADORES)].assign(fonte='cadastro público (CVM/B3)')
     b = m.assign(fonte='cadastro manual')
-    x = pd.concat([v[['papel', 'indexador', 'taxa_emissao', 'vencimento', 'fonte']] for v in (a, b) if len(v)] or [pd.DataFrame(columns=['papel', 'indexador', 'taxa_emissao', 'vencimento', 'fonte'])])
+    cols = ['papel', 'indexador', 'taxa_emissao', 'vencimento', 'pu_par', 'vna', 'fonte']
+    x = pd.concat([v.reindex(columns=cols) for v in (a, b) if len(v)] or [pd.DataFrame(columns=cols)])
     return x.drop_duplicates('papel', keep='last').set_index('papel')
 
 # ------------------------------------------------------------------ coleta

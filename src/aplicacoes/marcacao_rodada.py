@@ -2,13 +2,46 @@
 (gera a tabela de erros), marca os papéis e grava em saida/historico/:
   marcacao_<data>.csv, marcacao_distribuicao_<data>.csv e laudos_marcacao_<data>.txt; marcacao_insumos_/fluxos_/negocios_/curva_<data>.parquet (lidos pela calculadora do app);
   backtest_hierarquia_<data>.csv, backtest_hierarquia_resumo_<data>.csv e backtest_intragrupo_<data>.csv; e src/aplicacoes/tolerancias_marcacao.csv."""
-import os
+import os, unicodedata
 import numpy as np, pandas as pd
 from aplicacoes import calibra_spread as cal, consistencia as cons, cri_cra, debentures as db, juros, marcacao as mc, preco
 
 JANELA_NEGOCIOS = 20      # dias úteis convertidos em spread (teto do n da calculadora)
 NOMINAL_SEM_VNA = 1000.0
 ARQUIVOS = ('marcacao_insumos', 'marcacao_fluxos', 'marcacao_negocios', 'marcacao_curva')
+
+# ------------------------------------------------------------------ universo: papéis negociados na B3 sem taxa indicativa da ANBIMA
+def universo_b3(N, data, papeis_deb, papeis_cri, n=JANELA_NEGOCIOS):
+    """Papéis (DEB; CRI e CRA) com negócios nos últimos n dias úteis na B3 (negocios_b3) que não estão nos arquivos da ANBIMA. Devolve (códigos de debêntures, códigos de CRI/CRA)."""
+    if N is None or not len(N): return [], []
+    x = N[(N.data >= f'{mc.inicio_janela(data, n):%Y-%m-%d}') & (N.data <= f'{pd.Timestamp(data):%Y-%m-%d}') & (N.volume > 0)]
+    deb = sorted(set(x.papel[x.tipo == 'DEB']) - set(papeis_deb)); cri = sorted(set(x.papel[x.tipo.isin(['CRI', 'CRA'])]) - set(papeis_cri))
+    return deb, cri
+
+def indexador_snd(s):
+    """Indexador do papel pelo cadastro do SND (índice, percentual e taxa): 'DI+', '%DI', 'IPCA+', 'PRE' ou 'outro' (IGP-M, TR, sem índice, %DI mais taxa)."""
+    i = unicodedata.normalize('NFKD', str(s.indice_snd)).encode('ascii', 'ignore').decode().upper().strip()
+    p, c = s.percentual_indice, s.juros_taxa
+    if i == 'DI':
+        if np.isfinite(p) and p > 0 and abs(p - 100) > 1e-9: return '%DI' if not (np.isfinite(c) and c > 0) else 'outro'
+        return 'DI+'
+    return 'IPCA+' if i == 'IPCA' else 'PRE' if i.startswith('PRE') else 'outro'
+
+COLUNAS_ANBIMA_DEB = ['papel', 'nome', 'vencimento', 'indice', 'indexador', 'taxa_indicativa', 'duration_anos', 'pu', 'pct_par']
+
+def taxas_b3(snd, papeis):
+    """Linhas no formato do arquivo da ANBIMA (sem taxa, PU nem duration) para debêntures só da B3; o cadastro vem do SND. Sem SND: indexador 'outro' e índice em branco (falta cadastro)."""
+    S = snd.drop_duplicates('papel').set_index('papel'); linhas = []
+    for p in papeis:
+        s = S.loc[p] if p in S.index else None
+        linhas.append(dict(papel=p, nome=p if s is None else s.emissor, vencimento='', indice='' if s is None else str(s.indice_snd), indexador='outro' if s is None else indexador_snd(s),
+                           taxa_indicativa=np.nan, duration_anos=np.nan, pu=np.nan, pct_par=np.nan, origem='B3'))
+    return pd.DataFrame(linhas, columns=COLUNAS_ANBIMA_DEB + ['origem'])
+
+def cri_b3(papeis):
+    """Linhas no formato do arquivo da ANBIMA para CRI/CRA só da B3: o cadastro (indexador, taxa, vencimento, PU par) vem de cadastro_cri_cra."""
+    return pd.DataFrame([dict(data='', devedor='(devedor não identificado)', securitizadora='', serie='', emissao='', papel=p, vencimento=pd.NaT, indice='', taxa_indicativa=np.nan, pu=np.nan,
+                              pct_par=np.nan, duration_anos=np.nan, indexador='outro', cnpj_emissor='', origem='B3') for p in papeis])
 
 # ------------------------------------------------------------------ papéis
 def _emissores(E):
@@ -28,16 +61,35 @@ def papeis_debentures(d, Rd, snd, agenda, data, dia, curva, cdi, ipca, lgd):
     for x in d.drop_duplicates('papel').itertuples():
         esp = x.especie if isinstance(x.especie, str) else 'quirografaria'
         r = dict(papel=x.papel, tipo='debênture', emissor=x.emissor, cnpj=x.cnpj_emissor, indexador=x.indexador, incentivada=bool(x.incentivada), especie=esp, lgd=lgd[esp], vencimento=x.vencimento,
-                 taxa_indicativa=x.taxa_indicativa, pu_anbima=x.pu, duration=x.duration_anos, pu_par=np.nan, evento=ev.get(x.papel, ''), flags=[],
+                 taxa_indicativa=x.taxa_indicativa, pu_anbima=x.pu, duration=x.duration_anos, pu_par=np.nan, evento=ev.get(x.papel, ''), flags=[], taxa_emissao=np.nan, falta_cadastro=False,
                  especie_snd=x.especie if isinstance(x.especie, str) else '')      # sem o preenchimento de `especie`: só herda recuperação quem tem espécie no SND
         try:
             inst, F = _linha_deb(x, S, A, data, dia, curva, cdi, ipca)
             r['pu_par'] = inst['saldo'] * inst['acumulado']; fluxos[x.papel] = F
+            r['taxa_emissao'] = 100 * (inst['p'] if x.indexador == '%DI' else inst['c'])
             if not r['duration'] > 0: r['duration'] = mc.duration(F, curva, x.indexador)
-        except (ValueError, KeyError) as e: r['flags'].append(str(e).strip("'"))
+        except (ValueError, KeyError) as e:
+            r['flags'].append(str(e).strip("'")); r['falta_cadastro'] = not np.isfinite(x.taxa_indicativa) and 'indexador não precificado' not in r['flags'][-1]
+        if not str(x.vencimento).strip() and x.papel in S.index and pd.notna(S.data_vencimento[x.papel]): r['vencimento'] = f'{S.data_vencimento[x.papel]:%d/%m/%Y}'
+        if getattr(x, 'origem', '') == 'B3': r['flags'].append('fora da ANBIMA (sem taxa indicativa): cadastro do SND e negócios da B3')
         if r['evento']: r['flags'].append(r['evento'])
         linhas.append(r)
     return linhas, fluxos
+
+def _num(v):
+    try: return float(v)
+    except (TypeError, ValueError): return np.nan
+
+def pu_par_cadastro(cad):
+    """PU par (ou VNA) do cadastro manual, ou nan."""
+    for c in ('pu_par', 'vna'):
+        v = _num(cad.get(c)) if cad is not None else np.nan
+        if np.isfinite(v) and v > 0: return v
+    return np.nan
+
+def taxa_emissao_indice(indice):
+    """Taxa de emissão (%) escrita em 'Índice / Correção' ('105% do DI' -> 105; 'DI + 2%' -> 2; 'IPCA + 6,2%' -> 6,2); nan sem número."""
+    return db.numero(str(indice).split('+')[-1]) if str(indice).strip() else np.nan
 
 def papeis_cri_cra(t, data, curva, lgd, cpr=mc.CPR, cadastro=None):
     """cadastro (índice papel: indexador, taxa_emissao, vencimento, fonte): para os de 'Índice / Correção' em branco (cadastro_cri_cra.py)."""
@@ -45,45 +97,60 @@ def papeis_cri_cra(t, data, curva, lgd, cpr=mc.CPR, cadastro=None):
     for x in t.drop_duplicates('papel').itertuples():
         idx = x.indexador; flags = []
         y = x.taxa_indicativa; reg = None
-        if idx == 'outro' and not str(x.indice).strip() and cadastro is not None and x.papel in cadastro.index:
-            reg = cadastro.loc[x.papel]; idx = reg.indexador
+        cad = cadastro.loc[x.papel] if cadastro is not None and x.papel in cadastro.index else None
+        venc = x.vencimento if pd.notna(x.vencimento) else pd.Timestamp(cad.vencimento) if cad is not None and str(cad.get('vencimento') or '').strip() not in ('', 'nan') else pd.NaT
+        if idx == 'outro' and not str(x.indice).strip() and cad is not None:
+            reg = cad; idx = reg.indexador
             flags.append(f'índice em branco na ANBIMA: {idx} {reg.taxa_emissao:g}{"% do DI" if idx == "%DI" else "% a.a."} pelo {reg.fonte}')
             if idx != 'PRE': y = np.nan      # a taxa da ANBIMA desses papéis é um rendimento nominal: não é spread sobre o DI nem sobre o IPCA
         pu_par = x.pu / x.pct_par * 100 if x.pu > 0 and x.pct_par > 0 else np.nan
+        if not np.isfinite(pu_par): pu_par = pu_par_cadastro(cad)
+        tx_em = reg.taxa_emissao if reg is not None else taxa_emissao_indice(x.indice)
         pulverizado = not str(x.devedor).strip() or 'PULVERIZ' in str(x.devedor).upper()
         r = dict(papel=x.papel, tipo='CRI/CRA', emissor=x.devedor, cnpj=x.cnpj_emissor if isinstance(x.cnpj_emissor, str) else '', indexador=idx, incentivada=True, especie='quirografaria',
-                 lgd=lgd['quirografaria'], vencimento=f'{x.vencimento:%d/%m/%Y}' if pd.notna(x.vencimento) else '', taxa_indicativa=y, pu_anbima=x.pu, duration=x.duration_anos, pu_par=pu_par,
-                 evento='', flags=flags, especie_snd='', sem_vna=False, indice=str(x.indice).strip(), sem_indicativa=reg is not None and idx != 'PRE')
+                 lgd=lgd['quirografaria'], vencimento=f'{venc:%d/%m/%Y}' if pd.notna(venc) else '', taxa_indicativa=y, pu_anbima=x.pu, duration=x.duration_anos, pu_par=pu_par,
+                 taxa_emissao=tx_em, falta_cadastro=False, evento='', flags=flags, especie_snd='', sem_vna=False, indice=str(x.indice).strip(), sem_indicativa=reg is not None and idx != 'PRE')
         try:
             if idx not in mc.IDX: raise ValueError('indexador não precificado' if str(x.indice).strip() else 'indexador não cadastrado')
             if x.pu > 0 and x.duration_anos > 0 and np.isfinite(y) and not pulverizado:
                 F = preco.bullet(x.pu, x.duration_anos, idx, data, curva, y / 100); flags.append('fluxo equivalente na duration (sem cronograma público)')
             else:
-                if pd.isna(x.vencimento): raise ValueError('sem vencimento')
+                if pd.isna(venc): raise ValueError('sem vencimento')
                 if not np.isfinite(pu_par):      # o PU negociado não tem como virar taxa: os negócios do papel ficam de fora
                     r['pu_par'] = pu_par = NOMINAL_SEM_VNA; r['sem_vna'] = True; flags.append('sem VNA público: PU sobre nominal de 1.000, negócios não convertidos')
                 p, c = mc.termos(x.indice, idx) if reg is None else (reg.taxa_emissao / 100, 0.0) if idx == '%DI' else (1.0, reg.taxa_emissao / 100)
-                F = mc.cronograma(pu_par, data, x.vencimento, idx, curva, c, p, cpr if pulverizado else 0.0, amortiza=pulverizado, meses=1 if pulverizado else 6)
+                F = mc.cronograma(pu_par, data, venc, idx, curva, c, p, cpr if pulverizado else 0.0, amortiza=pulverizado, meses=1 if pulverizado else 6)
                 flags.append(f'cronograma sintético mensal com CPR {100 * cpr:.0f}% a.a.' if pulverizado else 'cronograma sintético semestral (bullet)')
             fluxos[x.papel] = F
             if not r['duration'] > 0: r['duration'] = mc.duration(F, curva, idx)
-        except (ValueError, KeyError) as e: flags.append(str(e).strip("'"))
+        except (ValueError, KeyError) as e:
+            flags.append(str(e).strip("'")); r['falta_cadastro'] = not np.isfinite(x.taxa_indicativa) and 'não precificado' not in flags[-1]
+        if getattr(x, 'origem', '') == 'B3': flags.append('fora da ANBIMA (sem taxa indicativa): cadastro público/manual e negócios da B3')
         linhas.append(r)
     return linhas, fluxos
 
-def completa(linhas, E, curva, r, lgd, z, C, porte, valor):
+def completa(linhas, E, curva, r, lgd, z, C, porte, valor, ipe=None, snd_default=None):
     """Junta o emissor (setor, grau, default), o spread indicativo, o spread do modelo e a faixa de liquidez. valor: {cnpj do KMV: valor de mercado}."""
     P = pd.DataFrame(linhas); por_raiz = _emissores(E)
     P['raiz'] = P.cnpj.map(mc.raiz).where(lambda s: s.str.len() == 8, '')
     e = P.raiz.map(por_raiz.get)
     for col, atr, vazio in (('cnpj_kmv', 'cnpj', None), ('setor', 'setor', None), ('grau', 'grau', None), ('em_default', 'em_default', False)):
         P[col] = [getattr(v, atr) if v is not None else vazio for v in e]
-    P['em_default'] = P.em_default.astype(bool); P['classe'] = [mc.classe(i) for i in P.incentivada]; P['grupo'] = P.indexador.map(cal.GRUPOS)
+    P['em_default'] = P.em_default.astype(bool)
+    ipe, snd_default = ipe or {}, snd_default or {}      # default formal: IPE (RJ/RE ajuizada, vencimento antecipado declarado) ou SND (juros/amortização não liquidados)
+    antes = P.em_default.copy(); d_ = [mc.descricao_default(p, r_, ipe, snd_default) for p, r_ in zip(P.papel, P.raiz)]
+    P['default_origem'] = [a for a, _ in d_]; P['default_evento'] = [b for _, b in d_]; P['em_default'] = P.default_origem != ''
+    sai = antes & ~P.em_default & (P.grau == 'D')      # só o rótulo do IPE (sem evento formal): volta ao grau do KMV
+    if sai.any(): P.loc[sai, 'grau'] = [getattr(v, 'grau_edf', None) for v in e[sai]]
+    P['classe'] = [mc.classe(i) for i in P.incentivada]; P['grupo'] = P.indexador.map(cal.GRUPOS)
     P['spread_ind'] = [1e4 * db.spread_credito(i, y, t, curva) if i in mc.IDX else np.nan for i, y, t in zip(P.indexador, P.taxa_indicativa, P.duration)]
     m = P.cnpj_kmv.notna() & P.grupo.notna() & (P.duration > 0)
     x = P[m].rename(columns={'duration': 'duration_anos'}).assign(spread_mercado=lambda t: (t.spread_ind / 1e4).fillna(0.01))
     P['s_modelo'] = np.nan
-    if len(x): P.loc[m, 's_modelo'] = cal.aplica(x, E, r, lgd, z, C, porte).spread_modelo_bps.values
+    P['s_modelo_trib'] = np.nan      # modelo com o ℓ dos tributados: base do degrau 5 dos isentos (mais o prêmio de isenção)
+    if len(x):
+        P.loc[m, 's_modelo'] = cal.aplica(x, E, r, lgd, z, C, porte).spread_modelo_bps.values
+        P.loc[m, 's_modelo_trib'] = cal.aplica(x.assign(incentivada=False), E, r, lgd, z, C, porte).spread_modelo_bps.values
     n = P[P.raiz != ''].groupby('raiz').size()
     P['papeis_emissor'] = P.raiz.map(n).fillna(1).astype(int)
     P['faixa_papeis'] = [cons.faixa_papeis(k) for k in P.papeis_emissor]
@@ -243,6 +310,7 @@ def base_curva(P, N, data):
     for x in P.to_dict('records'):
         if x['em_default'] or x['evento'] or not isinstance(x['grupo'], str) or not x['duration'] > 0: continue
         h = mc.hierarquia(x, G.get(x['papel']), vazia, data)
+        if h['degrau'] == '2b' and not np.isfinite(x['s_emissor']): continue      # o filtro do 2b sem curva do emissor usaria a própria curva do degrau 6
         if h['degrau'] in ('1', '2', '2b', '3') and np.isfinite(h['spread_bps']):
             linhas.append(dict({k: x[k] for k in ('papel', 'raiz', 'grupo', 'classe', 'grau', 'setor', 'duration')}, faixa_duration=mc.faixa_duration(x['duration']), spread_bps=h['spread_bps']))
     return pd.DataFrame(linhas, columns=mc.COLUNAS_CURVA)
@@ -302,7 +370,8 @@ def backtest_resumo(B):
 # ------------------------------------------------------------------ marcação
 COLUNAS = ['data', 'papel', 'tipo', 'emissor', 'cnpj', 'indexador', 'classe', 'vencimento', 'duration', 'grau', 'setor', 'degrau', 'nivel_cpc46', 'nivel_cpc46_com_intragrupo', 'metodo', 'peso_comparaveis', 'peso_modelo', 'n_negocios',
            'dias_com_negocio', 'volume_janela', 'dias_extra', 'volume_extra', 'pct_intragrupo', 'celula_curva', 'n_celula', 'sem_vna',
-           'n_comparaveis', 'n_emissor', 'dispersao_bps', 'spread_bps', 'taxa_pct', 'taxa_pct_di', 'taxa_di_mais', 'pu', 'pu_par', 'pct_par', 'p90_bps', 'pu_min', 'pu_max', 'faixa_pu',
+           'n_comparaveis', 'n_emissor', 'dispersao_bps', 'spread_bps', 'filtro_2b', 'premio_isencao_bps', 'premio_nivel', 'default_origem', 'default_evento', 'emissao_implicita', 'emissao_cadastro', 'dif_emissao_pp', 'flag_emissao',
+           'desvio_emissor_bps', 'p90_emissor_bps', 'flag_desvio_emissor', 'taxa_pct', 'taxa_pct_di', 'taxa_di_mais', 'pu', 'pu_par', 'pct_par', 'p90_bps', 'pu_min', 'pu_max', 'faixa_pu',
            'pu_modelo', 'dif_modelo_pu', 'dif_modelo_bps', 'faixa_papeis', 'faixa_valor', 'flags']
 
 def marca_todos(P, fluxos, N, T, data, curva, **par):
@@ -317,6 +386,12 @@ def marca_todos(P, fluxos, N, T, data, curva, **par):
     out['sem_vna'] = out.sem_vna == True
     return out
 
+def mudancas_premio(M0, M, limite=0.5):
+    """Papéis cujo PU em % do par mudou com o prêmio de isenção (antes = base isenta, sem prêmio): papel, degrau, % do par antes e depois e a diferença em p.p."""
+    x = M0.set_index('papel')[['degrau', 'pct_par', 'spread_bps']].join(M.set_index('papel')[['pct_par', 'spread_bps', 'premio_isencao_bps']], rsuffix='_depois', lsuffix='_antes')
+    x['dif_pct_par'] = x.pct_par_depois - x.pct_par_antes
+    return x[x.premio_isencao_bps.notna()].reset_index()
+
 def distribuicao(M):
     """Papéis por degrau (método) e por nível do CPC 46, com os totais."""
     niv = M.nivel_cpc46.map(lambda v: 'sem nível' if pd.isna(v) else f'nível {int(v)}')
@@ -325,7 +400,7 @@ def distribuicao(M):
 
 def excecoes_cadastro(M, N, data, n=mc.N_DIAS):
     """CRI/CRA que ficaram sem indexador, com o volume negociado na janela (N: negócios coletados), do maior para o menor."""
-    c = M[M.metodo == mc.SEM_MARCACAO + 'indexador não cadastrado'][['papel', 'emissor']]
+    c = M[M.metodo == mc.FALTA_CADASTRO][['papel', 'emissor']]
     if N is None: x = pd.DataFrame(columns=['papel', 'data', 'volume', 'classe'])
     else: x = N[(N.data >= f'{mc.inicio_janela(data, n):%Y-%m-%d}') & (N.data <= f'{pd.Timestamp(data):%Y-%m-%d}') & N.papel.isin(set(c.papel))]
     v = x.groupby('papel').volume.sum(); i = x[x.classe == 'INTRAGRUPO'].groupby('papel').volume.sum() if 'classe' in x else v.iloc[:0]
@@ -333,18 +408,21 @@ def excecoes_cadastro(M, N, data, n=mc.N_DIAS):
     c['pct_intragrupo'] = 100 * c.intra / c.volume.where(c.volume > 0)
     return c.drop(columns='intra').sort_values(['volume', 'papel'], ascending=[False, True]).reset_index(drop=True)
 
-def roda(base, hist, data, d, Rd, snd, agenda, dias, cri, N, E, r, lgd, z, C, porte, valor, cdi, ipca, tolerancias=mc.TOLERANCIAS, cadastro=None):
+def roda(base, hist, data, d, Rd, snd, agenda, dias, cri, N, E, r, lgd, z, C, porte, valor, cdi, ipca, tolerancias=mc.TOLERANCIAS, cadastro=None, eventos=None, pagos_default=None, universo=((), ())):
     """Tudo de uma data-base. agenda: com os eventos desde o início da janela de negócios. Devolve dict(marcacao, insumos, backtest, resumo, tolerancias, negocios)."""
     dia = dias[pd.Timestamp(data)]; curva = juros.flat_forward(dia['curva'])
-    l1, f1 = papeis_debentures(d, Rd, snd, agenda, data, dia, curva, cdi, ipca, lgd)
-    l2, f2 = papeis_cri_cra(cri, data, curva, lgd, cadastro=cadastro) if cri is not None else ([], {})
+    d_marca = pd.concat([d, db.monta(taxas_b3(snd, universo[0]), snd, curva, E)], ignore_index=True) if len(universo[0]) else d      # + debêntures só da B3
+    l1, f1 = papeis_debentures(d_marca, Rd, snd, agenda, data, dia, curva, cdi, ipca, lgd)
+    cri_m = pd.concat([cri, cri_b3(universo[1])], ignore_index=True) if len(universo[1]) and cri is not None else cri_b3(universo[1]) if len(universo[1]) else cri
+    l2, f2 = papeis_cri_cra(cri_m, data, curva, lgd, cadastro=cadastro) if cri_m is not None else ([], {})
+    ipe, snd_def = mc.default_ipe(eventos, data), mc.default_snd(pagos_default, data)
     intra = intragrupo_por_tipo(N, data); coletados = N
     fluxos = {**f2, **f1}
-    P = completa(l1 + [x for x in l2 if x['papel'] not in {y['papel'] for y in l1}], E, curva, r, lgd, z, C, porte, valor)
+    P = completa(l1 + [x for x in l2 if x['papel'] not in {y['papel'] for y in l1}], E, curva, r, lgd, z, C, porte, valor, ipe, snd_def)
     P = pares(P)
     f = os.path.join(base, 'saida', 'historico', cri_cra.HISTORICO)      # insumo: sempre do repositório, mesmo com a saída em outra pasta
     cri_hist = pd.read_parquet(f) if os.path.exists(f) else None
-    if N is not None: N, ind = negocios_em_spread(N, P, fluxos, d, snd, agenda, data, dias, cri_hist, cdi, ipca)
+    if N is not None: N, ind = negocios_em_spread(N, P, fluxos, d_marca, snd, agenda, data, dias, cri_hist, cdi, ipca)
     else: N, ind = pd.DataFrame(columns=['papel', 'data', 'spread_bps', 'volume', 'n_negocios']), pd.DataFrame(columns=['papel', 'data', 'spread_ind'])
     P = recuperacoes(P, N, data)
     BI = backtest_intragrupo(N, indicativas(P, dias, cri_hist), P, dias) if 'classe' in N else backtest_intragrupo(N.assign(classe=''), ind, P, dias)
@@ -352,12 +430,17 @@ def roda(base, hist, data, d, Rd, snd, agenda, dias, cri, N, E, r, lgd, z, C, po
     B, erros = backtest(P, d, E, r, lgd, z, porte, CS)
     T = mc.tabela_erros(pd.concat([erros, erros_negocios(N, ind, P)[erros.columns]], ignore_index=True))
     T.round(6).to_csv(tolerancias, index=False)
-    M = marca_todos(P, fluxos, N, T, data, curva, curva_spread=CS)
+    PR = mc.premios_isencao(CS)
+    M0 = marca_todos(P, fluxos, N, T, data, curva, curva_spread=CS)                  # sem o prêmio (a base isenta de antes): só para medir o efeito
+    M = marca_todos(P, fluxos, N, T, data, curva, curva_spread=CS, premios=PR)
+    mud = mudancas_premio(M0, M)
     out = lambda nome, ext: os.path.join(hist, f'{nome}_{data}.{ext}')
     M.to_csv(out('marcacao', 'csv'), index=False)
-    RI = resumo_intra(BI); exc = excecoes_cadastro(M, coletados, data)
+    RI = resumo_intra(BI); exc = excecoes_cadastro(M, coletados, data, n=JANELA_NEGOCIOS)
+    PR.to_csv(out('premio_isencao', 'csv'), index=False); mud.to_csv(out('premio_isencao_mudancas', 'csv'), index=False)
+    so_snd = M[M.default_origem == 'SND'][['papel', 'emissor', 'default_evento', 'volume_janela']]; so_snd.to_csv(out('default_snd_sem_ipe', 'csv'), index=False)
     with open(out('laudos_marcacao', 'txt'), 'w', encoding='utf-8') as h:
-        h.write('\n\n'.join([mc.resumo_laudos(M, intra, RI, exc)] + [mc.laudo(x, RI) for x in M.to_dict('records')]) + '\n')
+        h.write('\n\n'.join([mc.resumo_laudos(M, intra, RI, exc, PR, int((mud.dif_pct_par.abs() > 0.5).sum()), JANELA_NEGOCIOS)] + [mc.laudo(x, RI) for x in M.to_dict('records')]) + '\n')
     RI.to_csv(out('backtest_intragrupo', 'csv'), index=False)
     P.assign(flags=['; '.join(v) for v in P['flags']]).to_parquet(out('marcacao_insumos', 'parquet'), index=False)
     F = pd.concat([v[['data', 't', 'saldo_antes', 'juros', 'amortizacao', 'total']].assign(papel=k) for k, v in fluxos.items()], ignore_index=True)
@@ -366,7 +449,7 @@ def roda(base, hist, data, d, Rd, snd, agenda, dias, cri, N, E, r, lgd, z, C, po
     CS.to_parquet(out('marcacao_curva', 'parquet'), index=False)
     distribuicao(M).to_csv(out('marcacao_distribuicao', 'csv'), index=False)
     BR = backtest_resumo(B); B.to_csv(out('backtest_hierarquia', 'csv'), index=False); BR.to_csv(out('backtest_hierarquia_resumo', 'csv'), index=False)
-    return dict(marcacao=M, insumos=P, backtest=B, resumo=BR, tolerancias=T, negocios=N, curva_spread=CS, intragrupo=RI, intragrupo_tipo=intra, excecoes=exc)
+    return dict(marcacao=M, marcacao_sem_premio=M0, premios=PR, mudancas_premio=mud, default_snd=so_snd, insumos=P, backtest=B, resumo=BR, tolerancias=T, negocios=N, curva_spread=CS, intragrupo=RI, intragrupo_tipo=intra, excecoes=exc)
 
 def relatorio(o, p, tab, carteira_ids=None):
     """Seções do relatório: backtest da hierarquia, exemplos e distribuição por degrau e nível CPC 46."""
@@ -386,6 +469,11 @@ def relatorio(o, p, tab, carteira_ids=None):
     p('Fração intragrupo do volume na janela, por tipo:'); tab(o['intragrupo_tipo'])
     p(f'Exceções: {len(o["excecoes"])} CRI/CRA sem indexador, por volume na janela:'); tab(o['excecoes'])
     p('Distribuição por degrau e nível CPC 46 (todos os papéis):'); tab(distribuicao(M))
+    D = M[M.degrau == 'D']; p(f'Degrau D ({len(D)} papéis; origem {D.default_origem.value_counts().to_dict()}):'); tab(D[['papel', 'emissor', 'default_origem', 'default_evento', 'pct_par']])
+    p('Prêmio de isenção (mediana isento − tributado, bps; degraus 1 a 3):'); tab(o['premios'])
+    mp = o['mudancas_premio']; p(f'Isentos nos degraus 5 e 6 com prêmio: {len(mp)}; PU alterado em mais de 0,5 p.p. do par: {int((mp.dif_pct_par.abs() > 0.5).sum())}; em mais de 2 p.p.: {int((mp.dif_pct_par.abs() > 2).sum())}')
+    f = M[M.flag_desvio_emissor == True]; e = M[M.flag_emissao == True]
+    p(f'Desvio do emissor acima do p90 do degrau 3: {len(f)} papéis; emissão implícita divergente do cadastro: {len(e)} de {int(M.emissao_implicita.notna().sum())}')
     if carteira_ids is not None:
         c = M[M.papel.isin(carteira_ids)]
         p(f'Carteira consolidada ({len(c)} títulos):'); tab(distribuicao(c))

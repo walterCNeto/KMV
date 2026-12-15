@@ -165,14 +165,14 @@ Reproduzir o mercado líquido antes de marcar o ilíquido. A rodada grava `consi
 
 Hierarquia em **degraus** (regra interna), com spread efetivo sobre a curva do indexador na duration; o **nível do CPC 46 / IFRS 13** de cada papel sai na coluna `nivel_cpc46`:
 
-- **D (recuperação)**, papel em default: não usa spread nem reporta taxa. PU médio dos negócios na janela; sem negócios, o PU em % do par dos outros papéis do emissor, da mesma espécie no SND (quirografária, garantia real, flutuante, subordinada), em default que negociaram (ponderado por volume); sem eles, `RECUPERACAO_PADRAO` (30% do PU par), com aviso.
+- **D (recuperação)**, papel em **default formal**: RJ/RE ajuizada ou vencimento antecipado declarado (IPE da CVM, episódio em curso; RE só se requerida, vencimento antecipado só se declarado, RJ encerrada sai) **ou** juros/amortização/vencimento "NÃO LIQUIDADO" no SND nos últimos 365 dias, antes da data-base e sem pagamento liquidado depois (`default_snd`). Preço e spread nunca classificam. O laudo diz, por papel, o evento que o colocou em D (IPE, SND ou ambos) e a data; os que só têm o SND ficam em `default_snd_sem_ipe_<data>.csv`. Não usa spread nem reporta taxa. PU médio dos negócios na janela; sem negócios, o PU em % do par dos outros papéis do emissor, da mesma espécie no SND (quirografária, garantia real, flutuante, subordinada), em default que negociaram (ponderado por volume); sem eles, `RECUPERACAO_PADRAO` (30% do PU par), com aviso.
 
 1. negócios **extragrupo** do próprio papel nos últimos *n* dias úteis (padrão 5), média ponderada por volume, sem os que se afastam da indicativa mais que o filtro (100 bps), com pelo menos 3 negócios;
-2. taxa indicativa ANBIMA do papel; e **2b**, negócios intragrupo do papel (mesmo mínimo), só quando não há indicativa;
+2. taxa indicativa ANBIMA do papel; e **2b**, negócios intragrupo do papel (mesmo mínimo), só quando não há indicativa e descartando os que ficam a mais de 100 bps da curva do emissor (degrau 3) ou, sem ela, da curva do degrau 6;
 3. mesmo emissor: outros papéis do emissor interpolados na duration;
 4. comparáveis (mesmo setor, indexador e tratamento fiscal, grau ± 1, duration ± 2 anos, pelo menos 5) combinados com o modelo, com pesos pelo inverso do erro quadrático do backtest na faixa de liquidez do emissor;
 5. modelo sozinho (PD implícita + ℓ);
-6. curva de spread por rating, setor e duration, calibrada nos papéis marcados nos degraus 1 a 3 da mesma data (mediana da célula; com menos de 5 papéis, setor, depois só duration e por fim todos), sempre no mesmo indexador e tratamento fiscal. Faixa = p90 do erro leave-one-out da curva.
+6. curva de spread por rating, setor e duration (os isentos dos degraus 5 e 6 partem da referência **tributada** e somam o **prêmio de isenção**: mediana de isento − tributado por setor e faixa de duration nos degraus 1 a 3, em `premio_isencao_<data>.csv`; a curva e o ℓ dos isentos já embutem a isenção, por isso não se soma o prêmio a eles), calibrada nos papéis marcados nos degraus 1 a 3 da mesma data (mediana da célula; com menos de 5 papéis, setor, depois só duration e por fim todos), sempre no mesmo indexador e tratamento fiscal. Faixa = p90 do erro leave-one-out da curva.
 
 | Nível CPC 46 | Quando |
 |---|---|
@@ -180,7 +180,11 @@ Hierarquia em **degraus** (regra interna), com spread efetivo sobre a curva do i
 | 2 | degrau 1 sem mercado ativo; degraus 2, 2b e 3; degrau 4 só com comparáveis |
 | 3 | degrau 4 com modelo; degraus 5, 6 e D |
 
-CRI/CRA sem indexador cadastrado ficam **sem marcação** (não se deduz o indexador pelo nível da taxa). Para os que a ANBIMA publica com o índice em branco, `cadastro_cri_cra.py` cruza o informe mensal das securitizadoras (CVM, fonte `cvm_securit`) com a base de ISINs da B3 (fonte `b3_isin`); quando as duas não bastam, vale o que for preenchido em `src/aplicacoes/cadastro_manual_cri_cra.csv`.
+**Universo:** além dos papéis dos arquivos da ANBIMA, entram os de `negocios_b3` (DEB, CRI, CRA) com negócios nos últimos 20 dias úteis e sem taxa indicativa: debêntures pelo cadastro e agenda do SND; CRI/CRA pelo cadastro público ou manual. Sem cadastro, ficam em **"sem marcação: falta cadastro"**, listados no laudo por volume (não se deduz o indexador pelo nível da taxa). `cadastro_manual_cri_cra.csv` (codigo, indexador, taxa_emissao, vencimento, **pu_par** ou **vna**): sem `pu_par`/`vna` o PU é indicativo (sobre nominal de 1.000) e os negócios não viram taxa.
+
+**Controles por papel** (colunas de `marcacao_<data>.csv`, resumo no laudo): `desvio_emissor_bps` (spread marcado − curva do emissor na duration; `flag_desvio_emissor` quando |desvio| > p90 do degrau 3 da classe) e `emissao_implicita` (taxa de emissão que, com a taxa de mercado, o %PU par e a duration, fecha o preço; `flag_emissao` quando difere da do cadastro em mais de 0,5 p.p. no %DI ou 25 bps nos demais; só com duration ≥ 0,25 ano). A calculadora do app aceita taxa ou PU e devolve o outro, a emissão implícita, a curva do emissor, o desvio, o degrau e o nível CPC 46.
+
+CRI/CRA sem indexador cadastrado ficam **sem marcação**. Para os que a ANBIMA publica com o índice em branco, `cadastro_cri_cra.py` cruza o informe mensal das securitizadoras (CVM, fonte `cvm_securit`) com a base de ISINs da B3 (fonte `b3_isin`); quando as duas não bastam, vale o que for preenchido em `src/aplicacoes/cadastro_manual_cri_cra.csv`.
 
 **Intragrupo:** o preço do degrau 1 e o teste de mercado ativo usam só negócios EXTRAGRUPO; o intragrupo forma preço apenas no 2b. A ordem vem de `backtest_intragrupo_<data>.csv` (prever o negócio extragrupo do dia seguinte com extragrupo, intragrupo ou a indicativa), citado no laudo.
 
@@ -189,3 +193,15 @@ CRI/CRA sem indexador cadastrado ficam **sem marcação** (não se deduz o index
 - **Degraus 1 e 2:** o erro é medido entre negócios e indicativa nos dias do histórico; **degraus 3 a 6:** leave-one-out (o próprio papel fica sem negócios e sem indicativa).
 - **Sem cadastro:** CRI/CRA são precificados pelo fluxo equivalente na duration; sem taxa/PU, ou com lastro pulverizado, por um cronograma sintético (mensal com SAC e CPR no pulverizado).
 
+
+## Coleta diária das fontes (`coleta_diaria.py`)
+
+Só baixa e acumula em `saida/historico/` (sem KMV nem aplicações): ANBIMA debêntures e ETTJ, ANBIMA CRI/CRA, negócios da B3 (DEB, CRI, CRA) e SND (`snd_cadastro.parquet` e `snd_eventos.parquet`, com os eventos pagos e não liquidados que o degrau D lê). As fontes públicas guardam poucos dias; coletar todo dia útil evita buracos. `python coleta_diaria.py [AAAA-MM-DD]`; log em `saida/coleta_diaria.log`; saída 1 se alguma fonte falhou.
+
+Agendar no Agendador de Tarefas do Windows, em dia útil às 20 h (PowerShell ou Prompt, ajustando os caminhos):
+
+```
+schtasks /Create /TN "KMV coleta diaria" /SC WEEKLY /D MON,TUE,WED,THU,FRI /ST 20:00 /TR "\"C:\Users\Lenovo\anaconda3\python.exe\" \"C:\Users\Lenovo\Desktop\Desktop\Mestrado FGV\KMV\coleta_diaria.py\"" /F
+```
+
+Para testar: `schtasks /Run /TN "KMV coleta diaria"`; para remover: `schtasks /Delete /TN "KMV coleta diaria" /F`. Pela interface: Agendador de Tarefas > Criar Tarefa Básica > Semanalmente (seg a sex, 20:00) > Iniciar um programa: `python.exe` com o argumento `coleta_diaria.py` e "Iniciar em" a pasta do repositório. Feriados não têm arquivo publicado: a coleta apenas não acrescenta nada. Os arquivos coletados vão para o git na próxima rodada (`run_kmv.bat`, que faz `git add saida/historico`).

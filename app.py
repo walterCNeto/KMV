@@ -177,10 +177,12 @@ def calculadora_marcacao():
             lgd_q = cv.carrega_lgd()['quirografaria']
             lnE = float(np.log(o.valor_mercado)) if pd.notna(o.valor_mercado) and o.valor_mercado > 0 else None
             sm = marc_mod.spread_modelo_emissor(S_, o.cnpj_kmv, idx, dur, isento, C_, lgd_q, lnE)
-            alvo = marc_mod.alvo_sem_cadastro(P, U, rz, idx, isento, dur, sm, vna, lgd_q); neg = NG.iloc[:0]
+            alvo = marc_mod.alvo_sem_cadastro(P, U, rz, idx, isento, dur, sm, vna, lgd_q); alvo['taxa_emissao'] = taxa_em; neg = NG.iloc[:0]
         if F is None or not len(F): st.warning('Papel sem fluxo de caixa: ' + str(alvo.get('flags') or 'sem cadastro'))
         else:
-            m = marc_mod.marca(alvo, F, curva, neg, T_, dm, n=n_dias, filtro_bp=filtro, min_negocios=minimo, curva_spread=CS_)
+            f_pr = os.path.join(HIST, f'premio_isencao_{dm}.csv'); PR_ = pd.read_csv(f_pr) if os.path.exists(f_pr) else None      # prêmio de isenção da rodada
+            par_mc = dict(n=n_dias, filtro_bp=filtro, min_negocios=minimo, curva_spread=CS_, premios=PR_)
+            m = marc_mod.marca(alvo, F, curva, neg, T_, dm, **par_mc)
             nv = lambda v, d=3: '–' if v is None or not np.isfinite(v) else fmt.num(v, d)
             cartoes([('Taxa em % do DI', nv(m['taxa_pct_di']) + ('%' if np.isfinite(m['taxa_pct_di']) else ''), ''), (f'Taxa na forma do papel ({alvo["indexador"]})', nv(m['taxa_pct']), ''),
                      ('PU', nv(m['pu']), ''), ('% do PU par', nv(m['pct_par']), '')])
@@ -190,6 +192,18 @@ def calculadora_marcacao():
                      ('Spread equivalente (bps)', nv(m['spread_bps'], 1), ''), ('Diferença contra o modelo', f'{nv(m["dif_modelo_pu"])} PU · {nv(m["dif_modelo_bps"], 1)} bps', f'preço de modelo {nv(m["pu_modelo"])}')])
             pesos_ = '' if not np.isfinite(m['peso_comparaveis']) else f' Pesos: comparáveis {nv(m["peso_comparaveis"])}, modelo {nv(m["peso_modelo"])}.'
             st.caption(f'Negócios usados na janela: {m["n_negocios"]}. Comparáveis: {m["n_comparaveis"]}. Outros papéis do emissor: {m["n_emissor"]}. Dispersão: {nv(m["dispersao_bps"], 1)} bps.{pesos_}')
+            st.markdown('**Calculadora: taxa ou PU informado**')
+            c_ = st.columns(3); tipo_ = c_[0].radio('Informar', ['taxa', 'PU'], horizontal=True, key='mc_tipo')
+            ini_ = m['taxa_pct'] if tipo_ == 'taxa' else m['pu']
+            val_ = float(c_[1].number_input(f'{"Taxa na forma do papel (" + alvo["indexador"] + ", %)" if tipo_ == "taxa" else "PU"}', 0.0, 1e9, float(ini_) if np.isfinite(ini_) else 1.0, 0.01,
+                                            key=f'mc_val_{tipo_}_{dm}_{alvo["papel"]}', format='%.4f'))
+            ci = marc_mod.calcula_informado(alvo, F, curva, neg, T_, dm, val_, 'taxa' if tipo_ == 'taxa' else 'pu', **par_mc)
+            cartoes([('PU' if tipo_ == 'taxa' else f'Taxa ({alvo["indexador"]}, %)', nv(ci['pu'] if tipo_ == 'taxa' else ci['taxa_pct'], 4), f'% do PU par: {nv(ci["pct_par"])}'),
+                     ('Spread equivalente (bps)', nv(ci['spread_bps'], 1), f'critério: {nv(ci["spread_criterio_bps"], 1)} bps · diferença {nv(ci["dif_criterio_bps"], 1)} bps'),
+                     ('Emissão implícita', nv(ci['emissao_implicita'], 3), f'cadastro {nv(ci["emissao_cadastro"], 3)} · ' + ('DIVERGENTE' if ci['flag_emissao'] else 'compatível' if np.isfinite(ci['dif_emissao_pp']) else 'sem cadastro')),
+                     ('Curva do emissor na duration', f'{nv(ci["curva_emissor_bps"], 1)} bps', f'taxa equivalente {nv(ci["curva_emissor_taxa_pct"], 3)}%'),
+                     ('Desvio da curva do emissor', f'{nv(ci["desvio_emissor_bps"], 1)} bps', 'ACIMA DO P90 do degrau 3' if ci['flag_desvio_emissor'] else f'p90 do degrau 3: {nv(ci["p90_emissor_bps"], 1)} bps'),
+                     ('Degrau que o critério daria', ci['metodo'], f'nível CPC 46: {ci["nivel_cpc46"] if ci["nivel_cpc46"] else "–"}')], por_linha=3)
             e_, c2_ = marc_mod.conjunto_comparaveis(U, alvo)
             fig = go.Figure()
             for nome, x, cor in (('comparáveis (filtro de qualidade)', c2_, C_CZ), ('mesmo emissor', e_, C_AZ)):
