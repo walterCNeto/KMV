@@ -83,7 +83,7 @@ def pd_originacao(ops, base, tolerancia_dias=200):
     X = pd.DataFrame(dict(i=np.arange(len(ops)), cnpj=cnpj14(ops.cnpj).values, data=pd.to_datetime(ops.data_contratacao).values.astype('datetime64[ns]'))).sort_values('data')
     out = np.full(len(ops), np.nan); fonte = np.array([''] * len(ops), dtype=object)
     if len(base.painel):
-        m = pd.merge_asof(X, base.painel.rename(columns={'data': 'dt_painel'}), left_on='data', right_on='dt_painel', by='cnpj', direction='backward')
+        m = pd.merge_asof(X, base.painel.assign(data=base.painel.data.astype('datetime64[ns]')).rename(columns={'data': 'dt_painel'}), left_on='data', right_on='dt_painel', by='cnpj', direction='backward')
         ok = (m.EDF.notna() & ((m.data - m.dt_painel).dt.days <= tolerancia_dias)).values
         out[m.i.values[ok]] = m.EDF.values[ok]; fonte[m.i.values[ok]] = 'histórico KMV (EDF do painel trimestral)'
     inf = pd.to_numeric(ops.pd_originacao, errors='coerce').values; usa = np.isnan(out) & ~np.isnan(inf)
