@@ -23,7 +23,7 @@ def _res():
 
 def test_abas_e_filtro():
     at = _app()
-    assert len(at.tabs) == 12
+    assert len(at.tabs) == 11
     at.sidebar.multiselect(key='metodo').select('iterativo').run(); assert not at.exception
     at.sidebar.checkbox(key='exc_iliq').check().run(); assert not at.exception
     at.sidebar.radio(key='metrica').set_value('PD_RW').run(); assert not at.exception
@@ -46,11 +46,6 @@ def test_filtro_qtd_yahoo():
     at = _app(); at.sidebar.radio(key='qtd_yahoo').set_value('só substituídas').run(); assert not at.exception
     assert _cartao(at.tabs[0], 'Analisadas') == str(int(_res()['flags'].fillna('').str.contains('qtd substituída pelo Yahoo|evento pós-ITR registrado no Yahoo|evento registrado no Yahoo e não refletido|qtd manual').sum()))
 
-def test_aba_artigo():
-    at = _app()
-    pdf = os.path.join(BASE, 'saida', 'artigo', 'KMV_B3_artigo.pdf')
-    txt = ' '.join(m.value for m in at.tabs[8].markdown) + ' '.join(i.value for i in at.tabs[8].info)
-    assert ('PDF gerado em' in txt) if os.path.exists(pdf) else ('run_all.py --artigo' in txt)
 
 
 def test_todas_as_abas_formatadas():
@@ -93,7 +88,7 @@ def test_calculadora_de_marcacao():
     """Aba Instrumentos: papel cadastrado e papel informado, sem exceção, com PU e nível."""
     if not glob.glob(os.path.join(HIST, 'marcacao_insumos_*.parquet')): pytest.skip('sem insumos de marcação: rode run_aplicacoes.py')
     at = _app()
-    assert _cartao(at.tabs[10], 'PU') and _cartao(at.tabs[10], 'Degrau / método')
+    assert _cartao(at.tabs[9], 'PU') and _cartao(at.tabs[9], 'Degrau / método')
     at.number_input(key='mc_n').set_value(10).run(); assert not at.exception, at.exception
     at.radio(key='mc_modo').set_value('sem cadastro (informar)').run(); assert not at.exception, at.exception
     P = pd.read_parquet(sorted(glob.glob(os.path.join(HIST, 'marcacao_insumos_*.parquet')))[-1])
@@ -101,16 +96,16 @@ def test_calculadora_de_marcacao():
     at.selectbox(key='mc_dev').set_value(listado).run(); assert not at.exception, at.exception      # devedor com ações: há modelo
     for idx in ('%DI', 'IPCA+', 'DI+', 'PRE'):
         at.selectbox(key='mc_idx').select(idx).run(); assert not at.exception, (idx, at.exception)
-        assert _cartao(at.tabs[10], 'PU') != '–', idx
+        assert _cartao(at.tabs[9], 'PU') != '–', idx
     sem = P[(P.raiz != '') & (P.groupby('raiz').cnpj_kmv.transform('count') == 0) & (P.groupby('raiz').indexador.transform(lambda s: s.isin(['%DI', 'DI+']).sum()) == 0)].sort_values('papel').raiz.iloc[0]
     at.selectbox(key='mc_dev').set_value(sem).run()
     at.selectbox(key='mc_idx').select('%DI').run(); assert not at.exception, at.exception              # sem pares nem modelo: curva de spread (degrau 6)
-    assert _cartao(at.tabs[10], 'PU') != '–' and '(6g)' in _cartao(at.tabs[10], 'Degrau / método')      # sem rating nem setor: curva genérica
+    assert _cartao(at.tabs[9], 'PU') != '–' and '(6g)' in _cartao(at.tabs[9], 'Degrau / método')      # sem rating nem setor: curva genérica
     at.checkbox(key='mc_pulv').check().run(); assert not at.exception, at.exception
 
 
 def test_botoes_do_artigo():
-    """O botão em destaque do topo e o da aba Artigo existem, ambos primários, e o app carrega sem exceção."""
+    """O botão do artigo no topo existe e é primário, e o app carrega sem exceção."""
     at = _app(); bt = {getattr(b, 'key', None): b for b in at.get('download_button')}
-    assert 'dl_artigo_topo' in bt and 'dl_artigo' in bt, list(bt)
-    assert all(bt[k].proto.type == 'primary' for k in ('dl_artigo_topo', 'dl_artigo'))
+    assert 'dl_artigo_topo' in bt and 'dl_artigo' not in bt, list(bt)
+    assert bt['dl_artigo_topo'].proto.type == 'primary'

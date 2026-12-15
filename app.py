@@ -314,7 +314,7 @@ def filtra(D):
 
 F = filtra(R); A = R[R.status == 'analisada']; FA = F[F.status == 'analisada']
 params = carrega_opc('params', data + '.json') or {}
-tabs = st.tabs(['Visão geral', 'Tabela', 'Empresa', 'Ranking', 'Consistência', 'Tratamento de preços e exclusões', 'Eventos de crédito', 'Escores e matrizes', 'Artigo', 'Curvas de crédito', 'Instrumentos', 'Consistência de preços'])
+tabs = st.tabs(['Visão geral', 'Tabela', 'Empresa', 'Ranking', 'Consistência', 'Tratamento de preços e exclusões', 'Eventos de crédito', 'Escores e matrizes', 'Curvas de crédito', 'Instrumentos', 'Consistência de preços'])
 
 # ---------------------------------------------------------------- 1. visão geral
 with tabs[0]:
@@ -661,22 +661,8 @@ with tabs[7]:
         st.dataframe(at_, hide_index=True, width='stretch')
         st.download_button('Baixar matrizes (CSV)', MZ.to_csv(index=False).encode('utf-8'), f'matrizes_{d_mz}.csv', 'text/csv', key='dl_matrizes')
 
-# ---------------------------------------------------------------- 9. artigo
+# ---------------------------------------------------------------- 9. curvas de crédito (run_aplicacoes.py; sob demanda, fora da rodada diária)
 with tabs[8]:
-    st.subheader('Artigo (PDF)')
-    if os.path.exists(PDF_ARTIGO):
-        gerado = datetime.datetime.fromtimestamp(os.path.getmtime(PDF_ARTIGO)).strftime('%d/%m/%Y %H:%M')
-        st.write(f'PDF gerado em **{gerado}** · rodada mais recente do histórico: **{datas[-1]}**')
-        st.download_button('Baixar PDF do artigo', _pdf_artigo(os.path.getmtime(PDF_ARTIGO)), 'KMV_B3_artigo.pdf', 'application/pdf', type='primary', key='dl_artigo')
-        Rl = carrega(datas[-1]); Al = Rl[Rl.status == 'analisada']; yl = Al.caso_conhecido.astype(int).values
-        al, pm = auc(Al.PD_RN.values, yl), Al.PD_RN.median()
-        cartoes([('Amostra (analisadas)', f'{len(Al)}', ''), ('AUC PD_RN', fmt.num(al), fmt.exato(al, 'num')), ('PD_RN mediana', fmt.pct(pm), fmt.exato(pm, 'pct'))])
-    else:
-        st.info('O PDF do artigo ainda não foi gerado. Rode `python run_all.py --artigo` (ou `python artigo/gerar_artigo.py`); é preciso ter o MiKTeX instalado (https://miktex.org). '
-                'O agendamento (`run_kmv.bat`) gera o PDF às sextas-feiras.')
-
-# ---------------------------------------------------------------- 10. curvas de crédito (run_aplicacoes.py; sob demanda, fora da rodada diária)
-with tabs[9]:
     st.subheader('Curvas de crédito por emissor')
     arqs = sorted(glob.glob(os.path.join(HIST, 'curvas_credito_????-??-??.parquet')))
     if not arqs: st.info('Ainda não há curvas de crédito. Rode `python run_aplicacoes.py`.')
@@ -755,8 +741,8 @@ with tabs[9]:
                                    'Mercado (bps)': T_.spread_mercado_bps, 'ℓ (bps)': T_.l_bps, 'Crédito (bps)': T_.credito_bps, 'Modelo (bps)': T_.spread_modelo_bps, 'Resíduo (bps)': T_.residuo_bps, 'Observação': T_['flags'].fillna('')})
                      .style.format({'Duration (anos)': '{:.2f}', 'Mercado (bps)': '{:.0f}', 'ℓ (bps)': '{:.0f}', 'Crédito (bps)': '{:.0f}', 'Modelo (bps)': '{:.0f}', 'Resíduo (bps)': '{:+.0f}'}, decimal=',', thousands='.'), hide_index=True, width='stretch')
 
-# ---------------------------------------------------------------- 11. instrumentos (carteira consolidada de run_aplicacoes.py)
-with tabs[10]:
+# ---------------------------------------------------------------- 10. instrumentos (carteira consolidada de run_aplicacoes.py)
+with tabs[9]:
     st.subheader('Instrumentos: debêntures, CRI/CRA e empréstimos')
     arqs = sorted(glob.glob(os.path.join(HIST, 'instrumentos_????-??-??.parquet')))
     if not arqs: st.info('Ainda não há carteira consolidada. Rode `python run_aplicacoes.py`.')
@@ -804,8 +790,8 @@ with tabs[10]:
 
     calculadora_marcacao()
 
-# ---------------------------------------------------------------- 12. consistência de preços (mercados líquidos; run_aplicacoes.py)
-with tabs[11]:
+# ---------------------------------------------------------------- 11. consistência de preços (mercados líquidos; run_aplicacoes.py)
+with tabs[10]:
     st.subheader('Consistência de preços em mercados líquidos')
     arqs = sorted(glob.glob(os.path.join(HIST, 'consistencia_semaforo_????-??-??.csv')))
     if not arqs: st.info('Ainda não há conferência de preços. Rode `python run_aplicacoes.py`.')
