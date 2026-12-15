@@ -43,7 +43,7 @@ def defasagem(fonte, data_dado, data_ref=None):
     """Dias (úteis ou corridos, conforme a fonte) entre a data do dado e a referência (padrão: hoje)."""
     d, r = pd.Timestamp(data_dado).normalize(), pd.Timestamp(data_ref or dt.date.today()).normalize()
     if TOLERANCIA[fonte][1] == 'dc': return max((r - d).days, 0)
-    return max(len(pd.bdate_range(d, r)) - (1 if d.dayofweek < 5 else 0), 0) if d <= r else 0
+    return max(len(pd.bdate_range(d, r)) - (1 if d.day_of_week < 5 else 0), 0) if d <= r else 0
 
 def arquivo_registro(base=None): return os.path.join(base or BASE, 'work', 'fontes_rodada.jsonl')
 

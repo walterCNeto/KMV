@@ -399,7 +399,7 @@ def marca_todos(P, fluxos, N, T, data, curva, **par):
 
 def mudancas_premio(M0, M, limite=0.5):
     """Papéis cujo PU em % do par mudou com o prêmio de isenção (antes = base isenta, sem prêmio): papel, degrau, % do par antes e depois e a diferença em p.p."""
-    x = M0.set_index('papel')[['degrau', 'pct_par', 'spread_bps']].join(M.set_index('papel')[['pct_par', 'spread_bps', 'premio_isencao_bps']], rsuffix='_depois', lsuffix='_antes')
+    x = pd.merge(M0.set_index('papel')[['degrau', 'pct_par', 'spread_bps']], M.set_index('papel')[['pct_par', 'spread_bps', 'premio_isencao_bps']], how='left', left_index=True, right_index=True, suffixes=('_antes', '_depois'))
     x['dif_pct_par'] = x.pct_par_depois - x.pct_par_antes
     return x[x.premio_isencao_bps.notna()].reset_index()
 

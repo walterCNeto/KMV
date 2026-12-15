@@ -1,8 +1,10 @@
-"""Estágios (CMN 4.966 / IFRS 9) e perda esperada (ECL) por operação, com rastreabilidade (fonte da PD, motivo do estágio, piso aplicado).
-Estágio 3: evento formal (degrau D, IPE, SND) ou dias_atraso > limite (90). Estágio 2: dias_atraso > 30, SICR (PD 12m atual vs originação: aumento relativo E absoluto) ou renegociada. Estágio 1: demais.
+"""Estágios (CMN 4.966 / IFRS 9) e perda esperada (ECL) por operação, com rastreabilidade (casamento, PD usada e alternativa, motivo do estágio, piso do Anexo I).
+Estágio 3: evento formal (degrau D, IPE, SND), dias_atraso > 90 (inadimplido) ou reestruturação por dificuldade financeira. Estágio 2: dias_atraso > 30 ou SICR (PD 12m vs originação: aumento
+relativo E absoluto; usa a EDF quando há, mesmo com prioridade_pd = interna). Renegociação comercial não muda o estágio. Estágio 1: demais.
 EAD = saldo + CCF × limite não utilizado. ECL: estágio 1 = PD(min(12m, prazo)) × LGD × EAD (sem desconto); estágio 2 = Σ_t [PD(t) − PD(t−1)] × LGD × EAD_t × (1 + taxa efetiva)^−t, com EAD_t o saldo
-no início do período pela amortização (bullet, price ou sac) e o default no fim do período; estágio 3 = máx(LGD × EAD, piso da carteira BCB × EAD)."""
-import os
+no início do período pela amortização (bullet, price ou sac) e o default no fim do período, nunca abaixo do 12m; estágio 3 = máx(LGD × EAD, piso × EAD), com o piso do Anexo I da Res. BCB 352/2023
+por carteira e meses completos desde o inadimplemento (só ativos com atraso > 90 dias)."""
+import hashlib, io, os
 import numpy as np, pandas as pd
 from . import layout, pd as pdm
 
@@ -25,19 +27,31 @@ def carrega_params(df=None, caminho=CAMINHO_PARAMS):
         if not len(v) or pd.isna(v.iloc[0]): raise ValueError(f'parâmetros: falta {grupo}.{chave}')
         return conv(v.iloc[0])
     P = dict(sicr_rel=um('sicr', 'aumento_relativo_pd'), sicr_abs=um('sicr', 'aumento_absoluto_pd'), sicr_atraso=um('sicr', 'atraso_dias'), e3_atraso=um('estagio3', 'atraso_dias'),
-             reneg_estagio=um('estagio3', 'renegociado_estagio_minimo', int), ccf=um('ccf', 'padrao'), carteira=um('carteira', 'padrao', str).strip().upper())
+             ccf=um('ccf', 'padrao'), carteira=um('carteira', 'padrao', str).strip().upper())
+    pr = g('pd', 'prioridade_pd'); P['prioridade_pd'] = str(pr.iloc[0]).strip().lower() if len(pr) and pd.notna(pr.iloc[0]) else 'interna'
+    if P['prioridade_pd'] not in pdm.PRIORIDADES: raise ValueError(f'parâmetros: pd.prioridade_pd deve ser {" ou ".join(pdm.PRIORIDADES)}')
     P['lgd'] = {r.chave: float(r.valor) for r in T[T.grupo == 'lgd'].itertuples()}
     if 'sem_garantia' not in P['lgd']: raise ValueError('parâmetros: falta lgd.sem_garantia')
     pi = T[T.grupo == 'piso'].copy(); pi['faixa_min'] = pd.to_numeric(pi.faixa_min); pi['faixa_max'] = pd.to_numeric(pi.faixa_max).fillna(np.inf)
     P['piso'] = [(str(r.chave).strip().upper(), float(r.faixa_min), float(r.faixa_max), float(r.valor)) for r in pi.itertuples()]
+    ini = [min((lo for k, lo, _, _ in P['piso'] if k == c), default=None) for c in layout.CARTEIRAS]
+    if any(v != 0 for v in ini): raise ValueError('parâmetros: o piso é por MESES desde o inadimplemento e cada carteira C1..C5 precisa começar no mês 0 (o formato antigo, em dias de atraso, não vale mais)')
+    refs = pi.referencia.dropna() if 'referencia' in pi.columns else []
+    P['ref_piso'] = str(refs.iloc[0]) if len(refs) else 'referência não informada'
     return P
 
 def parametros_df(caminho=CAMINHO_PARAMS): return pd.read_csv(caminho, encoding='utf-8')
 
+def meses_inadimplemento(atraso, P):
+    """Meses completos desde o inadimplemento (quando o atraso passou de 90 dias); None se o ativo não está inadimplido."""
+    return int((atraso - P['e3_atraso']) // MES) if atraso > P['e3_atraso'] else None
+
 def piso_pct(carteira, atraso, P):
-    """Piso (fração do EAD) da carteira para ativo inadimplido com `atraso` dias; 0 se nenhuma faixa cobre."""
+    """Piso do Anexo I (fração) para ativo da carteira com `atraso` dias; 0 se não inadimplido."""
+    m = meses_inadimplemento(atraso, P)
+    if m is None: return 0.0
     for c, lo, hi, v in P['piso']:
-        if c == carteira and lo <= atraso <= hi: return v
+        if c == carteira and lo <= m <= hi: return v
     return 0.0
 
 def lgd_operacao(op, ead, P):
@@ -65,50 +79,65 @@ def ecl_estagio2(saldo, n_m, tipo, taxa, extra, lgd, pd_acum, passo=PASSO_MESES)
     return float(np.sum(marg * lgd * ead * (1 + taxa) ** (-t1)))
 
 def estagios(ops, ref, pdo, base, P):
-    """DataFrame (índice de ops): estagio, motivo_estagio, estagio_interno, sicr, sicr_mercado, evento_formal. SICR: aumento relativo E absoluto da PD 12m vs originação."""
-    n = len(ops); c = pdm.cnpj14(ops.cnpj).values; at = ops.dias_atraso.values; reneg = ops.renegociado.values
-    p12 = ref.pd12m.values; po = np.asarray(pdo, float)
-    sicr = ~np.isnan(po) & (p12 / np.where(po > 0, po, np.nan) >= P['sicr_rel']) & ((p12 - po) >= P['sicr_abs'])
-    sicr = np.where(np.isnan(po), False, sicr).astype(bool)
-    pi = ref.pd_interna.values; pio = pd.to_numeric(ops.pd_originacao, errors='coerce').values
-    sicr_i = ~np.isnan(pi) & ~np.isnan(pio) & (pi / np.where(pio > 0, pio, np.nan) >= P['sicr_rel']) & ((pi - pio) >= P['sicr_abs'])
-    sicr_i = np.where(np.isnan(pi) | np.isnan(pio), False, sicr_i).astype(bool)
-    ev = np.array([base.eventos.get(x, '') for x in c], dtype=object)
+    """DataFrame (índice de ops): estagio, motivo_estagio, estagio_interno, sicr, sicr_mercado, evento_formal, evento_controladora.
+    SICR: aumento relativo E absoluto da PD 12m vs originação, medido na EDF (mercado) quando há; sem EDF, na PD usada. PD de último recurso não gera SICR."""
+    n = len(ops); c = pdm.cnpj14(ops.cnpj).values; at = ops.dias_atraso.values; reest = ops.reestruturado_dificuldade_financeira.values.astype(bool)
+    po = np.asarray(pdo, float); pm = ref.pd_mercado.values.astype(float)
+    def aumento(atual, orig):
+        with np.errstate(invalid='ignore', divide='ignore'): return (atual / np.where(orig > 0, orig, np.nan) >= P['sicr_rel']) & ((atual - orig) >= P['sicr_abs'])
+    p_sicr = np.where(np.isnan(pm), ref.pd_usada.values.astype(float), pm); sicr = aumento(p_sicr, po) & ~ref.ultimo_recurso.values.astype(bool)
+    sicr_i = aumento(ref.pd_interna.values.astype(float), pd.to_numeric(ops.pd_originacao, errors='coerce').values.astype(float))
+    ev_raiz = {}
+    for k_, v in base.eventos.items(): ev_raiz.setdefault(k_[:8], v)
+    ev = np.array([(base.eventos.get(x) or ev_raiz.get(x[:8], '')) if x else '' for x in c], dtype=object)      # do próprio tomador (CNPJ ou raiz)
+    ev_ctrl = np.array([base.eventos.get(k_, '') if m == 'grupo' else '' for k_, m in zip(ref.cnpj_kmv, ref.casamento)], dtype=object)
     est, mot = np.ones(n, int), np.array(['sem sinal de aumento de risco'] * n, dtype=object)
-    sicr_mkt = sicr & ref.pd_mercado.notna().values
     for k in range(n):
         if ev[k]: est[k], mot[k] = 3, ev[k]
-        elif at[k] > P['e3_atraso']: est[k], mot[k] = 3, f'atraso de {at[k]} dias (> {P["e3_atraso"]:g})'
+        elif at[k] > P['e3_atraso']: est[k], mot[k] = 3, f'atraso de {at[k]} dias (> {P["e3_atraso"]:g}): inadimplido'
+        elif reest[k]: est[k], mot[k] = 3, 'reestruturação por dificuldade financeira: ativo com problema de recuperação de crédito'
         elif at[k] > P['sicr_atraso']: est[k], mot[k] = 2, f'atraso de {at[k]} dias (> {P["sicr_atraso"]:g})'
-        elif sicr[k]: est[k], mot[k] = 2, f'SICR: PD 12m {p12[k]:.2%} vs {po[k]:.2%} na originação (' + ('mercado' if sicr_mkt[k] else 'PD interna/fallback') + ')'
-        elif reneg[k] and P['reneg_estagio'] >= 2: est[k], mot[k] = P['reneg_estagio'], 'operação renegociada'
-    # estágio pelo olhar interno: só atraso, renegociação e SICR pela PD interna (sem PD de mercado nem eventos externos)
-    ei = np.where(at > P['e3_atraso'], 3, np.where((at > P['sicr_atraso']) | sicr_i | (reneg & (P['reneg_estagio'] >= 2)), 2, 1))
-    return pd.DataFrame(dict(estagio=est, motivo_estagio=mot, estagio_interno=ei, sicr=sicr, sicr_mercado=sicr_mkt, evento_formal=ev), index=ops.index)
+        elif sicr[k]:
+            origem = ref.fonte_pd.iloc[k] if np.isnan(pm[k]) else 'EDF da controladora, suporte de grupo' if ref.casamento.iloc[k] == 'grupo' else 'EDF de mercado'
+            est[k], mot[k] = 2, f'SICR: PD 12m {p_sicr[k]:.2%} vs {po[k]:.2%} na originação ({origem})'
+    # estágio pelo olhar interno: atraso, reestruturação e SICR pela PD interna (sem PD de mercado nem eventos externos)
+    ei = np.where((at > P['e3_atraso']) | reest, 3, np.where((at > P['sicr_atraso']) | sicr_i, 2, 1))
+    return pd.DataFrame(dict(estagio=est, motivo_estagio=mot, estagio_interno=ei, sicr=sicr, sicr_mercado=sicr & ~np.isnan(pm), evento_formal=ev, evento_controladora=ev_ctrl), index=ops.index)
 
 def calcula(ops, base, P=None, passo=PASSO_MESES):
-    """Provisão por operação. ops: saída de layout.valida; base: pd.Base. Devolve DataFrame com uma linha por operação (rastreável)."""
+    """Provisão por operação (uma linha por operação, na ordem recebida). ops: saída de layout.valida; base: pd.Base."""
     P = P or carrega_params(); data = pd.Timestamp(base.data) if base.data else pd.Timestamp.today().normalize()
-    ref = pdm.pd_referencia(ops, base); po, po_fonte = pdm.pd_originacao(ops, base); E = estagios(ops, ref, po, base, P)
+    ref = pdm.pd_referencia(ops, base, P['prioridade_pd']); po, po_fonte = pdm.pd_originacao(ops, base); E = estagios(ops, ref, po, base, P)
+    nome = lambda c: base.nomes.get(c, c)
     L = []
     for k, op in enumerate(ops.itertuples()):
         ccf = P['ccf'] if pd.isna(op.ccf) else float(op.ccf); extra = ccf * float(op.limite_nao_utilizado); ead = float(op.saldo_devedor) + extra
-        lgd, lgd_fonte = lgd_operacao(op, ead, P); n_m = meses_restantes(op.data_vencimento, data); cum = ref.cum.iloc[k]; est = int(E.estagio.iloc[k])
-        pacum = lambda t, cum=cum: pdm.acumulada(t, cum)
-        pd_h = float(pacum(min(1.0, n_m / 12))); e1 = pd_h * lgd * ead
+        lgd, lgd_fonte = lgd_operacao(op, ead, P); n_m = meses_restantes(op.data_vencimento, data); r = ref.iloc[k]; est = int(E.estagio.iloc[k])
+        pacum = lambda t, cum=r.cum: pdm.acumulada(t, cum)
+        e1 = float(pacum(min(1.0, n_m / 12))) * lgd * ead
         e2 = ecl_estagio2(float(op.saldo_devedor), n_m, op.tipo_amortizacao, float(op.taxa_efetiva_aa), extra, lgd, pacum, passo)
-        cart = op.carteira_bcb or P['carteira']; pis = piso_pct(cart, op.dias_atraso, P); e3_lgd = lgd * ead; e3 = max(e3_lgd, pis * ead)
+        cart = op.carteira_bcb or P['carteira']; meses = meses_inadimplemento(op.dias_atraso, P); pis = piso_pct(cart, op.dias_atraso, P)
+        e3_lgd = lgd * ead; e3 = max(e3_lgd, pis * ead)
         ecl, flags = {1: e1, 2: max(e2, e1), 3: e3}[est], []                                       # lifetime nunca abaixo do 12m
-        if ref.sem_pd_mercado.iloc[k]: flags.append('sem PD de mercado')
+        sem_id = not op.cnpj; grupo = r.casamento == 'grupo'
+        if sem_id: flags.append('sem identificação do tomador')
+        if r.casamento == 'raiz': flags.append(f'casado pela raiz do CNPJ com {nome(r.cnpj_kmv)}')
+        if grupo: flags.append(f'suporte de grupo: a EDF da controladora {nome(r.cnpj_kmv)} é referência, não é PD do tomador ' + ('(PD usada)' if r.fonte_pd == pdm.FONTE_SUPORTE else '(PD alternativa)'))
+        if E.evento_controladora.iloc[k]: flags.append(f'controladora com {E.evento_controladora.iloc[k]}')
+        if r.ultimo_recurso: flags.append('PD de último recurso')
+        elif pd.isna(r.pd_mercado): flags.append('sem PD de mercado')
         if n_m == 1 and op.data_vencimento <= data: flags.append('operação vencida: horizonte de 1 mês')
-        if est == 3 and not op.carteira_bcb: flags.append(f'carteira BCB assumida: {cart}')
-        L.append(dict(id_operacao=op.id_operacao, cnpj=op.cnpj, razao_social=op.razao_social, saldo_devedor=float(op.saldo_devedor), ead=ead, estagio=est, motivo_estagio=E.motivo_estagio.iloc[k],
-                      estagio_interno=int(E.estagio_interno.iloc[k]), estagio_atual=op.estagio_atual, dias_atraso=op.dias_atraso, pd12m=float(ref.pd12m.iloc[k]), fonte_pd=ref.fonte_pd.iloc[k],
-                      pd_mercado=ref.pd_mercado.iloc[k], pd_interna=ref.pd_interna.iloc[k], pd_originacao=po[k], fonte_pd_originacao=po_fonte[k] or 'não informada', sicr=bool(E.sicr.iloc[k]),
-                      sicr_antecipado_mercado=bool(est == 2 and E.sicr_mercado.iloc[k] and op.dias_atraso <= P['sicr_atraso'] and not op.renegociado),
-                      lgd=lgd, lgd_fonte=lgd_fonte, prazo_meses=n_m, ecl_12m=e1, ecl_vida=max(e2, e1), carteira_bcb=cart if est == 3 else '', piso_pct=pis if est == 3 else np.nan,
-                      piso_aplicado=bool(est == 3 and pis * ead > e3_lgd), provisao=ecl, cobertura=ecl / ead, alertas='; '.join(flags),
-                      simulada=bool(getattr(op, 'simulada', False))))
+        if meses is not None and not op.carteira_bcb: flags.append(f'carteira BCB assumida: {cart}')
+        L.append(dict(id_operacao=op.id_operacao, cnpj=op.cnpj, razao_social=op.razao_social, casamento=r.casamento, cnpj_kmv=r.cnpj_kmv, saldo_devedor=float(op.saldo_devedor), ead=ead,
+                      estagio=est, motivo_estagio=E.motivo_estagio.iloc[k], estagio_interno=int(E.estagio_interno.iloc[k]), estagio_atual=op.estagio_atual, dias_atraso=op.dias_atraso,
+                      reestruturado_dificuldade_financeira=bool(op.reestruturado_dificuldade_financeira), renegociado_comercial=bool(op.renegociado_comercial),
+                      pd_usada=float(r.pd_usada), fonte_pd=r.fonte_pd, pd_alternativa=float(r.pd_alternativa), fonte_pd_alternativa=r.fonte_pd_alternativa,
+                      pd_mercado=float(r.pd_mercado), pd_interna=float(r.pd_interna), pd_originacao=po[k], fonte_pd_originacao=po_fonte[k] or 'não informada',
+                      suporte_grupo=grupo, sem_identificacao=sem_id, pd_ultimo_recurso=bool(r.ultimo_recurso),
+                      sicr=bool(E.sicr.iloc[k]), sicr_antecipado_mercado=bool(est == 2 and E.sicr_mercado.iloc[k] and E.estagio_interno.iloc[k] == 1),
+                      lgd=lgd, lgd_fonte=lgd_fonte, prazo_meses=n_m, ecl_12m=e1, ecl_vida=max(e2, e1), carteira_bcb=cart if est == 3 else '',
+                      meses_inadimplencia=np.nan if meses is None else meses, piso_pct=np.nan if meses is None else pis, piso_aplicado=bool(est == 3 and pis * ead > e3_lgd),
+                      provisao=ecl, cobertura=ecl / ead, alertas='; '.join(flags), simulada=bool(getattr(op, 'simulada', False))))
     return pd.DataFrame(L)
 
 def resumo_estagios(R):
@@ -118,18 +147,40 @@ def resumo_estagios(R):
     g['cobertura'] = np.where(g.ead > 0, g.provisao / g.ead, np.nan); return g
 
 def divergencias(R, n=20):
-    """Maiores divergências PD interna × EDF (|ln(interna/EDF)|), uma por companhia (a de maior saldo). Só onde há as duas."""
-    D = R[R.pd_interna.notna() & R.pd_mercado.notna()].sort_values('saldo_devedor', ascending=False).drop_duplicates('cnpj').copy()
+    """Maiores divergências PD interna × EDF (|ln(interna/EDF)|), uma por companhia (a de maior saldo). Só onde há as duas e a EDF é do próprio tomador (sem suporte de grupo)."""
+    D = R[R.pd_interna.notna() & R.pd_mercado.notna() & ~R.suporte_grupo].sort_values('saldo_devedor', ascending=False).drop_duplicates('cnpj').copy()
     D['razao_log'] = np.log(D.pd_interna / D.pd_mercado); D['divergencia_abs'] = D.razao_log.abs(); D['razao'] = D.pd_interna / D.pd_mercado
     return D.sort_values('divergencia_abs', ascending=False).head(n)[['cnpj', 'razao_social', 'pd_interna', 'pd_mercado', 'razao', 'estagio', 'estagio_interno', 'saldo_devedor', 'divergencia_abs']].reset_index(drop=True)
 
-def xlsx_resultado(R, resumo, params_df, base_simulada=False):
-    """Bytes do XLSX do resultado: Operacoes (uma linha por operação), Resumo, Divergencias e Leia-me (aviso, data do KMV). Em memória; nada vai a disco."""
-    import io
-    leia = pd.DataFrame(dict(aviso=['Ferramenta de apoio: não substitui o modelo do banco.', 'Pisos da Res. BCB 352/2023 e limiares de SICR são premissas da ferramenta: conferir contra o texto vigente.',
-                                    'BASE SIMULADA: nenhuma operação é real.' if base_simulada else 'Base enviada pelo usuário.']))
+def diagnostico_estagio2(R):
+    """Operações de estágio 2: prazo remanescente, ECL 12m, ECL lifetime (nunca abaixo do 12m) e a razão lifetime / 12m."""
+    D = R[R.estagio == 2][['id_operacao', 'razao_social', 'prazo_meses', 'ecl_12m', 'ecl_vida']].copy(); D['razao_vida_12m'] = D.ecl_vida / D.ecl_12m.where(D.ecl_12m > 0)
+    return D.reset_index(drop=True)
+
+def contagens(R):
+    """Contagens dos cartões da aba (e da aba Avisos do XLSX)."""
+    return [('Operações', len(R)), *[(f'Estágio {k}: operações', int((R.estagio == k).sum())) for k in (1, 2, 3)], ('PD de último recurso', int(R.pd_ultimo_recurso.sum())),
+            ('Sem identificação do tomador', int(R.sem_identificacao.sum())), ('Suporte de grupo', int(R.suporte_grupo.sum())), *[(f'Casamento {c}', int((R.casamento == c).sum())) for c in pdm.CASAMENTOS]]
+
+def fora_da_carteira(R, base):
+    """Companhias do KMV que não são tomadoras na base enviada (casamento exato ou raiz), por EDF decrescente, com a variação na semana. Informativo: fora da provisão."""
+    dentro = set(R[R.casamento.isin(['exato', 'raiz'])].cnpj_kmv); ctrl = set(R[R.casamento == 'grupo'].cnpj_kmv)
+    c = [x for x in base.edf.index if x not in dentro]; e = base.edf.loc[c].astype(float).values; a = base.edf_ant.reindex(c).astype(float).values
+    D = pd.DataFrame(dict(cnpj=c, empresa=[base.nomes.get(x, '') for x in c], setor=base.setor.reindex(c).values, edf=e, edf_semana_anterior=a, variacao_semana_pp=(e - a) * 100,
+                          controladora_de_tomador=[x in ctrl for x in c]))
+    D['posicao_piora'] = D.variacao_semana_pp.where(D.variacao_semana_pp > 0).rank(ascending=False, method='min')
+    return D.sort_values('edf', ascending=False).reset_index(drop=True)
+
+def xlsx_resultado(R, resumo, params_df, base_simulada=False, *, data_kmv='', prioridade='interna', ref_piso='', avisos=(), fora=None, arquivo=None, semente=None):
+    """Bytes do XLSX auditável: Operacoes (uma linha por operação da base), Resumo, Divergencias, Avisos, Fora_da_carteira, Parametros e Leia-me. Em memória; nada vai a disco."""
+    origem = f'base simulada, semente {semente}' if base_simulada else ('SHA-256 do arquivo enviado: ' + hashlib.sha256(arquivo).hexdigest() if arquivo is not None else 'arquivo não informado')
+    leia = pd.DataFrame([('Aviso', 'Ferramenta de apoio: não substitui o modelo do banco.'), ('Data-base do KMV', data_kmv), ('Regra prioridade_pd ativa', prioridade),
+                         ('Pisos do estágio 3 (versão da Res. BCB 352)', ref_piso), ('Origem da base', ('BASE SIMULADA: nenhuma operação é real. ' if base_simulada else '') + origem),
+                         ('Limiares de SICR, LGD e CCF padrão', 'premissas da ferramenta (aba Parametros)')], columns=['item', 'valor'])
+    av = pd.DataFrame([('aviso', a, np.nan) for a in avisos] + [('contagem', k, v) for k, v in contagens(R)], columns=['tipo', 'descricao', 'valor'])
+    if fora is None: fora = pd.DataFrame(columns=['cnpj', 'empresa', 'setor', 'edf', 'edf_semana_anterior', 'variacao_semana_pp', 'controladora_de_tomador', 'posicao_piora'])
     bio = io.BytesIO()
     with pd.ExcelWriter(bio, engine='openpyxl') as xw:
-        R.to_excel(xw, sheet_name='Operacoes', index=False); resumo.to_excel(xw, sheet_name='Resumo', index=False); divergencias(R, 50).to_excel(xw, sheet_name='Divergencias', index=False)
-        params_df.to_excel(xw, sheet_name='Parametros', index=False); leia.to_excel(xw, sheet_name='Leia-me', index=False)
+        for nome, df in (('Operacoes', R), ('Resumo', resumo), ('Divergencias', divergencias(R, 50)), ('Avisos', av), ('Fora_da_carteira', fora), ('Parametros', params_df), ('Leia-me', leia)):
+            df.to_excel(xw, sheet_name=nome, index=False)
     return bio.getvalue()

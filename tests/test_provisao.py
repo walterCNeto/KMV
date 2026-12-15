@@ -8,6 +8,7 @@ from provisao import layout, pd as pdm, ecl, simulada
 
 DB = '2026-12-11'
 P = ecl.carrega_params()
+PM = dict(P, prioridade_pd='mercado')      # regra alternativa: a EDF prevalece
 
 def _ops(**kw):
     """Uma operação-base válida; kw sobrescreve campos (listas para várias linhas)."""
@@ -17,17 +18,19 @@ def _ops(**kw):
     if n > 1 and 'id_operacao' not in kw: d['id_operacao'] = [f'T{i}' for i in range(n)]
     return layout.valida(pd.DataFrame({k: (v if isinstance(v, list) else [v] * n) for k, v in d.items()}), DB)[0]
 
-def _base(edf=None, eventos=None, curvas=None, grau=None, setor=None, painel=None):
+def _base(edf=None, eventos=None, curvas=None, grau=None, setor=None, painel=None, controladores=None):
     ed = pd.Series(edf or {}, dtype=float)
     return pdm.Base(data=DB, edf=ed, setor=pd.Series(setor or {}, dtype=object), grau=pd.Series(grau or {}, dtype=object), curvas=curvas or {}, eventos=eventos or {},
+                    controladores=controladores or {},
                     painel=painel if painel is not None else pd.DataFrame(columns=['cnpj', 'data', 'EDF']))
 
 # ---------------------------------------------------------------- layout
 def test_template_valida_e_tem_tres_abas():
     import io
     raw = layout.template_xlsx(ecl.parametros_df()); X = pd.ExcelFile(io.BytesIO(raw))
-    assert X.sheet_names == ['Operacoes', 'Dicionario', 'Parametros'] and len(X.parse('Operacoes')) == 10
-    ops, av = layout.valida(X.parse('Operacoes', dtype=object), DB); assert len(ops) == 10 and not av
+    assert X.sheet_names == ['Operacoes', 'Dicionario', 'Parametros'] and len(pd.read_excel(X, sheet_name='Operacoes')) == 10
+    D = pd.read_excel(X, sheet_name='Dicionario'); assert {'reestruturado_dificuldade_financeira', 'renegociado_comercial'} <= set(D.coluna) and 'renegociado' not in set(D.coluna)
+    ops, av = layout.valida(pd.read_excel(X, sheet_name='Operacoes', dtype=object), DB); assert len(ops) == 10 and not av
 
 def test_layout_acumula_todos_os_erros_com_linhas():
     ops = layout.exemplo_linhas(); ops.loc[0, 'cnpj'] = '123'; ops.loc[1, 'tipo_amortizacao'] = 'foo'; ops.loc[2, 'taxa_efetiva_aa'] = 14; ops.loc[3, 'id_operacao'] = 'EX001'; ops.loc[4, 'data_vencimento'] = '2020-01-01'
@@ -42,7 +45,7 @@ def test_layout_coluna_obrigatoria_ausente_e_vazio():
     with pytest.raises(ValueError, match='saldo_devedor em branco: linha\\(s\\) 2'): layout.valida(ops)
 
 def test_layout_defaults_e_tipos():
-    o = _ops(); assert o.dias_atraso.iloc[0] == 0 and o.tipo_garantia.iloc[0] == 'sem_garantia' and o.limite_nao_utilizado.iloc[0] == 0 and o.renegociado.iloc[0] == False
+    o = _ops(); assert o.dias_atraso.iloc[0] == 0 and o.tipo_garantia.iloc[0] == 'sem_garantia' and o.limite_nao_utilizado.iloc[0] == 0 and o.reestruturado_dificuldade_financeira.iloc[0] == False and o.renegociado_comercial.iloc[0] == False
 
 # ---------------------------------------------------------------- estágios
 def _est(ops, base=None, ref_pd=0.02, **kw):
@@ -66,8 +69,13 @@ def test_sicr_antecipado_pelo_mercado():
     R = _est(_ops(pd_originacao=0.005, pd_interna_12m=0.006), ref_pd=0.03)
     assert R.estagio.iloc[0] == 2 and R.estagio_interno.iloc[0] == 1 and bool(R.sicr_antecipado_mercado.iloc[0])
 
-def test_renegociada_vai_ao_estagio_2():
-    assert _est(_ops(renegociado='sim', pd_originacao=0.02)).estagio.iloc[0] == 2
+def test_reestruturacao_vai_ao_estagio_3_e_renegociacao_comercial_nao_muda():
+    R = _est(_ops(reestruturado_dificuldade_financeira=['sim', 'não'], renegociado_comercial=['não', 'sim'], pd_originacao=0.02))
+    assert R.estagio.tolist() == [3, 1] and R.estagio_interno.tolist() == [3, 1] and 'problema de recuperação' in R.motivo_estagio.iloc[0]
+    assert not R.piso_aplicado.iloc[0] and np.isnan(R.piso_pct.iloc[0]) and R.provisao.iloc[0] == pytest.approx(450.0)    # sem atraso > 90: não inadimplida, sem piso do Anexo I
+
+def test_coluna_renegociado_antiga_gera_aviso():
+    o = layout.exemplo_linhas(); o['renegociado'] = 'sim'; assert any('descontinuada' in a for a in layout.valida(o)[1])
 
 # ---------------------------------------------------------------- ECL à mão (bullet 3 anos, PD 2% a.a. constante, LGD 45%, EAD 1000, taxa 10%)
 def test_ecl_estagio1_bullet_3_anos():
@@ -91,54 +99,140 @@ def test_ead_inclui_ccf_sobre_limite():
     R = _est(_ops(limite_nao_utilizado=400.0, ccf=0.5, pd_originacao=0.02)); assert R.ead.iloc[0] == 1200.0
     R = _est(_ops(limite_nao_utilizado=400.0, pd_originacao=0.02)); assert R.ead.iloc[0] == 1000 + P['ccf'] * 400
 
-# ---------------------------------------------------------------- estágio 3 e piso
+# ---------------------------------------------------------------- estágio 3 e pisos (Anexo I da Res. BCB 352/2023)
+# (carteira, meses desde o inadimplemento, percentual) conferidos contra o texto consolidado (versão 6)
+ANEXO_I = [('C1', 0, 0.055), ('C1', 1, 0.100), ('C1', 20, 0.955), ('C1', 21, 1.0), ('C2', 0, 0.300), ('C2', 12, 0.708), ('C2', 20, 0.980), ('C3', 0, 0.450), ('C3', 14, 0.968), ('C3', 15, 1.0),
+           ('C4', 0, 0.350), ('C4', 6, 0.620), ('C4', 14, 0.980), ('C5', 0, 0.500), ('C5', 3, 0.602), ('C5', 14, 0.976), ('C5', 40, 1.0)]
+
+@pytest.mark.parametrize('carteira,meses,pct', ANEXO_I)
+def test_piso_do_anexo_i(carteira, meses, pct):
+    atraso = 91 + int(np.ceil(meses * ecl.MES))                       # primeiro dia do mês `meses` depois do inadimplemento
+    assert ecl.meses_inadimplemento(atraso, P) == meses and ecl.piso_pct(carteira, atraso, P) == pytest.approx(pct)
+
+def test_piso_so_para_inadimplido_e_formato_antigo_recusado():
+    assert ecl.meses_inadimplemento(90, P) is None and ecl.piso_pct('C5', 90, P) == 0 and ecl.meses_inadimplemento(91, P) == 0 and ecl.meses_inadimplemento(120, P) == 0 and ecl.meses_inadimplemento(121, P) == 1
+    T = ecl.parametros_df(); T.loc[T.grupo == 'piso', 'faixa_min'] = T.loc[T.grupo == 'piso', 'faixa_min'].astype(float) + 91
+    with pytest.raises(ValueError, match='MESES'): ecl.carrega_params(T)
+    assert 'Res. BCB 571/2026' in P['ref_piso'] and P['prioridade_pd'] == 'interna'
+
 def test_estagio3_lgd_ead_e_piso_da_carteira():
     R = _est(_ops(dias_atraso=[120, 800, 120], carteira_bcb=['C5', 'C1', 'C1'], lgd=[0.10, 0.10, 0.90]))
     assert R.estagio.tolist() == [3, 3, 3]
-    assert R.provisao.iloc[0] == pytest.approx(500.0) and R.piso_aplicado.iloc[0] and R.piso_pct.iloc[0] == 0.50          # C5 faixa 91-180: 50% > LGD 10%
-    assert R.provisao.iloc[1] == pytest.approx(1000.0) and R.piso_pct.iloc[1] == 1.0                                       # C1 acima de 720 dias: 100%
-    assert R.provisao.iloc[2] == pytest.approx(900.0) and not R.piso_aplicado.iloc[2]                                      # LGD 90% > piso de 10%
-    assert ecl.piso_pct('C3', 200, P) == 0.45 and ecl.piso_pct('C3', 10, P) == 0.0
+    assert R.provisao.iloc[0] == pytest.approx(500.0) and R.piso_aplicado.iloc[0] and R.piso_pct.iloc[0] == 0.50          # C5, menos de 1 mês: 50% > LGD 10%
+    assert R.provisao.iloc[1] == pytest.approx(1000.0) and R.piso_pct.iloc[1] == 1.0                                       # C1, 23 meses: 100%
+    assert R.provisao.iloc[2] == pytest.approx(900.0) and not R.piso_aplicado.iloc[2]                                      # LGD 90% > piso de 5,5%
 
 def test_lgd_pela_garantia_e_cobertura():
     o = _ops(lgd=np.nan, tipo_garantia='imoveis', valor_garantia=500.0); R = _est(o)
     assert R.lgd.iloc[0] == pytest.approx(0.5 * P['lgd']['imoveis'] + 0.5 * P['lgd']['sem_garantia'])
     assert _est(_ops(lgd=np.nan)).lgd.iloc[0] == P['lgd']['sem_garantia']
 
-# ---------------------------------------------------------------- PD: fallback
-def test_pd_prioridade_kmv_interna_setor_grau_e_sem_pd():
-    edf = {f'{i:014d}': v for i, v in zip(range(1, 8), [0.010, 0.012, 0.011, 0.020, 0.30, 0.31, 0.32])}
-    b = _base(edf=edf, grau={f'{i:014d}': g for i, g in zip(range(1, 8), ['G5', 'G5', 'G5', 'G6', 'G9', 'G9', 'G9'])}, setor={f'{i:014d}': s for i, s in zip(range(1, 8), ['Energia'] * 3 + ['Comércio'] * 4)},
-              curvas={'00000000000001': pdm.curva_de_pd12(0.010)})
-    ops = _ops(cnpj=['00.000.000/0000-01', '99.999.999/0001-01', '99.999.999/0001-02', '99.999.999/0001-03', '99.999.999/0001-04'],
-               pd_interna_12m=[0.5, 0.04, np.nan, np.nan, np.nan], rating_interno=['', '', 'G5', 'G9', ''], setor=['', '', 'Energia', 'Zzz', ''])
-    r = pdm.pd_referencia(ops, b)
-    assert r.fonte_pd.iloc[0] == pdm.FONTE_KMV and r.pd12m.iloc[0] == pytest.approx(0.010, rel=1e-6) and r.pd_interna.iloc[0] == 0.5     # EDF vence a PD interna; a interna fica para comparação
-    assert r.fonte_pd.iloc[1] == pdm.FONTE_INTERNA and r.pd12m.iloc[1] == 0.04
-    assert r.fonte_pd.iloc[2].startswith(pdm.FONTE_SETGRAU) and r.pd12m.iloc[2] == pytest.approx(0.011)                              # mediana de 0.010, 0.012, 0.011
-    assert r.fonte_pd.iloc[3].startswith(pdm.FONTE_GRAU) and r.pd12m.iloc[3] == pytest.approx(0.31)                                 # setor sem pares: mediana do grau G9
-    assert r.fonte_pd.iloc[4] == pdm.FONTE_NENHUMA and bool(r.sem_pd_mercado.iloc[4]) and r.pd12m.iloc[4] == pytest.approx(float(pd.Series(edf).median()))
+# ---------------------------------------------------------------- PD: prioridade, fallback, cruzamento de entidade
+def _base_pd():
+    ids = [f'{i:08d}000100' for i in range(1, 8)]
+    edf = dict(zip(ids, [0.010, 0.012, 0.011, 0.020, 0.30, 0.31, 0.32]))
+    return ids, edf, _base(edf=edf, grau=dict(zip(ids, ['G5', 'G5', 'G5', 'G6', 'G9', 'G9', 'G9'])), setor=dict(zip(ids, ['Energia'] * 3 + ['Comércio'] * 4)),
+                           curvas={ids[0]: pdm.curva_de_pd12(0.010)}, controladores={'55555555000155': ids[1]})
 
-def test_alerta_sem_pd_de_mercado_na_saida():
-    R = ecl.calcula(_ops(), _base(edf={'99999999999999': 0.02}), P); assert 'sem PD de mercado' in R.alertas.iloc[0]
+def test_prioridade_pd_nos_dois_modos():
+    ids, edf, b = _base_pd(); ops = _ops(cnpj=[ids[0], '99999999000101'], pd_interna_12m=[0.5, 0.04])
+    i = pdm.pd_referencia(ops, b, 'interna'); m = pdm.pd_referencia(ops, b, 'mercado')
+    assert i.fonte_pd.iloc[0] == pdm.FONTE_INTERNA and i.pd_usada.iloc[0] == 0.5 and i.fonte_pd_alternativa.iloc[0] == pdm.FONTE_KMV and i.pd_alternativa.iloc[0] == pytest.approx(0.010, rel=1e-6)
+    assert m.fonte_pd.iloc[0] == pdm.FONTE_KMV and m.pd_usada.iloc[0] == pytest.approx(0.010, rel=1e-6) and m.pd_alternativa.iloc[0] == 0.5
+    assert i.pd_usada.iloc[1] == m.pd_usada.iloc[1] == 0.04 and i.fonte_pd.iloc[1] == pdm.FONTE_INTERNA
+    with pytest.raises(ValueError, match='prioridade_pd'): pdm.pd_referencia(ops, b, 'outra')
+
+def test_edf_alimenta_o_sicr_mesmo_com_pd_interna_prevalecendo():
+    R = _est(_ops(pd_originacao=0.005, pd_interna_12m=0.006), ref_pd=0.03)
+    assert R.pd_usada.iloc[0] == 0.006 and R.estagio.iloc[0] == 2 and R.ecl_12m.iloc[0] == pytest.approx(0.006 * 0.45 * 1000)      # ECL pela interna; estágio pela EDF
+    with pytest.raises(ValueError, match='prioridade_pd'):
+        T = ecl.parametros_df(); T.loc[T.chave == 'prioridade_pd', 'valor'] = 'x'; ecl.carrega_params(T)
+
+def test_fallback_setor_grau_e_pd_de_ultimo_recurso():
+    ids, edf, b = _base_pd()
+    ops = _ops(cnpj=['99999999000101', '99999999000102', '99999999000103', ''], rating_interno=['G5', 'G9', '', 'G5'], setor=['Energia', 'Zzz', '', 'Energia'])
+    r = pdm.pd_referencia(ops, b)
+    assert r.fonte_pd.iloc[0].startswith(pdm.FONTE_SETGRAU) and r.pd_usada.iloc[0] == pytest.approx(0.011)
+    assert r.fonte_pd.iloc[1].startswith(pdm.FONTE_GRAU) and r.pd_usada.iloc[1] == pytest.approx(0.31)
+    assert r.fonte_pd.iloc[2] == pdm.FONTE_NENHUMA and r.ultimo_recurso.iloc[2] and r.pd_usada.iloc[2] == pytest.approx(float(pd.Series(edf).median()))
+    assert r.ultimo_recurso.iloc[3]                                                       # sem CNPJ: nem setor × grau nem grau
+    R = ecl.calcula(ops.assign(pd_originacao=0.001), b, P)
+    assert R.pd_ultimo_recurso.tolist() == [False, False, True, True] and R.estagio.iloc[2] == 1 and 'último recurso' in R.alertas.iloc[2]     # mediana da amostra não gera SICR
+
+def test_casamento_exato_raiz_grupo_nenhum():
+    ids, edf, b = _base_pd(); cn = [ids[0], ids[0][:8] + '000299', '55555555000155', '55555555000236', '99999999000101', '']
+    K = pdm.casa(pd.Series(cn), b)
+    assert K.casamento.tolist() == ['exato', 'raiz', 'grupo', 'grupo', 'nenhum', 'nenhum'] and K.cnpj_kmv.tolist() == [ids[0], ids[0], ids[1], ids[1], '', '']
+    R = ecl.calcula(_ops(cnpj=cn, pd_interna_12m=[np.nan] * 3 + [0.07, np.nan, np.nan]), b, P)
+    assert R.casamento.tolist() == K.casamento.tolist() and R.suporte_grupo.tolist() == [False, False, True, True, False, False]
+    assert R.fonte_pd.iloc[2] == pdm.FONTE_SUPORTE and R.pd_usada.iloc[2] == pytest.approx(0.012) and 'não é PD do tomador' in R.alertas.iloc[2]
+    assert R.fonte_pd.iloc[3] == pdm.FONTE_INTERNA and R.pd_usada.iloc[3] == 0.07 and 'PD alternativa' in R.alertas.iloc[3]      # a interna do tomador prevalece sobre a controladora
+    assert ecl.divergencias(R).empty                                                      # controladora não entra na comparação interna × EDF
+
+def test_cnpj_vazio_gera_aviso_e_nao_cruza():
+    o = layout.exemplo_linhas(); o.loc[0, 'cnpj'] = None; o.loc[1, 'cnpj'] = ''
+    ops, av = layout.valida(o, DB); assert ops.cnpj.iloc[:2].tolist() == ['', ''] and any('2 operação(ões) sem identificação' in a and 'linha(s) 2, 3' in a for a in av)
+    R = ecl.calcula(ops, _base(edf={'11111111000111': 0.02}), P)
+    assert R.sem_identificacao.sum() == 2 and (R.casamento.iloc[:2] == 'nenhum').all() and R.fonte_pd.iloc[0] == pdm.FONTE_INTERNA and 'sem identificação do tomador' in R.alertas.iloc[0]
+    o.loc[0, 'cnpj'] = 'abc'
+    with pytest.raises(ValueError, match='14 dígitos'): layout.valida(o, DB)
+
+def test_evento_da_controladora_alerta_sem_levar_ao_estagio_3():
+    ids, edf, b = _base_pd(); b.eventos = {ids[1]: 'evento formal IPE (episódio de default em curso)'}
+    R = ecl.calcula(_ops(cnpj=['55555555000155', ids[1][:8] + '000299']), b, P)
+    assert R.estagio.tolist() == [1, 3] and 'controladora com evento formal' in R.alertas.iloc[0]
 
 def test_pd_originacao_historico_kmv_tem_prioridade():
     pa = pd.DataFrame(dict(cnpj=['11111111000111', '11111111000111'], data=pd.to_datetime(['2024-06-30', '2024-09-30']), EDF=[0.01, 0.03]))
     o = _ops(data_contratacao='2024-10-15', data_vencimento='2027-10-15', pd_originacao=0.5)
-    po, f = pdm.pd_originacao(o, _base(painel=pa)); assert po[0] == 0.03 and 'KMV' in f[0]
-    po, f = pdm.pd_originacao(_ops(data_contratacao='2020-01-15', data_vencimento='2027-10-15', pd_originacao=0.5), _base(painel=pa)); assert po[0] == 0.5 and 'informada' in f[0]     # sem painel na data
-    assert np.isnan(pdm.pd_originacao(_ops(data_contratacao='2020-01-15', data_vencimento='2027-10-15'), _base(painel=pa))[0][0])
+    e = {'11111111000111': 0.02}
+    po, f = pdm.pd_originacao(o, _base(edf=e, painel=pa)); assert po[0] == 0.03 and 'KMV' in f[0]
+    po, f = pdm.pd_originacao(_ops(data_contratacao='2020-01-15', data_vencimento='2027-10-15', pd_originacao=0.5), _base(edf=e, painel=pa)); assert po[0] == 0.5 and 'informada' in f[0]     # sem painel na data
+    assert np.isnan(pdm.pd_originacao(_ops(data_contratacao='2020-01-15', data_vencimento='2027-10-15'), _base(edf=e, painel=pa))[0][0])
+    g = o.assign(cnpj='55555555000155'); po, f = pdm.pd_originacao(g, _base(edf=e, painel=pa, controladores={'55555555000155': '11111111000111'})); assert po[0] == 0.03 and 'controladora' in f[0]
 
 def test_curva_acumulada_interpola_e_estende():
     c = pdm.curva_de_pd12(0.02); assert pdm.acumulada(1.0, c) == pytest.approx(0.02) and pdm.acumulada(2.0, c) == pytest.approx(1 - 0.98 ** 2)
     assert pdm.acumulada(15.0, c) == pytest.approx(1 - 0.98 ** 15, rel=1e-6) and pdm.acumulada(0.0, c) == 0
 
-# ---------------------------------------------------------------- base simulada
-@pytest.mark.skipif(not glob.glob(os.path.join(HIST, 'resultado_*.csv')), reason='sem histórico: rode run_all.py')
-def test_simulada_reprodutivel_e_proporcoes():
-    B = pdm.carrega_base(HIST); a, b = simulada.gera(B), simulada.gera(B)
-    pd.testing.assert_frame_equal(a, b); assert len(a) == 150 and a.simulada.all()
-    real = a.cnpj.isin(B.edf.index); assert 0.65 <= real.mean() <= 0.75 and a[~real].cnpj.str.startswith('99').all()
-    assert not simulada.gera(B, semente=1).equals(a)
-    ops, _ = layout.valida(a, B.data); R = ecl.calcula(ops, B); assert len(R) == 150 and R.simulada.all() and R.provisao.notna().all() and (R.provisao >= 0).all() and set(R.estagio) <= {1, 2, 3}
+# ---------------------------------------------------------------- base simulada e XLSX
+precisa_hist = pytest.mark.skipif(not glob.glob(os.path.join(HIST, 'resultado_*.csv')), reason='sem histórico: rode run_all.py')
+
+@pytest.fixture(scope='module')
+def carteira():
+    B = pdm.carrega_base(HIST); a = simulada.gera(B); ops, av = layout.valida(a, B.data)
+    return B, a, ops, av, ecl.calcula(ops, B, P)
+
+@precisa_hist
+@pytest.mark.parametrize('semente', [simulada.SEMENTE, 1, 7])
+def test_simulada_proporcoes(carteira, semente):
+    B = carteira[0]; ops, _ = layout.valida(simulada.gera(B, semente=semente), B.data); R = ecl.calcula(ops, B, P)
+    assert len(R) == 150 and R.simulada.all() and R.provisao.notna().all() and (R.provisao >= 0).all()
+    assert 0.08 <= (R.estagio == 2).mean() <= 0.15 and 0.02 <= (R.estagio == 3).mean() <= 0.04
+    assert set(R.casamento) == set(pdm.CASAMENTOS) and R.sem_identificacao.sum() == 5 and R.pd_ultimo_recurso.sum() >= 2 and R.suporte_grupo.sum() == 8
+
+@precisa_hist
+def test_simulada_reprodutivel_e_originacao_sem_ruido(carteira):
+    B, a, ops, av, R = carteira
+    pd.testing.assert_frame_equal(a, simulada.gera(B)); assert not simulada.gera(B, semente=1).equals(a) and any('sem identificação' in x for x in av)
+    h = R.fonte_pd_originacao.str.startswith('histórico KMV'); assert h.sum() > 80 and np.allclose(R.pd_originacao[h], a.pd_originacao[h.values])
     assert R.provisao.sum() == pytest.approx(ecl.resumo_estagios(R).query('estagio == "Total"').provisao.iloc[0])
+    d = ecl.diagnostico_estagio2(R); assert len(d) == (R.estagio == 2).sum() and (d.razao_vida_12m >= 1 - 1e-9).all()
+
+@precisa_hist
+def test_universo_fora_da_carteira(carteira):
+    B, R = carteira[0], carteira[4]; F = ecl.fora_da_carteira(R, B)
+    assert not set(F.cnpj) & set(R[R.casamento.isin(['exato', 'raiz'])].cnpj_kmv) and F.edf.is_monotonic_decreasing and B.data_ant < B.data and F.edf_semana_anterior.notna().mean() > 0.8
+
+@precisa_hist
+def test_xlsx_resultado_auditavel(carteira):
+    import hashlib, io
+    B, a, ops, av, R = carteira; raw = b'arquivo enviado'
+    kw = dict(data_kmv=B.data, prioridade=P['prioridade_pd'], ref_piso=P['ref_piso'], avisos=av, fora=ecl.fora_da_carteira(R, B), semente=simulada.SEMENTE)
+    X = pd.read_excel(io.BytesIO(ecl.xlsx_resultado(R, ecl.resumo_estagios(R), ecl.parametros_df(), False, arquivo=raw, **kw)), sheet_name=None)
+    assert list(X) == ['Operacoes', 'Resumo', 'Divergencias', 'Avisos', 'Fora_da_carteira', 'Parametros', 'Leia-me'] and len(X['Operacoes']) == len(a)
+    assert {'casamento', 'pd_usada', 'pd_alternativa', 'fonte_pd', 'suporte_grupo', 'sem_identificacao', 'pd_ultimo_recurso', 'motivo_estagio', 'piso_pct', 'piso_aplicado'} <= set(X['Operacoes'].columns)
+    leia = ' | '.join(X['Leia-me'].valor.astype(str)); assert B.data in leia and 'interna' in leia and 'Res. BCB 352/2023' in leia and hashlib.sha256(raw).hexdigest() in leia
+    av_x = X['Avisos']; assert (av_x.tipo == 'aviso').sum() == len(av) and av_x.set_index('descricao').valor['PD de último recurso'] == R.pd_ultimo_recurso.sum()
+    Y = pd.read_excel(io.BytesIO(ecl.xlsx_resultado(R, ecl.resumo_estagios(R), ecl.parametros_df(), True, **kw)), sheet_name='Leia-me')
+    assert f'semente {simulada.SEMENTE}' in ' '.join(Y.valor.astype(str))

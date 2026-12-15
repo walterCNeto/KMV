@@ -123,3 +123,13 @@ def test_botao_xlsx_analitico():
     M = pd.read_csv(os.path.join(HIST, f'marcacao_{d}.csv'))
     assert len(X['Papeis']) == int((~M.metodo.astype(str).str.startswith('sem marcação')).sum())
     assert len(X['Companhias']) > 0 and len(X['Leia-me']) > 5
+
+
+def test_aba_de_provisao_com_a_base_simulada():
+    """A aba de provisão calcula a base simulada: regra ativa, cartões novos, universo fora da carteira e XLSX, sem exceção."""
+    at = _app(); at.button(key='prov_usa_sim').click().run(); assert not at.exception, at.exception
+    aba = at.tabs[11]; assert not aba.error or all('último recurso' in e.value for e in aba.error), [e.value for e in aba.error]
+    assert any('prioridade_pd = interna' in i.value for i in aba.info) and any('BASE SIMULADA' in w.value for w in aba.warning)
+    for rotulo in ('PD de último recurso', 'Sem identificação do tomador', 'Suporte de grupo'): assert _cartao(aba, rotulo) != '–'
+    assert 'dl_prov_res' in {getattr(b, 'key', None) for b in at.get('download_button')}
+    at.selectbox(key='prov_fora_ordem').select('Piora na semana').run(); assert not at.exception, at.exception

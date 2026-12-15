@@ -17,7 +17,7 @@ def feriados(a0=2000, a1=2080):
         p = np.datetime64(easter(a))
         D += [np.datetime64(f'{a}-{m}') for m in ('01-01', '04-21', '05-01', '09-07', '10-12', '11-02', '11-15', '12-25')]
         if a >= 2024: D.append(np.datetime64(f'{a}-11-20'))
-        D += [p - 48, p - 47, p - 2, p + 60]
+        D += [p + np.timedelta64(k, 'D') for k in (-48, -47, -2, 60)]
     return np.sort(np.array(D, dtype='datetime64[D]'))
 
 FERIADOS = feriados()
