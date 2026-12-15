@@ -44,3 +44,44 @@ def test_pds_em_percentual(tmp_path):
     linha = [l for l in cab.splitlines() if l.startswith('1 &')][0]
     assert linha.count(PC) == 2
     assert re.search(r'\{,\}\d\d' + re.escape(PC), open(tmp_path / 'tex' / 'fichas.tex', encoding='utf-8').read())
+
+
+NOVAS_TABELAS = ('tab_cons_pu', 'tab_backtest_metodos', 'tab_degraus', 'tab_bt_intragrupo', 'tab_distribuicao', 'tab_bt_hierarquia', 'tab_exemplo_cri', 'tab_pla')
+NOVAS_MACROS = ('ApAlfa', 'ApBeta', 'ApLgdQuiro', 'ApLiqDI', 'ApConsMed', 'ApBtCMed', 'ApMinDias', 'ApMinVol', 'ApNAtivoBaixo', 'ApNAtivoBase', 'ApNAtivoAlto', 'ApIntraCRI', 'ApBiIntraIs', 'ApPuMin',
+                'ApMinCelula', 'ApNCelValida', 'ApNSeis', 'ApNMarcaveis', 'ApNNivelUm', 'ApNNivelDois', 'ApNNivelTres', 'ApHierMedTr', 'ApHierMedIs', 'ApPlaSpear', 'ApPlaKs', 'ApPlaDias', 'ApNBTresCriCra',
+                'ApFigTickerUm', 'ApExPapel')
+
+
+def _gera(tmp_path):
+    r = subprocess.run([sys.executable, os.path.join(BASE, 'artigo', 'tabelas.py'), '--out', str(tmp_path)], capture_output=True, text=True, encoding='utf-8')
+    assert r.returncode == 0, r.stderr[-2000:]
+    return open(tmp_path / 'tex' / 'stats.tex', encoding='utf-8').read()
+
+
+@pytest.mark.skipif(not glob.glob(os.path.join(HIST, 'marcacao_*.csv')), reason='sem saídas da aplicação')
+def test_aplicacao_macros_e_tabelas(tmp_path):
+    """Seção de aplicação: macros \\stAp..., oito tabelas novas, soma dos níveis igual ao total e números com três casas (vírgula protegida)."""
+    st = _gera(tmp_path)
+    nomes = dict(re.findall(r'\\newcommand\{\\st(\w+)\}\{(.*)\}$', st, re.M))
+    for m in NOVAS_MACROS: assert m in nomes, m
+    for t in NOVAS_TABELAS:
+        f = tmp_path / 'tex' / f'{t}.tex'; assert f.exists() and f.stat().st_size > 100, t
+    assert int(nomes['ApNNivelUm']) + int(nomes['ApNNivelDois']) + int(nomes['ApNNivelTres']) + int(nomes['ApNSemMarc']) == int(nomes['ApNMarcaveis'])
+    for m in ('ApAlfa', 'ApBeta', 'ApLiqDI', 'ApHierMedTr', 'ApPlaSpear', 'ApBtCMed'): assert re.fullmatch(r'(\\ensuremath\{-\})?\d+\{,\}\d{3}', nomes[m]), (m, nomes[m])
+    assert int(nomes['ApNAtivoBaixo']) >= int(nomes['ApNAtivoBase']) >= int(nomes['ApNAtivoAlto'])   # volume mínimo maior, menos papéis no nível 1
+    d = open(tmp_path / 'tex' / 'tab_distribuicao.tex', encoding='utf-8').read(); assert 'Total' in d and '(6g)' in d and '(D)' in d
+
+
+def test_artigo_aplicacao_estilo_e_referencias():
+    """O texto cita todas as obras da bibliografia e só elas, usa as macros novas, não tem 'calibração' e não digita os números da aplicação."""
+    tx = open(os.path.join(BASE, 'artigo', 'artigo.tex'), encoding='utf-8').read()
+    itens = set(re.findall(r'\\bibitem\[[^\]]*\]\{(\w+)\}', tx)); corpo = tx.split(r'\begin{thebibliography}')[0]
+    citados = {k.strip() for c in re.findall(r'\\cite[pt]?\*?(?:\[[^\]]*\])*\{([^}]*)\}', corpo) for k in c.split(',')}
+    assert citados <= itens, citados - itens
+    assert {'hull2004', 'huang2012', 'cpc46', 'ifrs13', 'jarque2017', 'mileo2011', 'rato2017', 'santos2009'} <= citados
+    assert 'calibração' not in tx.lower()
+    sec = tx[tx.index(r'\section{Aplicação ao crédito privado'):tx.index(r'\section{Limitações}')]
+    assert len(re.findall(r'\\stAp[A-Za-z]+', sec)) > 100
+    prosa = re.sub(r'\\(?:begin|end)\{equation\}.*?\\end\{equation\}|\$[^$]*\$|\\(?:input|includegraphics|label|ref|cite[pt]|caption|st\w+)(?:\[[^\]]*\])?\{[^}]*\}', ' ', sec, flags=re.S)
+    assert not re.findall(r'(?<![\w.])\d+[,.]\d+', prosa), re.findall(r'(?<![\w.])\d+[,.]\d+', prosa)       # nenhum decimal digitado
+    assert ':' not in re.sub(r'\\section\{[^}]*\}', ' ', prosa), 'dois-pontos ligando orações na seção de aplicação'

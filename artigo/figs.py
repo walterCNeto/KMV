@@ -184,6 +184,22 @@ def teo_cronologia(out, data, bal):
         ax.annotate('', xy=(num(D) + 52, 3.45), xytext=(num(D) + 3, 3.45), arrowprops=dict(arrowstyle='->', lw=.7, color=K))
         fig.tight_layout(pad=.3); fig.savefig(f'{out}/fig/teo_cronologia.pdf'); plt.close(fig)
 
+def cred_curvas(out, hist, data):
+    """Curvas de crédito de três emissores (um por grau): spread de crédito em Q por espécie (LGD × hazard neutro ao risco) somado ao prêmio de liquidez ℓ do DI, em pontos-base ao ano."""
+    c = pd.read_parquet(f'{hist}/curvas_credito_{data}.parquet'); esp = [('quirografaria', 'Quirografária', '-'), ('garantia_real', 'Garantia real', '--'), ('flutuante', 'Flutuante', '-.'), ('subordinada', 'Subordinada', ':')]
+    em = comum.emissores_curvas(hist, data); cinza = [K, G1, G1, G2]
+    with plt.rc_context(comum.rc()):
+        fig, axs = plt.subplots(1, 3, figsize=(7.0, 2.6), sharey=True)
+        for ax, (tk, cn, gr, _) in zip(axs, em):
+            d = c[c.cnpj == cn].sort_values('T')
+            for (k, nm, ls), cor in zip(esp, cinza):
+                ax.plot(d['T'], 1e4 * (d['spread_' + k] + d.l_di), ls=ls, color=cor, lw=1.1, marker='o', ms=2.2, label=nm)
+            ax.plot(d['T'], 1e4 * d.l_di, color=G2, lw=.8, ls=(0, (1, 1.5)), label='Só o prêmio de liquidez')
+            ax.set_title(f'{tk} ({gr})', fontsize=8.5); ax.set_xlabel('Prazo (anos)'); ax.set_xticks([0, 2, 4, 6, 8, 10])
+            _eixos_br(ax.xaxis, ax.yaxis)
+        axs[0].set_ylabel('Spread sobre o DI (pontos-base ao ano)'); axs[0].legend(fontsize=6.8, loc='upper left')
+        fig.tight_layout(pad=.3, w_pad=0.8); fig.savefig(f'{out}/fig/cred_curvas.pdf'); plt.close(fig)
+
 def main():
     a = comum.args([('--tickers', dict(help='só estes tickers (separados por vírgula), para teste'))])
     os.makedirs(f'{a.out}/fig/emp', exist_ok=True)
@@ -192,6 +208,7 @@ def main():
     S = pd.read_parquet(f'{a.hist}/series_{a.data}.parquet'); P = pd.read_parquet(f'{a.hist}/precos_{a.data}.parquet'); P['date'] = pd.to_datetime(P.date)
     A = R[R.status == 'analisada'].sort_values('PD_RN', ascending=False)
     teoricas(a.out)
+    if os.path.exists(f'{a.hist}/curvas_credito_{a.data}.parquet'): cred_curvas(a.out, a.hist, a.data)
     st = json.load(open(f'{a.out}/tex/stats.json', encoding='utf-8')); teo_cronologia(a.out, st['BaseIso'], st['BalancoIso'])
     if a.tickers: A = A[A.ticker.isin(a.tickers.split(','))]
     for e in A.itertuples():

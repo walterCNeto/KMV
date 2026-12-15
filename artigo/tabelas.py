@@ -337,6 +337,183 @@ if os.path.exists(_cj) and os.path.exists(f'{H}/kmv_painel.parquet'):
 else:
     print('AVISO: sem calibragem DD→EDF (rode python run_painel.py); a seção do artigo fica sem números.')
 
+# ------------------------------------------------------------------ aplicação ao crédito privado (src/aplicacoes; saídas já gravadas em saida/historico, nada é recalculado)
+from aplicacoes import marcacao as mc, consistencia as cons, curvas as cv
+_ap = lambda nome_: f'{H}/{nome_}_{DATA}.csv'
+_apl = lambda nome_: pd.read_csv(_ap(nome_))
+pc3 = lambda x: m3(x) + '\\%'                      # x já em pontos percentuais
+nq = lambda x: str(int(round(x))) if abs(x - round(x)) < 1e-9 else m3(x)      # constante de regra: inteiro sem casas, senão três casas
+pq = lambda x: nq(x) + '\\%'
+gr_ = lambda s: str(s).replace('–', '--')
+tex_n = lambda x: '--' if pd.isna(x) else str(int(x))
+
+def escreve(nome_, linhas): open(f'{OUT}/tex/{nome_}.tex', 'w', encoding='utf-8').write('\n'.join(linhas))
+
+_have_ap = all(os.path.exists(_ap(n_)) for n_ in ('marcacao', 'marcacao_distribuicao', 'backtest_hierarquia_resumo', 'backtest_intragrupo', 'backtest_resumo', 'consistencia_resumo', 'pla_resumo', 'debentures_spread', 'premio_isencao'))
+if not _have_ap:
+    print('AVISO: sem as saídas de run_aplicacoes.py para a data-base; a seção de aplicação do artigo fica sem números.')
+else:
+    # --- curvas de crédito (a)
+    CC = pd.read_parquet(f'{H}/curvas_credito_{DATA}.parquet'); DS = _apl('debentures_spread')
+    CAL = json.load(open(os.path.join(comum.BASE, 'src', 'aplicacoes', 'calibragem_spread.json'), encoding='utf-8')); assert CAL['data'] == DATA, 'calibragem_spread.json de outra data'
+    LGD = cv.carrega_lgd(); Lt = {(x['indexador'], x['faixa']): x for x in CAL['l']}
+    _vt = open(f'{H}/curvas_credito_{DATA}_validacao.txt', encoding='utf-8').read()      # suporte de grupo: contagem gravada pela rodada
+    SUP = tuple(int(x) for x in re.search(r'controlador no KMV: (\d+); forte (\d+), moderado (\d+)', _vt).groups())
+    FIG = comum.emissores_curvas(H, DATA)
+    for (tk_, cn_, gr__, nd_), sf in zip(FIG, ('Um', 'Dois', 'Tres')):
+        put('ApFigTicker' + sf, esc(tk_)); put('ApFigGrau' + sf, gr__); put('ApFigNDeb' + sf, nd_)
+    e1 = CC[CC['T'] == 1.0].drop_duplicates('cnpj'); EST = DS[DS.na_estimacao]; gnum = EST.grau.str[1:].astype(int)
+    banda = lambda m_: EST[m_].credito_bps.mean() / EST[m_].spread_mercado_bps.mean() * 100
+    for k, v in dict(
+            ApLgdQuiro=LGD['quirografaria'], ApLgdGarReal=LGD['garantia_real'], ApLgdFlut=LGD['flutuante'], ApLgdSub=LGD['subordinada'],
+            ApAlfa=CAL['alpha'], ApBeta=CAL['beta'], ApNPapEst=CAL['n_papeis'], ApNEmisEst=CAL['n_emissores'], ApRmseLog=CAL['metricas']['rmse_log'], ApRmseBps=CAL['metricas']['rmse_bps'],
+            ApSpearCal=CAL['metricas']['spearman'], ApLiqDI=1e4 * Lt[('DI', 'todas')]['l'], ApNLiqDI=Lt[('DI', 'todas')]['n'],
+            ApNEmissCurv=int(CC.cnpj.nunique()), ApNEmissDef=int(e1[e1.grau == 'D'].cnpj.nunique()), ApNGraus=int(CC[CC.grau != 'D'].grau.nunique()), ApNVert=int(CC['T'].nunique()), ApVertMax=int(CC['T'].max()),
+            ApNCtl=SUP[0], ApNForte=SUP[1], ApNModerado=SUP[2],
+            ApCredBaixo=pc3(banda(gnum <= 4)), ApCredMedio=pc3(banda((gnum >= 5) & (gnum <= 7))), ApCredAlto=pc3(banda(gnum >= 8)), ApCredTotal=pc3(banda(gnum > 0)),
+            ApCredPTotal=pc3(EST.credito_p_bps.mean() / EST.spread_mercado_bps.mean() * 100)).items(): put(k, v)
+
+    # --- consistência com a indicativa da ANBIMA (b)
+    CR = _apl('consistencia_resumo'); CT = pd.read_csv(f'{H}/consistencia_titulos_{DATA}.csv'); CT = CT[CT.data == DATA]
+    ct = CR[CR.indexador == 'todos'].iloc[0]
+    BR = _apl('backtest_resumo'); BR = BR[(BR.iloc[:, 0] == 'total') & (BR.faixa == 'todos')]
+    bk = lambda am, mt: BR[(BR.amostra == am) & BR.metodo.str.startswith(mt)].iloc[0]
+    for k, v in dict(
+            ApConsN=int(ct.n), ApConsMed=ct.mediana_bp, ApConsPNoventa=ct.p90_bp, ApConsAteUm=pc3(ct.ate_1bp_pct), ApConsAcima=int(ct.acima_10bp), ApConsVnaPar=int(ct.vna_do_par),
+            ApTitN=len(CT), ApTitMax=float(CT.erro_bp.abs().max()),
+            ApBtComumN=int(bk('amostra comum', '(a)').n), ApBtAMed=bk('amostra comum', '(a)').mediana_abs_bp, ApBtAP=bk('amostra comum', '(a)').p90_abs_bp,
+            ApBtBMed=bk('amostra comum', '(b)').mediana_abs_bp, ApBtBP=bk('amostra comum', '(b)').p90_abs_bp, ApBtCMed=bk('amostra comum', '(c)').mediana_abs_bp, ApBtCP=bk('amostra comum', '(c)').p90_abs_bp,
+            ApBtCobA=pc3(bk('cobertura própria', '(a)').cobertura_pct), ApBtCobB=pc3(bk('cobertura própria', '(b)').cobertura_pct), ApBtCobC=pc3(bk('cobertura própria', '(c)').cobertura_pct)).items(): put(k, v)
+    L = ['\\begin{tabular}{lrrrrr}', '\\toprule', 'Indexador & $n$ & Mediana (bp) & P90 (bp) & Até 1 bp (\\%) & Acima de 10 bp \\\\', '\\midrule']
+    for r_ in CR.itertuples():
+        if r_.indexador == 'todos': L.append('\\midrule')
+        L.append(f"{esc(r_.indexador) if r_.indexador != 'todos' else 'Todos'} & {r_.n} & {n3(r_.mediana_bp)} & {n3(r_.p90_bp)} & {n3(r_.ate_1bp_pct)} & {r_.acima_10bp} \\\\")
+    L += ['\\bottomrule', '\\end{tabular}']; escreve('tab_cons_pu', L)
+    L = ['\\begin{tabular}{lrrrrrrr}', '\\toprule', ' & \\multicolumn{3}{c}{Cobertura própria} & \\multicolumn{4}{c}{Amostra comum} \\\\', '\\cmidrule(lr){2-4}\\cmidrule(lr){5-8}',
+         'Método & Cobertura (\\%) & Mediana (bp) & P90 (bp) & $n$ & Mediana (bp) & P90 (bp) & Viés (bp) \\\\', '\\midrule']
+    for mt, nm_ in (('(a)', '(a) Mesmo emissor'), ('(b)', '(b) Comparáveis'), ('(c)', '(c) Modelo')):
+        p_, c_ = bk('cobertura própria', mt), bk('amostra comum', mt)
+        L.append(f'{nm_} & {n3(p_.cobertura_pct)} & {n3(p_.mediana_abs_bp)} & {n3(p_.p90_abs_bp)} & {c_.n} & {n3(c_.mediana_abs_bp)} & {n3(c_.p90_abs_bp)} & {m3(c_.vies_mediano_bp).replace("{,}", ",")} \\\\')
+    L += ['\\bottomrule', '\\end{tabular}']; escreve('tab_backtest_metodos', L)
+
+    # --- critério de marcação (c)
+    MA = _apl('marcacao'); M0 = MA[MA.metodo.fillna('') != mc.FALTA_CADASTRO].copy(); MK = M0[M0.degrau.notna()]
+    d1 = M0[M0.degrau == '1']; ativo = lambda v: int(sum(mc.mercado_ativo(a_, b_, min_volume=v) for a_, b_ in zip(d1.dias_extra, d1.volume_extra)))
+    mud = M0[M0.nivel_cpc46.notna() & (M0.nivel_cpc46 != M0.nivel_cpc46_com_intragrupo)]
+    NG = pd.read_parquet(f'{H}/marcacao_negocios_{DATA}.parquet'); NG = NG[(NG.data >= f'{mc.inicio_janela(DATA, mc.N_DIAS):%Y-%m-%d}') & (NG.data <= DATA)]
+    pg = 100 * NG[NG.classe == 'INTRAGRUPO'].groupby('tipo').volume.sum() / NG.groupby('tipo').volume.sum()
+    DG = _apl('marcacao_distribuicao'); DG.columns = ['degrau', 'n1', 'n2', 'n3', 'sn', 'total']
+    tot = DG[DG.degrau == 'total'].iloc[0]; nmarc = int(tot.total - tot.sn)
+    B3SC = _apl('marcacao_distribuicao_b3_sem_cadastro'); b3 = dict(zip(B3SC.iloc[:, 0], B3SC.iloc[:, 1]))
+    ipe_ = M0[M0.degrau == 'D'].default_origem.value_counts()
+    PR = _apl('premio_isencao'); PM = _apl('premio_isencao_mudancas')
+    g6 = M0[M0.degrau == '6g']
+    for k, v in dict(
+            ApMinDias=pq(100 * mc.MIN_DIAS_NEG), ApMinVol=nq(mc.MIN_VOLUME / 1e6), ApVolBaixo=nq(mc.VOLUMES_SENSIBILIDADE[0] / 1e6), ApVolAlto=nq(mc.VOLUMES_SENSIBILIDADE[2] / 1e6),
+            ApNAtivoBaixo=ativo(mc.VOLUMES_SENSIBILIDADE[0]), ApNAtivoBase=ativo(mc.VOLUMES_SENSIBILIDADE[1]), ApNAtivoAlto=ativo(mc.VOLUMES_SENSIBILIDADE[2]),
+            ApNDiasJanela=mc.N_DIAS, ApFiltroBp=nq(mc.FILTRO_BP), ApMinNeg=mc.MIN_NEGOCIOS, ApNMudaNivel=len(mud), ApNDegUm=len(d1),
+            ApIntraCRA=pc3(pg.get('CRA', np.nan)), ApIntraCRI=pc3(pg.get('CRI', np.nan)), ApIntraDEB=pc3(pg.get('DEB', np.nan)),
+            ApPuMin=pq(100 * mc.PU_MIN_CONFIRMA), ApDuSnd=mc.DU_MIN_SND, ApRecPadrao=pq(100 * mc.RECUPERACAO_PADRAO), ApNDefault=int((M0.degrau == 'D').sum()), ApNDefIpe=int(ipe_.get('IPE', 0)),
+            ApNDefIpeSnd=int(ipe_.get('IPE+SND', 0)), ApNDefSnd=int(ipe_.get('SND', 0)), ApNAlertaSnd=int(M0.alerta_snd.sum()), ApNDefSemMarc=int(M0.metodo.fillna('').str.contains('default sem negócios').sum()),
+            ApMinCelula=mc.MIN_PREMIO, ApMinTrib=mc.MIN_TRIBUTADOS, ApNCelPremio=len(PR), ApNCelValida=int(PR.valido.sum()), ApNCelNaoNula=int((PR.premio_bps != 0).sum()),
+            ApNCelBrutoPos=int(PR.bruto_positivo.sum()), ApPremioDI=PR.premio_bps.min(), ApPremioBrutoDI=PR.premio_bruto_bps.max(),
+            ApMaxTribIPCA=int(PR[PR.grupo == 'IPCA'].n_tributado.max()), ApMinIsIPCA=int(PR[PR.grupo == 'IPCA'].n_isento.min()), ApNMudaPremio=int((PM.premio_isencao_bps != 0).sum()),
+            ApNSeis=len(g6), ApMinCelCurva=mc.MIN_CELULA, ApCompGrau=mc.FAIXA_GRAU, ApCompDur=nq(mc.FAIXA_DURATION), ApCompMin=mc.MIN_COMPARAVEIS, ApNMarcaveis=int(tot.total), ApNMarcados=nmarc, ApNSemMarc=int(tot.sn), ApNNivelUm=int(tot.n1), ApNNivelDois=int(tot.n2), ApNNivelTres=int(tot.n3),
+            ApPctNivelUm=pc3(100 * tot.n1 / nmarc), ApPctNivelDois=pc3(100 * tot.n2 / nmarc), ApPctNivelTres=pc3(100 * tot.n3 / nmarc),
+            ApNBTresCriCra=int(b3.get('CRI/CRA', 0)), ApNBTresDeb=int(b3.get('debênture', 0)),
+            ApNSemIndexador=int(M0.metodo.fillna('').str.contains('indexador não precificado').sum())).items(): put(k, v)
+
+    # tabela dos degraus (texto) e distribuição degrau × nível
+    DEGR = [('1', 'Negócios extragrupo do papel na janela', 'Média ponderada pelo volume, com filtro e mínimo de negócios', '1 em mercado ativo, senão 2'),
+            ('2', 'Taxa indicativa da ANBIMA', 'Taxa do dia, convertida em PU pelo fluxo', '2'),
+            ('2b', 'Negócios intragrupo do papel', 'Só sem indicativa, com filtro contra a curva do emissor', '2'),
+            ('3', 'Mesmo emissor', 'Outros papéis do emissor, interpolados na duration', '2'),
+            ('4', 'Comparáveis e modelo', 'Pesos pelo inverso do erro quadrático do backtest', '3'),
+            ('5', 'Modelo', 'PD implícita de mercado e prêmio de liquidez', '3'),
+            ('6', 'Curva de spread por rating, setor e duration', 'Mediana da célula, calibrada nos degraus 1 a 3', '3'),
+            ('6g', 'Curva genérica, só duration', 'Mesma curva sem rating nem setor', '3'),
+            ('D', 'Papel em default formal', 'PU dos negócios do papel, do mesmo emissor ou recuperação padrão', '3')]
+    L = ['\\begin{tabular}{lp{4.4cm}p{5.0cm}p{2.9cm}}', '\\toprule', 'Degrau & Fonte do preço & Forma & Nível CPC 46 \\\\', '\\midrule']
+    L += [f'{a_} & {b_} & {c_} & {d_} \\\\' for a_, b_, c_, d_ in DEGR]; L += ['\\bottomrule', '\\end{tabular}']; escreve('tab_degraus', L)
+    L = ['\\begin{tabular}{p{6.2cm}rrrrr}', '\\toprule', 'Degrau & Nível 1 & Nível 2 & Nível 3 & Sem nível & Total \\\\', '\\midrule']
+    for r_ in DG.itertuples():
+        if r_.degrau == 'total': L.append('\\midrule')
+        nm_ = 'Total' if r_.degrau == 'total' else esc(r_.degrau).replace('sem marcação: ', 'Sem marcação, ')
+        nm_ = re.sub(r'^\((\w+)\) ', lambda m_: f'({m_.group(1)}) ', nm_)
+        L.append(f'{nm_} & {r_.n1} & {r_.n2} & {r_.n3} & {r_.sn} & {r_.total} \\\\')
+    L += ['\\bottomrule', '\\end{tabular}']; escreve('tab_distribuicao', L)
+
+    # backtest do filtro/degrau: intragrupo × extragrupo × indicativa
+    BI = _apl('backtest_intragrupo'); BI = BI[(BI.alvo.str.startswith('negócio extragrupo')) & (BI.amostra == 'comum')]
+    ROT_BI = [('(i)', 'Só negócios extragrupo'), ('(ii)', 'Só negócios intragrupo'), ('(iii)', 'Indicativa da ANBIMA da véspera'), ('(iv)', 'Todos os negócios')]
+    # '(iii)' casa só a indicativa da véspera ('(iii b)' é a do próprio dia)
+    bi = lambda cl, p_: BI[(BI.classe == cl) & (BI.preco.str.startswith(p_ + ' ') | (BI.preco == p_))].iloc[0]
+    L = ['\\begin{tabular}{lrrrrrr}', '\\toprule', ' & \\multicolumn{3}{c}{Isentos} & \\multicolumn{3}{c}{Tributados} \\\\', '\\cmidrule(lr){2-4}\\cmidrule(lr){5-7}',
+         'Preço usado na previsão & $n$ & Mediana (bp) & P90 (bp) & $n$ & Mediana (bp) & P90 (bp) \\\\', '\\midrule']
+    for p_, nm_ in ROT_BI:
+        a_, b_ = bi('isento', p_), bi('tributado', p_)
+        L.append(f'{nm_} & {a_.n} & {n3(a_.mediana_abs_bp)} & {n3(a_.p90_abs_bp)} & {b_.n} & {n3(b_.mediana_abs_bp)} & {n3(b_.p90_abs_bp)} \\\\')
+    L += ['\\bottomrule', '\\end{tabular}']; escreve('tab_bt_intragrupo', L)
+    for k, v in dict(ApBiExtraIs=bi('isento', '(i)').mediana_abs_bp, ApBiIntraIs=bi('isento', '(ii)').mediana_abs_bp, ApBiExtraTr=bi('tributado', '(i)').mediana_abs_bp, ApBiIntraTr=bi('tributado', '(ii)').mediana_abs_bp,
+                     ApBiExtraIsP=bi('isento', '(i)').p90_abs_bp, ApBiIntraIsP=bi('isento', '(ii)').p90_abs_bp, ApBiIndIs=bi('isento', '(iii)').mediana_abs_bp, ApBiIndTr=bi('tributado', '(iii)').mediana_abs_bp,
+                     ApBiNIs=int(bi('isento', '(i)').n), ApBiNTr=int(bi('tributado', '(i)').n)).items(): put(k, v)
+
+    # backtest da hierarquia por classe
+    BH = _apl('backtest_hierarquia_resumo'); BH = BH[(BH.amostra == 'cobertura própria') & (BH.corte == 'total')]
+    bh = lambda cl, mt: BH[(BH.classe == cl) & (BH.metodo == mt)].iloc[0]
+    ROT_BH = [('(a) mesmo emissor', 'Mesmo emissor (degrau 3)'), ('(b) comparáveis com filtro', 'Comparáveis com filtro'), ('(c) modelo', 'Modelo'), ('(4) combinação b + c', 'Combinação b + c (degrau 4)'),
+              ('(6) curva de spread', 'Curva de spread (degrau 6)'), ('hierarquia a partir do degrau 3', 'Hierarquia, degraus 3 a 6')]
+    L = ['\\begin{tabular}{lrrrrrr}', '\\toprule', ' & \\multicolumn{3}{c}{Tributados} & \\multicolumn{3}{c}{Isentos} \\\\', '\\cmidrule(lr){2-4}\\cmidrule(lr){5-7}',
+         'Método & $n$ & Mediana (bp) & P90 (bp) & $n$ & Mediana (bp) & P90 (bp) \\\\', '\\midrule']
+    for mt, nm_ in ROT_BH:
+        t_, i_ = bh('tributado', mt), bh('isento', mt)
+        L.append(f'{nm_} & {t_.n} & {n3(t_.mediana_abs_bp)} & {n3(t_.p90_abs_bp)} & {i_.n} & {n3(i_.mediana_abs_bp)} & {n3(i_.p90_abs_bp)} \\\\')
+    L += ['\\bottomrule', '\\end{tabular}']; escreve('tab_bt_hierarquia', L)
+    for k, v in dict(ApHierMedTr=bh('tributado', 'hierarquia a partir do degrau 3').mediana_abs_bp, ApHierPTr=bh('tributado', 'hierarquia a partir do degrau 3').p90_abs_bp,
+                     ApHierMedIs=bh('isento', 'hierarquia a partir do degrau 3').mediana_abs_bp, ApHierPIs=bh('isento', 'hierarquia a partir do degrau 3').p90_abs_bp,
+                     ApSeisMedTr=bh('tributado', '(6) curva de spread').mediana_abs_bp, ApSeisMedIs=bh('isento', '(6) curva de spread').mediana_abs_bp,
+                     ApSeisPIs=bh('isento', '(6) curva de spread').p90_abs_bp, ApModMedIs=bh('isento', '(c) modelo').mediana_abs_bp, ApModMedTr=bh('tributado', '(c) modelo').mediana_abs_bp,
+                     ApEmiMedTr=bh('tributado', '(a) mesmo emissor').mediana_abs_bp, ApEmiMedIs=bh('isento', '(a) mesmo emissor').mediana_abs_bp).items(): put(k, v)
+
+    # controles (d): desvio contra a curva do emissor e emissão implícita; exemplo de CRI isento no degrau 3
+    ctr = M0[M0.desvio_emissor_bps.notna()]; emi = M0[M0.emissao_implicita.notna()]
+    ex = M0[(M0.degrau == '3') & (M0.tipo == 'CRI/CRA') & (M0.classe == 'isento') & ~M0.papel.str.startswith('CRA') & M0.emissao_cadastro.notna() & M0.emissao_implicita.notna()].copy()
+    ex['adif'] = ex.dif_emissao_pp.abs(); ex = ex.sort_values(['n_emissor', 'adif', 'papel'], ascending=[False, True, True]).iloc[0]
+    un_ex = {'%DI': '\\% do DI', 'DI+': '\\% a.a. acima do DI', 'IPCA+': '\\% a.a. acima do IPCA', 'PRE': '\\% a.a.'}[ex.indexador]
+    for k, v in dict(ApExUnidade=un_ex, ApNDesvio=len(ctr), ApNDesvioAcima=int(ctr.flag_desvio_emissor.astype(bool).sum()), ApNEmissao=len(emi), ApNEmissaoDiv=int(emi.flag_emissao.astype(bool).sum()),
+                     ApTolEmiDI=nq(mc.TOL_EMISSAO['%DI']), ApTolEmiOut=nq(mc.TOL_EMISSAO['IPCA+'] * 100), ApDurMinEmi=mc.DUR_MIN_EMISSAO,
+                     ApExPapel=esc(ex.papel), ApExEmissor=esc(ex.emissor), ApExIndexador=esc(ex.indexador),
+                     ApExDur=ex.duration, ApExNEmi=int(ex.n_emissor), ApExSpread=ex.spread_bps, ApExTaxa=ex.taxa_pct, ApExPctPar=ex.pct_par, ApExEmiImp=ex.emissao_implicita, ApExEmiCad=ex.emissao_cadastro,
+                     ApExDif=ex.dif_emissao_pp, ApExDesvio=ex.desvio_emissor_bps, ApExPNoventa=ex.p90_emissor_bps).items(): put(k, v)
+    L = ['\\begin{tabular}{lr}', '\\toprule', 'Grandeza & Valor \\\\', '\\midrule',
+         f'Papel (emissor) & {esc(ex.papel)} ({esc(ex.emissor)}) \\\\',
+         f'Indexador, duration (anos) & {esc(ex.indexador)}, {n3(ex.duration)} \\\\', f'Papéis do emissor na curva (degrau 3) & {int(ex.n_emissor)} \\\\',
+         f'Spread marcado (bp) & {n3(ex.spread_bps)} \\\\', f'Taxa de mercado ({un_ex}) & {n3(ex.taxa_pct)} \\\\', f'PU em \\% do PU par & {n3(ex.pct_par)} \\\\',
+         f'Emissão implícita ({un_ex}) & {n3(ex.emissao_implicita)} \\\\', f'Taxa de emissão do cadastro ({un_ex}) & {n3(ex.emissao_cadastro)} \\\\',
+         f'Diferença (p.p.) & {m3(ex.dif_emissao_pp).replace("{,}", ",")} \\\\', f'Desvio contra a curva do emissor (bp) & {m3(ex.desvio_emissor_bps).replace("{,}", ",")} \\\\',
+         f'P90 do erro do degrau 3 na classe (bp) & {n3(ex.p90_emissor_bps)} \\\\', '\\bottomrule', '\\end{tabular}']
+    escreve('tab_exemplo_cri', L)
+
+    # PLA
+    PL = _apl('pla_resumo'); PLd = pd.read_csv(f'{H}/pla_{DATA}.csv'); SEM = _apl('consistencia_semaforo')
+    dias_pla = int(re.search(r'\((\d+) dias', SEM[SEM.meta.str.startswith('PLA')].meta.iloc[0]).group(1))
+    pl_ = lambda cl, cr, me='reavaliação completa': PL[(PL.nivel == cl) & (PL.corte == cr) & (PL.metodo == me) & (PL.amostra == 'todos os pares')].iloc[0]
+    pt_ = pl_('papel-dia', 'total'); ps_ = pl_('papel-dia', 'total', 'sensibilidades')
+    for k, v in dict(ApPlaN=int(pt_.n), ApPlaSpear=pt_.spearman, ApPlaKs=pt_.ks, ApPlaDias=dias_pla, ApPlaVar=int(PLd.data.nunique()), ApPlaMinDias=cons.PLA_MIN_DIAS,
+                     ApPlaSpVerde=m3(cons.PLA_SPEARMAN[0]), ApPlaSpVerm=m3(cons.PLA_SPEARMAN[1]), ApPlaKsVerde=m3(cons.PLA_KS[0]), ApPlaKsVerm=m3(cons.PLA_KS[1]),
+                     ApPlaSpearSens=ps_.spearman, ApPlaKsSens=ps_.ks, ApPlaResid=pt_.mediana_abs_residuo_bp).items(): put(k, v)
+    L = ['\\begin{tabular}{lrrrrr}', '\\toprule', ' & & \\multicolumn{2}{c}{Reavaliação completa} & \\multicolumn{2}{c}{Sensibilidades} \\\\', '\\cmidrule(lr){3-4}\\cmidrule(lr){5-6}',
+         'Corte (papel-dia) & $n$ & Spearman & KS & Spearman & KS \\\\', '\\midrule']
+    for cr, nm_ in (('todos', 'Total'), ('DI+', 'DI+'), ('IPCA+', 'IPCA+'), ('PRE', 'Prefixados')):
+        a_ = pl_('papel-dia', 'total' if cr == 'todos' else 'indexador', 'reavaliação completa') if cr == 'todos' else PL[(PL.nivel == 'papel-dia') & (PL.corte == 'indexador') & (PL.grupo == cr) & (PL.metodo == 'reavaliação completa') & (PL.amostra == 'todos os pares')].iloc[0]
+        b_ = ps_ if cr == 'todos' else PL[(PL.nivel == 'papel-dia') & (PL.corte == 'indexador') & (PL.grupo == cr) & (PL.metodo == 'sensibilidades') & (PL.amostra == 'todos os pares')].iloc[0]
+        L.append(f'{nm_} & {int(a_.n)} & {n3(a_.spearman)} & {n3(a_.ks)} & {n3(b_.spearman)} & {n3(b_.ks)} \\\\')
+    L += ['\\bottomrule', '\\end{tabular}']; escreve('tab_pla', L)
+
+    # histórico curto (limitações)
+    an = lambda f_: pd.read_parquet(f'{H}/{f_}.parquet'); dn = lambda d_: int((pd.to_datetime(d_.data) <= pd.Timestamp(DATA)).pipe(lambda m_: d_.data[m_].nunique()))
+    for k, v in dict(ApDiasNeg=dn(an('negocios_b3')), ApDiasAnbDeb=dn(an('anbima_debentures')), ApDiasAnbCri=dn(an('anbima_cri_cra')), ApDiasEmpJanela=int(NG.data.nunique())).items(): put(k, v)
+
 # nomes de macro: só letras e sem colisão
 # nota automática da seção de dados: fontes em contingência na rodada (saida/historico/fontes_<data>.csv)
 _fc = os.path.join(a.hist, f'fontes_{a.data}.csv')
