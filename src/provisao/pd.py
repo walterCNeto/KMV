@@ -75,12 +75,12 @@ def carrega_base(hist, data=None):
     if os.path.exists(fp) and cal is not None:
         P = pd.read_parquet(fp, columns=['cnpj', 'data', 'status', 'DD']); P = P[(P.status == 'analisada') & P.DD.notna()].copy()
         P['EDF'] = edf_mod.prob(cal['modelos']['A'], pd.DataFrame(dict(DD=P.DD.astype(float).values, zem=np.nan)))
-        B.painel = pd.DataFrame(dict(cnpj=cnpj14(P.cnpj).values, data=pd.to_datetime(P.data).values, EDF=P.EDF.values)).sort_values('data').reset_index(drop=True)
+        B.painel = pd.DataFrame(dict(cnpj=cnpj14(P.cnpj).values, data=pd.to_datetime(P.data).values.astype('datetime64[ns]'), EDF=P.EDF.values)).sort_values('data').reset_index(drop=True)
     return B
 
 def pd_originacao(ops, base, tolerancia_dias=200):
     """(PD, fonte) na data_contratacao: EDF do KMV no último trimestre do painel até a contratação (no máximo `tolerancia_dias` antes); senão a pd_originacao informada; senão NaN."""
-    X = pd.DataFrame(dict(i=np.arange(len(ops)), cnpj=cnpj14(ops.cnpj).values, data=pd.to_datetime(ops.data_contratacao).values)).sort_values('data')
+    X = pd.DataFrame(dict(i=np.arange(len(ops)), cnpj=cnpj14(ops.cnpj).values, data=pd.to_datetime(ops.data_contratacao).values.astype('datetime64[ns]'))).sort_values('data')
     out = np.full(len(ops), np.nan); fonte = np.array([''] * len(ops), dtype=object)
     if len(base.painel):
         m = pd.merge_asof(X, base.painel.rename(columns={'data': 'dt_painel'}), left_on='data', right_on='dt_painel', by='cnpj', direction='backward')

@@ -144,7 +144,7 @@ def comparaveis(U, alvo, filtro=True):
     g = _grau(alvo.get('grau'))
     if not isinstance(alvo.get('setor'), str) or not isinstance(alvo.get('grau'), str) or (filtro and np.isnan(g)): return np.nan, 0, np.nan
     o = U[(U.raiz != alvo['raiz']) & (U.setor == alvo['setor']) & (U.grupo == alvo['grupo']) & (U.classe == alvo['classe'])]
-    if filtro: o = o[((o.grau.map(_grau) - g).abs() <= FAIXA_GRAU) & ((o.duration - alvo['duration']).abs() <= FAIXA_DURATION)]
+    if filtro: o = o[((pd.to_numeric(o.grau.map(_grau), errors='coerce') - g).abs() <= FAIXA_GRAU) & ((o.duration - alvo['duration']).abs() <= FAIXA_DURATION)]
     else: o = o[o.grau == alvo['grau']]
     if len(o) < (MIN_COMPARAVEIS if filtro else 1): return np.nan, len(o), np.nan
     return float(o.spread_ind.median()), len(o), float(o.spread_ind.std(ddof=0))
@@ -500,7 +500,7 @@ def conjunto_comparaveis(U, alvo):
     e = U[(U.raiz == alvo['raiz']) & (U.grupo == alvo['grupo']) & (U.classe == alvo['classe']) & (U.papel != alvo['papel'])]
     g = _grau(alvo.get('grau'))
     c = U[(U.raiz != alvo['raiz']) & (U.setor == alvo.get('setor')) & (U.grupo == alvo['grupo']) & (U.classe == alvo['classe'])]
-    c = c[((c.grau.map(_grau) - g).abs() <= FAIXA_GRAU) & ((c.duration - alvo['duration']).abs() <= FAIXA_DURATION)] if np.isfinite(g) else c.iloc[:0]
+    c = c[((pd.to_numeric(c.grau.map(_grau), errors='coerce') - g).abs() <= FAIXA_GRAU) & ((c.duration - alvo['duration']).abs() <= FAIXA_DURATION)] if np.isfinite(g) else c.iloc[:0]
     return e, c
 
 LIMITACAO_B3 = ('completude da coleta B3: a API não informa o total de papéis por tipo; a conferência lê só a página seguinte à parada, e um papel que aparecesse '
