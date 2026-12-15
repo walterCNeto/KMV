@@ -1,0 +1,28 @@
+setor,faixa_duration,nivel,n_isento,n_tributado,premio_bps
+"Agricultura (Açúcar, Álcool e Cana)",2 a 4,setor e faixa de duration,8,8,-62.23731464924839
+Comércio (Atacado e Varejo),até 2,setor e faixa de duration,6,10,5.7883075068332435
+Emp. Adm. Part. - Energia Elétrica,2 a 4,setor e faixa de duration,21,30,-39.39444557945012
+Emp. Adm. Part. - Energia Elétrica,4 a 7,setor e faixa de duration,46,10,-31.851634980285546
+Emp. Adm. Part. - Energia Elétrica,até 2,setor e faixa de duration,16,18,-2.5956506898073517
+Energia Elétrica,2 a 4,setor e faixa de duration,43,49,-29.456935789038
+Energia Elétrica,até 2,setor e faixa de duration,19,17,45.94637739590171
+"Saneamento, Serv. Água e Gás",2 a 4,setor e faixa de duration,9,11,-56.646021205843255
+"Saneamento, Serv. Água e Gás",4 a 7,setor e faixa de duration,7,8,-32.37432376285287
+Serviços Médicos,2 a 4,setor e faixa de duration,7,22,-8.726846744545988
+Serviços Médicos,4 a 7,setor e faixa de duration,6,11,-12.703776954149419
+Serviços Transporte e Logística,2 a 4,setor e faixa de duration,14,46,6.001457002490348
+Serviços Transporte e Logística,até 2,setor e faixa de duration,11,25,-43.85419442757039
+"Agricultura (Açúcar, Álcool e Cana)",todas,setor,17,12,-61.437902979255284
+Comércio (Atacado e Varejo),todas,setor,14,24,40.68101358063268
+"Emp. Adm. Part. - Const. Civil, Mat. Const. e Decoração",todas,setor,8,9,-35.63971719602809
+Emp. Adm. Part. - Energia Elétrica,todas,setor,100,58,-22.690806490290022
+"Emp. Adm. Part. - Saneamento, Serv. Água e Gás",todas,setor,9,6,-45.50498273602274
+Energia Elétrica,todas,setor,163,70,0.47731196940554454
+Farmacêutico e Higiene,todas,setor,5,6,38.02778151888231
+"Saneamento, Serv. Água e Gás",todas,setor,22,30,-31.467223918080027
+Serviços Médicos,todas,setor,19,40,-0.2476760884174567
+Serviços Transporte e Logística,todas,setor,34,74,4.550988060000137
+todos,2 a 4,faixa de duration,310,342,-7.215024137795183
+todos,4 a 7,faixa de duration,331,60,-16.587356395150366
+todos,até 2,faixa de duration,185,205,-7.779999999999998
+todos,todas,todos,936,607,-15.275460480983206

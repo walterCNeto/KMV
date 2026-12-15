@@ -479,13 +479,15 @@ def test_premio_de_isencao_mediana_dos_pares_por_setor_e_faixa():
     B = _base2([('isento', 'x', 3.0, v) for v in (100, 110, 120, 130, 140)] + [('tributado', 'x', 3.0, v) for v in (150, 160, 170, 180, 190)] + [('isento', 'y', 3.0, 90.0)] * 2 + [('tributado', 'y', 3.0, 200.0)] * 2)
     P = mc.premios_isencao(B).set_index(['setor', 'faixa_duration'])
     assert P.premio_bps['x', '2 a 4'] == pytest.approx(-50.0) and ('y', '2 a 4') not in P.index          # y tem 2 papéis de cada lado: fora
-    assert mc.premio_de(mc.premios_isencao(B), dict(setor='x', duration=3.0)) == (pytest.approx(-50.0), 'setor e faixa de duration')
-    r = mc.premio_de(mc.premios_isencao(B), dict(setor='y', duration=3.0))      # sem célula própria: cai para a faixa de duration, e daí para todos
-    assert r[1] == 'faixa de duration' and mc.premio_de(mc.premios_isencao(B), dict(setor='y', duration=9.0))[1] == 'todos'
-    assert mc.premio_de(None, dict(setor='x', duration=3.0)) is None
+    assert mc.premio_de(mc.premios_isencao(B), dict(setor='x', duration=3.0, grupo='DI')) == (pytest.approx(-50.0), 'setor e faixa de duration')
+    r = mc.premio_de(mc.premios_isencao(B), dict(setor='y', duration=3.0, grupo='DI'))      # sem célula própria: cai para a faixa de duration, e daí para todos
+    assert r[1] == 'faixa de duration' and mc.premio_de(mc.premios_isencao(B), dict(setor='y', duration=9.0, grupo='DI'))[1] == 'todos'
+    assert mc.premio_de(None, dict(setor='x', duration=3.0, grupo='DI')) is None
 
 def test_degraus_5_e_6_do_isento_partem_da_base_tributada_mais_o_premio():
     B = _base2([('isento', 'x', 3.0, v) for v in (100, 110, 120, 130, 140)] + [('tributado', 'x', 3.0, v) for v in (150, 160, 170, 180, 190)])
+    B = pd.concat([B, _base2([('tributado', 'x', 3.0, 170.0)] * 25).assign(papel=lambda t: 'T' + t.papel)], ignore_index=True)      # 30 tributados na célula: a base tributada vale
+    B.loc[B.classe == 'tributado', 'spread_bps'] = B.spread_bps.where(B.classe != 'tributado', 170.0).where(B.index < 10, 170.0)
     PR = mc.premios_isencao(B); T = _tabela(); sem = dict(spread_ind=np.nan)
     iso = _alvo(**sem, classe='isento', grau=None)
     r = mc.hierarquia(iso, None, T, REF, curva_spread=B, premios=PR)
@@ -546,3 +548,14 @@ def test_historico_do_snd_o_status_novo_substitui_o_antigo(tmp_path, monkeypatch
     H = pd.read_parquet(tmp_path / 'saida' / 'historico' / sh.ARQ_EVENTOS).set_index('papel')
     assert len(H) == 2 and bool(H.liquidado['A']) and bool(H.liquidado['B']) and H.data_coleta['A'] == '2026-12-04' and H.data_coleta['B'] == '2026-12-03'
     assert len(pd.read_parquet(tmp_path / 'saida' / 'historico' / sh.ARQ_CADASTRO)) == 2
+
+
+def test_premio_so_dentro_do_mesmo_grupo_e_base_tributada_minima():
+    di = _base2([('isento', 'x', 3.0, 100.0)] * 5 + [('tributado', 'x', 3.0, 150.0)] * 5)
+    ip = di.assign(grupo='IPCA', papel=lambda t: 'I' + t.papel, spread_bps=lambda t: t.spread_bps + 400)
+    PR = mc.premios_isencao(pd.concat([di, ip], ignore_index=True))
+    assert set(PR.grupo) == {'DI', 'IPCA'} and set(PR.premio_bps.round(6)) == {-50.0}
+    assert mc.premio_de(PR, dict(setor='x', duration=3.0, grupo='PRE')) is None
+    sem = dict(spread_ind=np.nan, classe='isento', grau=None)
+    r = mc.hierarquia(_alvo(**sem), None, _tabela(), REF, curva_spread=di, premios=PR)      # só 5 tributados na célula: abaixo de MIN_TRIBUTADOS, vale a curva dos isentos
+    assert r['degrau'] == '6' and r['spread_bps'] == 100.0 and np.isnan(r['premio_isencao_bps'])

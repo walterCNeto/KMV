@@ -1,13 +1,14 @@
 degrau,nível 1,nível 2,nível 3,sem nível,total
-(1) negócios do papel,280,397,0,0,677
-(2) indicativa ANBIMA,0,782,0,0,782
-(2b) negócios intragrupo,0,11,0,0,11
-(3) mesmo emissor,0,17,0,0,17
-(4) comparáveis + modelo,0,0,5,0,5
-(5) modelo,0,0,5,0,5
-(6) curva de spread por rating/setor e duration,0,0,24,0,24
-(D) recuperação,0,0,11,0,11
-sem marcação: indexador não cadastrado,0,0,0,18,18
-sem marcação: indexador não precificado,0,0,0,1,1
+(1) negócios do papel,286,420,0,0,706
+(2) indicativa ANBIMA,0,781,0,0,781
+(2b) negócios intragrupo,0,73,0,0,73
+(3) mesmo emissor,0,53,0,0,53
+(4) comparáveis + modelo,0,0,11,0,11
+(5) modelo,0,0,10,0,10
+(6) curva de spread por rating/setor e duration,0,0,1099,0,1099
+(D) recuperação,0,0,30,0,30
+sem marcação: default sem negócios e sem PU par,0,0,0,13,13
+sem marcação: falta cadastro,0,0,0,486,486
+sem marcação: indexador não precificado,0,0,0,12,12
 "sem marcação: sem negócios, indicativa, pares, modelo ou curva",0,0,0,1,1
-total,280,1207,45,20,1552
+total,286,1327,1150,512,3275

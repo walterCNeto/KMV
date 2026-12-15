@@ -219,25 +219,28 @@ def recuperacao_emissor(P, raiz_, papel, especie):
     return float(np.average(o.pct_default, weights=o.vol_default)), ', '.join(sorted(o.papel))
 
 # ------------------------------------------------------------------ prêmio de isenção
-COLUNAS_PREMIO = ['setor', 'faixa_duration', 'nivel', 'n_isento', 'n_tributado', 'premio_bps']
+MIN_TRIBUTADOS = 30      # papéis na célula da curva de tributados para ela servir de base aos isentos (degrau 6); abaixo disso vale a curva dos isentos, que já traz a isenção
+COLUNAS_PREMIO = ['grupo', 'setor', 'faixa_duration', 'nivel', 'n_isento', 'n_tributado', 'premio_bps']
 
 def premios_isencao(base, min_celula=MIN_CELULA):
     """Mediana de (spread isento − spread tributado) por setor e faixa de duration, sobre todos os pares isento × tributado da célula, nos papéis marcados nos degraus 1 a 3 (`base`:
-    colunas classe, setor, faixa_duration, spread_bps). Níveis: setor e faixa; setor; faixa; todos. Célula com menos de min_celula papéis em algum dos lados fica fora."""
+    colunas classe, grupo, setor, faixa_duration, spread_bps). Só se comparam spreads do mesmo grupo de indexador (DI, IPCA, PRE: curvas livres de risco diferentes). Níveis: setor e faixa; setor; faixa; todos. Célula com menos de min_celula papéis em algum dos lados fica fora."""
     if base is None or not len(base): return pd.DataFrame(columns=COLUNAS_PREMIO)
-    b = base[np.isfinite(base.spread_bps)]; linhas = []
+    B = base[np.isfinite(base.spread_bps)]; linhas = []
     def cel(x, setor, faixa, nivel):
         i, t = x.spread_bps[x.classe == 'isento'].values, x.spread_bps[x.classe == 'tributado'].values
-        if len(i) >= min_celula and len(t) >= min_celula: linhas.append(dict(setor=setor, faixa_duration=faixa, nivel=nivel, n_isento=len(i), n_tributado=len(t), premio_bps=float(np.median(np.subtract.outer(i, t)))))
-    for (s, f), x in b[b.setor.notna()].groupby(['setor', 'faixa_duration']): cel(x, s, f, 'setor e faixa de duration')
-    for s, x in b[b.setor.notna()].groupby('setor'): cel(x, s, 'todas', 'setor')
-    for f, x in b.groupby('faixa_duration'): cel(x, 'todos', f, 'faixa de duration')
-    cel(b, 'todos', 'todas', 'todos')
+        if len(i) >= min_celula and len(t) >= min_celula: linhas.append(dict(grupo=grupo, setor=setor, faixa_duration=faixa, nivel=nivel, n_isento=len(i), n_tributado=len(t), premio_bps=float(np.median(np.subtract.outer(i, t)))))
+    for grupo, b in B.groupby('grupo'):
+        for (s, f), x in b[b.setor.notna()].groupby(['setor', 'faixa_duration']): cel(x, s, f, 'setor e faixa de duration')
+        for s, x in b[b.setor.notna()].groupby('setor'): cel(x, s, 'todas', 'setor')
+        for f, x in b.groupby('faixa_duration'): cel(x, 'todos', f, 'faixa de duration')
+        cel(b, 'todos', 'todas', 'todos')
     return pd.DataFrame(linhas, columns=COLUNAS_PREMIO)
 
 def premio_de(P, alvo):
     """(prêmio em bps, nível) para o alvo: a célula mais específica disponível; None sem tabela ou sem célula."""
     if P is None or not len(P) or not alvo.get('duration', 0) > 0: return None
+    P = P[P.grupo == alvo.get('grupo')]
     s, f = alvo.get('setor'), faixa_duration(alvo['duration'])
     for setor, faixa, nivel in ((s, f, 'setor e faixa de duration'), (s, 'todas', 'setor'), ('todos', f, 'faixa de duration'), ('todos', 'todas', 'todos')):
         if not isinstance(setor, str): continue
@@ -414,7 +417,7 @@ def hierarquia(alvo, negocios, T, data, n=N_DIAS, filtro_bp=FILTRO_BP, min_negoc
             prem = premio_de(premios, alvo) if alvo.get('classe') == 'isento' else None
             if prem:      # base tributada + prêmio: a curva dos isentos já traz a isenção
                 s2, k2, disp2, cel2 = spread_curva(curva_spread, dict(alvo, classe='tributado'))
-                if k2: s, k, disp, cel = s2 + prem[0], k2, disp2, cel2 + ' (tributados + prêmio de isenção)'; r.update(premio_isencao_bps=prem[0], premio_nivel=prem[1])
+                if k2 >= MIN_TRIBUTADOS: s, k, disp, cel = s2 + prem[0], k2, disp2, cel2 + ' (tributados + prêmio de isenção)'; r.update(premio_isencao_bps=prem[0], premio_nivel=prem[1])
             if k: r.update(degrau='6', spread_bps=s, dispersao_bps=disp, n_celula=k, celula_curva=cel)
     if r['degrau']:
         r['nivel_cpc46'] = nivel_cpc46(r['degrau'], r['degrau'] == '1' and mercado_ativo(r['dias_extra'], r['volume_extra'], n), np.nan_to_num(r['peso_modelo']))
