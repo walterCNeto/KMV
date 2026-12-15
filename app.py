@@ -338,7 +338,20 @@ with tabs[0]:
         st.caption(f'⚠ Última atualização falhou em {_falha[0]:%d/%m} (rodada degradada, nada foi gravado); dados de {datetime.date.fromisoformat(datas[-1]):%d/%m}.')
     med = FA[metrica].median(); il = FA['ilíquido'].mean() if len(FA) else np.nan
     med_e = FA['EDF'].median()
-    cartoes([('Analisadas', f'{len(FA)}', ''), ('Excluídas', f'{int((F.status == "excluída").sum())}', ''),
+    with st.expander('Possíveis usos no banco', expanded=True):
+        usos = [
+            ('1. Provisão (Res. CMN 4.966)', 'PD de mercado como desafiante, sinal de SICR e eventos formais; layout para a carteira do banco.'),
+            ('2. Monitoramento e alerta precoce', 'Piora da EDF, eventos IPE/SND e choque sistêmico antes do atraso.'),
+            ('3. Concessão, limites e rating', 'Referência externa diária para rating interno e revisão de limites.'),
+            ('4. Precificação e RAROC', 'Spread por espécie de garantia e prêmio de liquidez.'),
+            ('5. Marcação a mercado', 'Debêntures, CRI e CRA com degraus, níveis CPC 46, controles e PLA.'),
+            ('6. Validação e capital', 'Benchmark de PD interna, backtest com eventos reais, insumo de estresse.'),
+        ]
+        for linha in (usos[:3], usos[3:]):
+            for col, (titulo, texto) in zip(st.columns(3), linha):
+                col.markdown(f'**{titulo}**  \n{texto}')
+        st.markdown('*Cobertura direta: companhias abertas não financeiras com ações líquidas; demais PJ via PD interna do banco no layout da provisão.*')
+    cartoes([('Analisadas',f'{len(FA)}', ''), ('Excluídas', f'{int((F.status == "excluída").sum())}', ''),
              (f'{metrica} mediana', fmt.pct(med), fmt.exato(med, 'pct')), ('EDF mediana', fmt.pct(med_e), fmt.exato(med_e, 'pct')), ('% ilíquidos', fmt.pct(il), fmt.exato(il, 'pct')),
              ('CDI a.a.', fmt.pct(params['cdi_pct'] / 100) if params else '–', fmt.exato(params['cdi_pct'] / 100, 'pct') if params else ''),
              ('r contínuo', fmt.pct(params.get('r_continuo')), fmt.exato(params.get('r_continuo'), 'pct')),
