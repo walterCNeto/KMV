@@ -220,16 +220,16 @@ def recuperacao_emissor(P, raiz_, papel, especie):
 
 # ------------------------------------------------------------------ prêmio de isenção
 MIN_TRIBUTADOS = 30      # papéis na célula da curva de tributados para ela servir de base aos isentos (degrau 6); abaixo disso vale a curva dos isentos, que já traz a isenção
-COLUNAS_PREMIO = ['grupo', 'setor', 'faixa_duration', 'nivel', 'n_isento', 'n_tributado', 'premio_bps']
+COLUNAS_PREMIO = ['grupo', 'setor', 'faixa_duration', 'nivel', 'n_isento', 'n_tributado', 'premio_bruto_bps', 'premio_bps', 'bruto_positivo']
 
 def premios_isencao(base, min_celula=MIN_CELULA):
     """Mediana de (spread isento − spread tributado) por setor e faixa de duration, sobre todos os pares isento × tributado da célula, nos papéis marcados nos degraus 1 a 3 (`base`:
-    colunas classe, grupo, setor, faixa_duration, spread_bps). Só se comparam spreads do mesmo grupo de indexador (DI, IPCA, PRE: curvas livres de risco diferentes). Níveis: setor e faixa; setor; faixa; todos. Célula com menos de min_celula papéis em algum dos lados fica fora."""
+    colunas classe, grupo, setor, faixa_duration, spread_bps). Só se comparam spreads do mesmo grupo de indexador (DI, IPCA, PRE: curvas livres de risco diferentes). O prêmio é isento − tributado e não pode ser positivo (isenção não encarece): célula com mediana bruta positiva usa 0 e é sinalizada em `bruto_positivo`. Níveis: setor e faixa; setor; faixa; todos. Célula com menos de min_celula papéis em algum dos lados fica fora."""
     if base is None or not len(base): return pd.DataFrame(columns=COLUNAS_PREMIO)
     B = base[np.isfinite(base.spread_bps)]; linhas = []
     def cel(x, setor, faixa, nivel):
         i, t = x.spread_bps[x.classe == 'isento'].values, x.spread_bps[x.classe == 'tributado'].values
-        if len(i) >= min_celula and len(t) >= min_celula: linhas.append(dict(grupo=grupo, setor=setor, faixa_duration=faixa, nivel=nivel, n_isento=len(i), n_tributado=len(t), premio_bps=float(np.median(np.subtract.outer(i, t)))))
+        if len(i) >= min_celula and len(t) >= min_celula: linhas.append(dict(grupo=grupo, setor=setor, faixa_duration=faixa, nivel=nivel, n_isento=len(i), n_tributado=len(t), premio_bruto_bps=(b := float(np.median(np.subtract.outer(i, t)))), premio_bps=min(b, 0.0), bruto_positivo=b > 0))
     for grupo, b in B.groupby('grupo'):
         for (s, f), x in b[b.setor.notna()].groupby(['setor', 'faixa_duration']): cel(x, s, f, 'setor e faixa de duration')
         for s, x in b[b.setor.notna()].groupby('setor'): cel(x, s, 'todas', 'setor')
@@ -253,6 +253,7 @@ CATEGORIAS_FORMAIS = ('pedido_rj', 'deferimento_rj', 'falencia', 'chapter_11')  
 RE_AJUIZADA = r'pedido|peticao|protocol|ajuiz|deferi|homologa|requer'                # recuperação extrajudicial de fato requerida (não só estudada ou negociada)
 VENC_DECLARADO = r'declar|decret|ocorr|notific'                                       # vencimento antecipado declarado (não só previsto ou dispensado)
 EVENTOS_SND = ('JUROS', 'AMORTIZAÇÃO', 'VENCIMENTO')
+DU_MIN_SND = 5      # dias úteis de atraso para o não pagamento do SND, sozinho (sem IPE), classificar D
 
 def _norm(t):
     import unicodedata
@@ -292,19 +293,20 @@ def episodio_sem_formal(EV, data, formais, janela=JANELA_DEFAULT):
     d = pd.to_datetime(E.data_entrega); E = E[(d <= pd.Timestamp(data)) & (d > pd.Timestamp(data) - pd.Timedelta(days=janela))]
     return set(E.cnpj.astype(str).str.replace(r'\D', '', regex=True).str[:8]) - set(formais)
 
-def default_snd(pagos, data, janela=JANELA_DEFAULT):
-    """{papel: (data do primeiro não pagamento em aberto, evento)}: juros, amortização ou vencimento 'NÃO LIQUIDADO' no SND nos `janela` dias, antes da data-base (o do próprio dia ainda
-    pode liquidar) e sem pagamento liquidado do papel depois dele. pagos: debentures.le_pagos."""
-    if pagos is None or not len(pagos): return {}
+def default_snd(pagos, data, janela=JANELA_DEFAULT, du_min=DU_MIN_SND):
+    """(D, alerta), cada um {papel: (data do não pagamento em aberto mais antigo, evento)}, a partir dos juros, amortizações e vencimentos 'NÃO LIQUIDADO' no SND nos `janela` dias.
+    Em aberto = sem liquidação posterior do MESMO evento (mesmo tipo) do papel. Vira D (sem IPE) só se o mais antigo em aberto venceu há `du_min` dias úteis ou mais antes da data-base;
+    o resto (vencido há menos que isso, p.ex. no próprio dia, que ainda pode liquidar) é só alerta_snd, no degrau normal. pagos: debentures.le_pagos."""
+    if pagos is None or not len(pagos): return {}, {}
     d0, d1 = pd.Timestamp(data) - pd.Timedelta(days=janela), pd.Timestamp(data)
-    x = pagos[pagos.evento.str.upper().isin(EVENTOS_SND) & (pagos.data > d0) & (pagos.data <= d1)]
-    pago = x[x.liquidado].groupby('papel').data.max(); out = {}
+    x = pagos[pagos.evento.str.upper().isin(EVENTOS_SND) & (pagos.data > d0) & (pagos.data <= d1)].assign(ev=lambda t: t.evento.str.upper())
+    pago = x[x.liquidado].groupby(['papel', 'ev']).data.max(); out, alerta = {}, {}
     for p, g in x[~x.liquidado & (x.data < d1)].groupby('papel'):
-        if p in pago.index:
-            g = g[g.data > pago[p]]
-            if not len(g): continue
-        i = g.data.idxmin(); out[p] = (f'{g.data[i]:%Y-%m-%d}', str(g.evento[i]))
-    return out
+        g = g[[(p, e) not in pago.index or d_ > pago[(p, e)] for e, d_ in zip(g.ev, g.data)]]
+        if not len(g): continue
+        i = g.data.idxmin(); v = (f'{g.data[i]:%Y-%m-%d}', str(g.evento[i]))
+        (out if int(preco.du(g.data[i], d1)) >= du_min else alerta)[p] = v
+    return out, alerta
 
 def descricao_default(papel, raiz_, ipe, snd):
     """(origem, texto) do que colocou o papel em D: 'IPE', 'SND' ou 'IPE+SND', com evento e data."""
@@ -522,6 +524,10 @@ def resumo_laudos(M, intragrupo, backtest_1b=None, excecoes=None, premios=None, 
     L += ['', f'Default (degrau D): {len(D)} papéis. Regra: RJ/RE ajuizada ou vencimento antecipado declarado (IPE da CVM) ou juros/amortização "NÃO LIQUIDADO" (SND); preço e spread nunca classificam.',
           '  origem: ' + (', '.join(f'{k} {v}' for k, v in D.default_origem.value_counts().items()) or 'nenhum')]
     L += [f'  {x.papel}: {x.default_evento}' for x in D.sort_values('papel').itertuples()]
+    if 'alerta_snd' in M:
+        A = M[M.alerta_snd == True]
+        L += ['', f'alerta_snd: {len(A)} papéis com juros/amortização "NÃO LIQUIDADO" no SND, sem IPE e vencido há menos de {DU_MIN_SND} dias úteis (ou sem pagamento posterior do mesmo evento ainda em prazo): ficam no degrau normal.']
+        L += [f'  {x.papel}: {x.alerta_snd_evento} · degrau {x.degrau or "-"}' for x in A.sort_values('papel').itertuples()]
     if 'flag_desvio_emissor' in M:
         f = M[M.flag_desvio_emissor == True]; c = M[M.desvio_emissor_bps.notna()]
         L += ['', f'Controle por emissor (spread marcado − curva do emissor na duration; flag se |desvio| > p90 do degrau 3 da classe): {len(f)} de {len(c)} papéis com desvio calculado acima do p90.']
@@ -553,6 +559,7 @@ def laudo(x, backtest_1b=None):
          f'  PU {v("pu")} · % do PU par {v("pct_par")} · faixa de incerteza ±{v("p90_bps", 1)} bps (PU {v("pu_min")} a {v("pu_max")}) · dispersão {v("dispersao_bps", 1)} bps',
          f'  preço de modelo {v("pu_modelo")} · diferença {v("dif_modelo_pu")} em PU ({v("dif_modelo_bps", 1)} bps de spread)']
     if isinstance(x.get('default_evento'), str) and x['default_evento']: L.append(f'  default (D) por: {x["default_evento"]}')
+    if x.get('alerta_snd') == True: L.append(f'  ALERTA SND: {x.get("alerta_snd_evento")}')
     if x.get('degrau') == '2b' and isinstance(x.get('filtro_2b'), str) and x['filtro_2b']: L.append(f'  filtro do 2b (±{FILTRO_BP:g} bps) contra: {x["filtro_2b"]}')
     if pd.notna(x.get('premio_isencao_bps')): L.append(f'  prêmio de isenção {x["premio_isencao_bps"]:+.1f} bps ({x.get("premio_nivel")}) sobre a base tributada')
     if pd.notna(x.get('emissao_implicita')):

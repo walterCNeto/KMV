@@ -410,13 +410,16 @@ def test_default_ipe_episodio_atual_e_encerramento():
     assert m == {'11111111': ('2026-08-16', 'pedido_rj')}
     assert mc.episodio_sem_formal(EV, '2026-12-11', m) == {'22222222', '33333333'}
 
-def test_default_snd_nao_liquidado_com_cura_e_sem_o_proprio_dia():
-    P = pd.DataFrame(dict(papel=['A', 'A', 'B', 'B', 'C', 'D', 'E'], data=pd.to_datetime(['2026-06-15', '2026-12-10', '2026-05-15', '2026-11-16', '2026-12-11', '2026-10-01', '2026-10-01']),
-                          evento=['Juros', 'Juros', 'Juros', 'Amortização', 'Juros', 'Prêmio', 'Juros'], liquidado=[False, False, False, True, False, False, False]))
-    P.loc[6, 'data'] = pd.Timestamp('2025-11-01')
-    m = mc.default_snd(P, '2026-12-11')
-    assert m == {'A': ('2026-06-15', 'Juros')}      # B pagou depois; C vence na própria data-base; D é prêmio; E é de mais de um ano
-    assert set(mc.default_snd(P, '2026-06-20')) == {'A', 'B', 'E'}      # em junho o pagamento de B ainda não tinha ocorrido
+def test_default_snd_em_aberto_e_vencido_ha_5_dias_uteis():
+    t = lambda *d: pd.to_datetime(list(d))
+    P = pd.DataFrame(dict(papel=['A', 'A', 'B', 'B', 'C', 'D', 'E', 'F', 'F', 'G'], data=t('2026-06-15', '2026-12-10', '2026-05-15', '2026-11-16', '2026-12-11', '2026-10-01', '2025-11-01', '2026-10-01', '2026-11-01', '2026-12-04'),
+                          evento=['Juros', 'Juros', 'Juros', 'Juros', 'Juros', 'Prêmio', 'Juros', 'Amortização', 'Juros', 'Juros'], liquidado=[False, False, False, True, False, False, False, False, True, False]))
+    D, A = mc.default_snd(P, '2026-12-11')
+    assert D == {'A': ('2026-06-15', 'Juros'), 'F': ('2026-10-01', 'Amortização'), 'G': ('2026-12-04', 'Juros')}      # B pagou o mesmo evento depois; F pagou Juros, não a Amortização; G venceu há 5 dias úteis
+    assert A == {}      # C vence na própria data-base: ainda pode liquidar
+    D, A = mc.default_snd(P, '2026-12-11', du_min=6); assert 'G' in A and 'G' not in D and 'A' in D       # o mesmo evento, sob prazo maior, é só alerta
+    D, A = mc.default_snd(P.iloc[[4]], '2026-12-14'); assert D == {} and set(A) == {'C'}       # vencido há 1 dia útil: alerta_snd, não D
+    assert set(mc.default_snd(P, '2026-06-20')[0]) == {'A', 'B', 'E'}      # em junho o pagamento de B ainda não tinha ocorrido
 
 def test_origem_do_default_no_laudo_e_preco_sozinho_nao_classifica():
     ipe = {'11111111': ('2026-08-16', 'pedido_rj')}; snd = {'X1': ('2026-11-09', 'Juros'), 'X2': ('2026-11-10', 'Juros')}
@@ -464,9 +467,11 @@ def test_cri_so_da_b3_com_cadastro_manual_pu_par_ou_vna(tmp_path):
     assert K.pu_par['R1'] == 1234.5 and K.vna['R2'] == 980.0
     linhas, fluxos = mr.papeis_cri_cra(mr.cri_b3(['R1', 'R2', 'R3', 'R4']), '2026-12-11', curva(), dict(quirografaria=0.7), cadastro=K)
     L = {x['papel']: x for x in linhas}
-    assert L['R1']['pu_par'] == 1234.5 and not L['R1']['sem_vna'] and L['R2']['pu_par'] == 980.0 and L['R3']['sem_vna'] and L['R3']['pu_par'] == 1000.0      # sem VNA: PU indicativo
+    assert L['R1']['pu_par'] == 1234.5 and not L['R1']['sem_vna'] and L['R2']['pu_par'] == 980.0
+    assert L['R3']['falta_cadastro'] and 'R3' not in fluxos      # só da B3 e sem PU par/VNA: falta cadastro, nunca pela curva
     assert L['R1']['taxa_emissao'] == 7.5 and fluxos['R1'].saldo_antes.iloc[0] == pytest.approx(1234.5) and 'fora da ANBIMA' in ' '.join(L['R1']['flags'])
     assert L['R4']['falta_cadastro'] and 'R4' not in fluxos and not L['R1']['falta_cadastro']
+    assert mc.marca(dict(_alvo(), **L['R3']), None, curva(), _neg_pu(['2026-12-09', '2026-12-10', '2026-12-11']), _tabela(), REF, curva_spread=_base([('G3', 'x', 3.0, 150.0)] * 6))['metodo'] == 'sem marcação: falta cadastro'
     r = mc.marca(dict(_alvo(), **L['R4']), None, curva(), _neg_pu(['2026-12-09', '2026-12-10', '2026-12-11']), _tabela(), REF)
     assert r['metodo'] == 'sem marcação: falta cadastro' and r['degrau'] == ''
 
@@ -559,3 +564,10 @@ def test_premio_so_dentro_do_mesmo_grupo_e_base_tributada_minima():
     sem = dict(spread_ind=np.nan, classe='isento', grau=None)
     r = mc.hierarquia(_alvo(**sem), None, _tabela(), REF, curva_spread=di, premios=PR)      # só 5 tributados na célula: abaixo de MIN_TRIBUTADOS, vale a curva dos isentos
     assert r['degrau'] == '6' and r['spread_bps'] == 100.0 and np.isnan(r['premio_isencao_bps'])
+
+
+def test_premio_positivo_vira_zero_e_e_sinalizado():
+    B = _base2([('isento', 'x', 3.0, 200.0)] * 5 + [('tributado', 'x', 3.0, 150.0)] * 5)
+    PR = mc.premios_isencao(B)
+    assert (PR.premio_bruto_bps == 50.0).all() and (PR.premio_bps == 0.0).all() and PR.bruto_positivo.all()
+    assert mc.premio_de(PR, dict(setor='x', duration=3.0, grupo='DI'))[0] == 0.0

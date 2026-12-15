@@ -116,6 +116,7 @@ def papeis_cri_cra(t, data, curva, lgd, cpr=mc.CPR, cadastro=None):
                 F = preco.bullet(x.pu, x.duration_anos, idx, data, curva, y / 100); flags.append('fluxo equivalente na duration (sem cronograma público)')
             else:
                 if pd.isna(venc): raise ValueError('sem vencimento')
+                if getattr(x, 'origem', '') == 'B3' and not (np.isfinite(pu_par) and np.isfinite(tx_em)): raise ValueError('cadastro incompleto (falta taxa de emissão ou PU par/VNA)')
                 if not np.isfinite(pu_par):      # o PU negociado não tem como virar taxa: os negócios do papel ficam de fora
                     r['pu_par'] = pu_par = NOMINAL_SEM_VNA; r['sem_vna'] = True; flags.append('sem VNA público: PU sobre nominal de 1.000, negócios não convertidos')
                 p, c = mc.termos(x.indice, idx) if reg is None else (reg.taxa_emissao / 100, 0.0) if idx == '%DI' else (1.0, reg.taxa_emissao / 100)
@@ -129,7 +130,7 @@ def papeis_cri_cra(t, data, curva, lgd, cpr=mc.CPR, cadastro=None):
         linhas.append(r)
     return linhas, fluxos
 
-def completa(linhas, E, curva, r, lgd, z, C, porte, valor, ipe=None, snd_default=None):
+def completa(linhas, E, curva, r, lgd, z, C, porte, valor, ipe=None, snd_default=None, alerta_snd=None):
     """Junta o emissor (setor, grau, default), o spread indicativo, o spread do modelo e a faixa de liquidez. valor: {cnpj do KMV: valor de mercado}."""
     P = pd.DataFrame(linhas); por_raiz = _emissores(E)
     P['raiz'] = P.cnpj.map(mc.raiz).where(lambda s: s.str.len() == 8, '')
@@ -139,6 +140,8 @@ def completa(linhas, E, curva, r, lgd, z, C, porte, valor, ipe=None, snd_default
     P['em_default'] = P.em_default.astype(bool)
     ipe, snd_default = ipe or {}, snd_default or {}      # default formal: IPE (RJ/RE ajuizada, vencimento antecipado declarado) ou SND (juros/amortização não liquidados)
     antes = P.em_default.copy(); d_ = [mc.descricao_default(p, r_, ipe, snd_default) for p, r_ in zip(P.papel, P.raiz)]
+    al = alerta_snd or {}; P['alerta_snd'] = [p in al and not a for p, (a, _) in zip(P.papel, d_)]
+    P['alerta_snd_evento'] = [f'SND: {al[p][1]} não liquidado(a) desde {al[p][0]} (vencido há menos de {mc.DU_MIN_SND} dias úteis)' if a else '' for p, a in zip(P.papel, P.alerta_snd)]
     P['default_origem'] = [a for a, _ in d_]; P['default_evento'] = [b for _, b in d_]; P['em_default'] = P.default_origem != ''
     sai = antes & ~P.em_default & (P.grau == 'D')      # só o rótulo do IPE (sem evento formal): volta ao grau do KMV
     if sai.any(): P.loc[sai, 'grau'] = [getattr(v, 'grau_edf', None) for v in e[sai]]
@@ -370,7 +373,7 @@ def backtest_resumo(B):
 # ------------------------------------------------------------------ marcação
 COLUNAS = ['data', 'papel', 'tipo', 'emissor', 'cnpj', 'indexador', 'classe', 'vencimento', 'duration', 'grau', 'setor', 'degrau', 'nivel_cpc46', 'nivel_cpc46_com_intragrupo', 'metodo', 'peso_comparaveis', 'peso_modelo', 'n_negocios',
            'dias_com_negocio', 'volume_janela', 'dias_extra', 'volume_extra', 'pct_intragrupo', 'celula_curva', 'n_celula', 'sem_vna',
-           'n_comparaveis', 'n_emissor', 'dispersao_bps', 'spread_bps', 'filtro_2b', 'premio_isencao_bps', 'premio_nivel', 'default_origem', 'default_evento', 'emissao_implicita', 'emissao_cadastro', 'dif_emissao_pp', 'flag_emissao',
+           'n_comparaveis', 'n_emissor', 'dispersao_bps', 'spread_bps', 'filtro_2b', 'premio_isencao_bps', 'premio_nivel', 'default_origem', 'default_evento', 'alerta_snd', 'alerta_snd_evento', 'emissao_implicita', 'emissao_cadastro', 'dif_emissao_pp', 'flag_emissao',
            'desvio_emissor_bps', 'p90_emissor_bps', 'flag_desvio_emissor', 'taxa_pct', 'taxa_pct_di', 'taxa_di_mais', 'pu', 'pu_par', 'pct_par', 'p90_bps', 'pu_min', 'pu_max', 'faixa_pu',
            'pu_modelo', 'dif_modelo_pu', 'dif_modelo_bps', 'faixa_papeis', 'faixa_valor', 'flags']
 
@@ -415,10 +418,10 @@ def roda(base, hist, data, d, Rd, snd, agenda, dias, cri, N, E, r, lgd, z, C, po
     l1, f1 = papeis_debentures(d_marca, Rd, snd, agenda, data, dia, curva, cdi, ipca, lgd)
     cri_m = pd.concat([cri, cri_b3(universo[1])], ignore_index=True) if len(universo[1]) and cri is not None else cri_b3(universo[1]) if len(universo[1]) else cri
     l2, f2 = papeis_cri_cra(cri_m, data, curva, lgd, cadastro=cadastro) if cri_m is not None else ([], {})
-    ipe, snd_def = mc.default_ipe(eventos, data), mc.default_snd(pagos_default, data)
+    ipe = mc.default_ipe(eventos, data); snd_def, alerta = mc.default_snd(pagos_default, data)
     intra = intragrupo_por_tipo(N, data); coletados = N
     fluxos = {**f2, **f1}
-    P = completa(l1 + [x for x in l2 if x['papel'] not in {y['papel'] for y in l1}], E, curva, r, lgd, z, C, porte, valor, ipe, snd_def)
+    P = completa(l1 + [x for x in l2 if x['papel'] not in {y['papel'] for y in l1}], E, curva, r, lgd, z, C, porte, valor, ipe, snd_def, alerta)
     P = pares(P)
     f = os.path.join(base, 'saida', 'historico', cri_cra.HISTORICO)      # insumo: sempre do repositório, mesmo com a saída em outra pasta
     cri_hist = pd.read_parquet(f) if os.path.exists(f) else None
