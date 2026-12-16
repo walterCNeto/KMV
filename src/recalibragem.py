@@ -225,6 +225,11 @@ def avalia_pd(ctx):
         T = teste_calibragem(y, p, g, PDg[k], pol['jeffreys_nivel'])
         auc = mz.auc(y.astype(bool), p) if len(W) else float('nan')
         lado[k] = dict(T=T, auc=auc, brier=edf.brier(y, p) if len(W) else float('nan'))
+    # "melhora fora do tempo": a candidata final viu a janela; para este critério ela é reestimada só com o que antecede a janela
+    bo = ao = float('nan'); n_treino = 0
+    if len(W):
+        Jo, _ = edf.calibra(P[pd.to_datetime(P.data) <= fim_v], ctx['E'], data_estimacao=data); po = _eds(Jo, W.DD)
+        bo, ao, n_treino = edf.brier(W.y.values, po), mz.auc(W.y.values.astype(bool), po), Jo['n']
     # defaults que entram nos rótulos da candidata e não entravam nos da vigente
     fim_c = pd.Timestamp(Jc['periodo'][1]); D = ctx['D']; cob_v, cob_c = fim_v + pd.DateOffset(months=12), fim_c + pd.DateOffset(months=12)
     novos = D[(D.data > cob_v) & (D.data <= cob_c) & D.cnpj.isin(P[P.status == 'analisada'].cnpj)]
@@ -262,8 +267,8 @@ def avalia_pd(ctx):
     crit('PSI do DD (janela × desenvolvimento) [informativo]', ps, f'atenção > {pol["psi_atencao"]:.2f}; relevante > {pol["psi_critico"]:.2f}', None,
          'sem dados' if ps is None else 'falhou' if ps > pol['psi_critico'] else 'atenção' if ps > pol['psi_atencao'] else 'passou')
     bv, bc, av, ac = (lado['vigente']['brier'], lado['candidata']['brier'], lado['vigente']['auc'], lado['candidata']['auc'])
-    melhora = None if np.isnan(bv) or np.isnan(av) else bool(bc < bv and ac >= av - pol['auc_tolerancia_melhora'])
-    crit('candidata melhora fora do tempo (Brier menor, AUC não pior)', None if np.isnan(bv) else bc - bv, f'ΔBrier < 0 e ΔAUC >= -{pol["auc_tolerancia_melhora"]}', melhora,
+    melhora = None if np.isnan(bv) or np.isnan(av) else bool(bo < bv and ao >= av - pol['auc_tolerancia_melhora'])
+    crit('candidata melhora fora do tempo (Brier menor, AUC não pior)', None if np.isnan(bv) else bo - bv, f'ΔBrier < 0 e ΔAUC >= -{pol["auc_tolerancia_melhora"]} (candidata reestimada sem a janela)', melhora,
          None if melhora is None else 'sim' if melhora else 'não')
     mA, mc = Jv['modelos']['A'], Jc['modelos']['A']; wald = abs(mc['coef'][1] - mA['coef'][1]) / mA['erro_padrao'][1]
     signif = bool(wald > pol['wald_b_critico']); crit('mudança significativa: |Δb|/EP', float(wald), f'> {pol["wald_b_critico"]:.2f}', signif, 'sim' if signif else 'não')
@@ -286,6 +291,9 @@ def avalia_pd(ctx):
     linha('AUC fora do tempo (treino até 2019)', lambda k, J: J['fora_do_tempo']['A']['auc']); linha('Brier fora do tempo (treino até 2019)', lambda k, J: J['fora_do_tempo']['A']['brier'])
     linha('observações na janela posterior ao painel vigente', lambda k, J: len(W))
     linha('AUC na janela', lambda k, J: None if np.isnan(lado[k]['auc']) else lado[k]['auc']); linha('Brier na janela', lambda k, J: None if np.isnan(lado[k]['brier']) else lado[k]['brier'])
+    linha('observações no treino para a comparação na janela', lambda k, J: J['n'] if k == 'vigente' else n_treino or None)
+    linha('AUC na janela, fora do tempo (candidata sem a janela)', lambda k, J: (None if np.isnan(av) else av) if k == 'vigente' else (None if np.isnan(ao) else ao))
+    linha('Brier na janela, fora do tempo (candidata sem a janela)', lambda k, J: (None if np.isnan(bv) else bv) if k == 'vigente' else (None if np.isnan(bo) else bo))
     linha(f'EDF mediana (rodada {dr})', lambda k, J: med_v if k == 'vigente' else med_c)
     linha('provisão da base simulada (R$)', lambda k, J: prov[0] if k == 'vigente' else prov[1])
     linha('PD por rating estritamente crescente', lambda k, J: 'sim' if monotonica(PDg[k]) else 'NÃO')
@@ -295,7 +303,7 @@ def avalia_pd(ctx):
     graus = pd.DataFrame(dict(grau=ev_.index, pd_vigente=ev_.pd_grau.values, pd_candidata=ec_.pd_grau.reindex(ev_.index).values, pd_suav_vigente=ev_.pd_grau_suav.values,
                               pd_suav_candidata=ec_.pd_grau_suav.reindex(ev_.index).values))
     binom = pd.concat([lado[k]['T'].assign(versao=k) for k in cals], ignore_index=True)
-    avisos = ['A candidata usa a janela posterior na própria estimação: o desempenho dela nessa janela é dentro da amostra e tende a favorecê-la.',
+    avisos = ['A candidata final usa a janela posterior na estimação (desempenho dentro da amostra); o critério "melhora fora do tempo" usa uma candidata reestimada sem a janela.',
               'O binomial supõe observações independentes; trimestres da mesma companhia com janelas sobrepostas não são, e o teste reprova com mais facilidade do que o nível indica.',
               'A provisão simulada usa hazard constante na EDF (sem as curvas de crédito gravadas) nos dois lados: mede o efeito da calibragem DD→EDF, não o da matriz de migração.'] + ([aviso_prov] if aviso_prov else [])
     return dict(resumo=pd.DataFrame(L), criterios=pd.DataFrame(C), recomendacao=rec, motivo=motivo, avisos=avisos,
@@ -386,15 +394,15 @@ def promove(amb, data, responsavel, justificativa, contra=False):
     if not (responsavel or '').strip() or not (justificativa or '').strip(): raise SystemExit('Recusado: informe --responsavel e --justificativa.')
     d = os.path.join(amb.saida, data); f = os.path.join(d, 'relatorio.json')
     if not os.path.exists(f): raise SystemExit(f'Recusado: não há candidata em {d}.')
-    J = json.load(open(f, encoding='utf-8')); pol = politica(amb); problemas = []; manter = []
+    J = json.load(open(f, encoding='utf-8')); pol = politica(amb); problemas = []; contrarios = {}
     for n, c in J['componentes'].items():
         comp = COMPONENTES[n]
         mudou = [a for a, h in c['arquivos'].items() if sha(os.path.join(d, a)) != h]
         if mudou: problemas.append(f'{n}: arquivos ausentes ou alterados depois do relatório: {", ".join(mudou)}')
         else: problemas += [f'{n}: {p}' for p in comp['sanidade'](d, pol)]
-        if c['recomendacao'] == 'MANTER': manter.append(n)
+        if c['recomendacao'] != 'TROCAR': contrarios.setdefault(c['recomendacao'], []).append(n)
     if problemas: raise SystemExit('Recusado (sanidade): ' + ' | '.join(problemas))
-    if manter and not contra: raise SystemExit(f'Recusado: o relatório recomenda MANTER ({", ".join(manter)}). Para promover assim mesmo, use --contra-recomendacao.')
+    if contrarios and not contra: raise SystemExit('Recusado: o relatório recomenda ' + '; '.join(f'{r} ({", ".join(ns)})' for r, ns in contrarios.items()) + '. Para promover assim mesmo, use --contra-recomendacao.')
     linhas = []; agora = dt.datetime.now().isoformat(timespec='seconds'); pasta = dict(src=amb.src, hist=amb.hist)
     for n, c in J['componentes'].items():
         comp = COMPONENTES[n]; vig = os.path.join(amb.src, comp['principal']); anterior = f'{comp["principal"]}:{sha(vig)}'
@@ -403,7 +411,7 @@ def promove(amb, data, responsavel, justificativa, contra=False):
             for onde, nome in destinos:
                 destino = os.path.join(pasta[onde], nome); os.makedirs(os.path.dirname(destino), exist_ok=True); shutil.copyfile(os.path.join(d, a), destino)
         linhas.append(dict(data_candidata=data, data_promocao=agora, componente=n, responsavel=responsavel.strip(), justificativa=justificativa.strip(), recomendacao_do_relatorio=c['recomendacao'],
-                           contra_recomendacao='sim' if c['recomendacao'] == 'MANTER' else 'não', hash_arquivos=';'.join(f'{a}:{h}' for a, h in c['arquivos'].items()), versao_anterior=anterior))
+                           contra_recomendacao='não' if c['recomendacao'] == 'TROCAR' else 'sim', hash_arquivos=';'.join(f'{a}:{h}' for a, h in c['arquivos'].items()), versao_anterior=anterior))
     pd.concat([le_log(amb), pd.DataFrame(linhas)], ignore_index=True)[COLUNAS_LOG].to_csv(amb.log, index=False, lineterminator='\n')
     print(f'candidata {data} promovida ({", ".join(J["componentes"])}); trilha em {amb.log}. Falta fazer o commit.')
     return linhas

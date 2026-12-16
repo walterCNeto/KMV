@@ -67,6 +67,26 @@ def test_promover_contra_manter_exige_opcao(repo):
     with pytest.raises(SystemExit, match='contra-recomendacao'): rc.promove(repo, '2026-01-20', 'Fulano', 'teste')
     assert _fotografia(repo) == antes
 
+def test_promover_contra_investigar_exige_opcao(repo):
+    f = os.path.join(repo.saida, '2026-01-20', 'relatorio.json'); J = json.load(open(f, encoding='utf-8'))
+    for c in J['componentes'].values(): c['recomendacao'] = 'INVESTIGAR'
+    json.dump(J, open(f, 'w', encoding='utf-8')); antes = _fotografia(repo)
+    with pytest.raises(SystemExit, match='INVESTIGAR.*contra-recomendacao'): rc.promove(repo, '2026-01-20', 'Fulano', 'teste')
+    assert _fotografia(repo) == antes
+    rc.promove(repo, '2026-01-20', 'Fulano', 'teste', contra=True)
+    assert (rc.le_log(repo).contra_recomendacao == 'sim').all()
+
+def test_criterio_fora_do_tempo_usa_candidata_sem_a_janela(tmp_path, monkeypatch):
+    usados = []; calibra = edf.calibra
+    monkeypatch.setattr(edf, 'calibra', lambda P, E, **k: (usados.append(pd.to_datetime(P.data).max()), calibra(P, E, **k))[1])
+    b = _quatro(tmp_path, [-6.0, -0.6])
+    fim_v = pd.Timestamp(json.load(open(os.path.join(str(tmp_path), 'src', 'edf_calibragem.json'), encoding='utf-8'))['periodo'][1])
+    assert usados[-1] <= fim_v < usados[-2]      # a final usa todos os dados; a do critério para no início da janela
+    T = b['resumo'].set_index('indicador'); C = b['criterios'].set_index('criterio')
+    nome = 'Brier na janela, fora do tempo (candidata sem a janela)'
+    assert C.valor['candidata melhora fora do tempo (Brier menor, AUC não pior)'] == pytest.approx(T.candidata[nome] - T.vigente[nome])
+    assert T.candidata[nome] != pytest.approx(T.candidata['Brier na janela'], abs=1e-12)
+
 def test_log_registra_hash_e_recomendacao(repo):
     d = os.path.join(repo.saida, '2026-01-20'); anterior = rc.sha(os.path.join(repo.src, 'edf_calibragem.json'))
     rc.promove(repo, '2026-01-20', 'Fulano', 'teste', contra=True)
