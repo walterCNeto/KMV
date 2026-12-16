@@ -9,7 +9,7 @@ from scipy.stats import norm
 AQUI = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(AQUI))
 SINTETICA = os.path.join(AQUI, 'carteira_sintetica.csv')
-PIORA_GRAUS = 3
+PIORA_GRAUS = 2
 EDF_ESTAGIO2 = 0.06
 CENARIOS = {'base': (0.0, 0.60), 'otimista': (-0.25, 0.20), 'adverso': (0.40, 0.20)}      # (δ em probit, peso)
 COLUNAS = ['contrato', 'cnpj', 'saldo', 'taxa', 'indexador', 'sistema', 'periodicidade_meses', 'vencimento', 'garantia', 'data_originacao', 'grau_originacao']
