@@ -5,7 +5,7 @@
 `candidata` reconstrói o painel (mesma lógica do run_painel.py), reestima a calibragem DD→EDF (edf.calibra), a escala de rating (migracao.py) e o α/β da PD implícita de mercado (spread_qp,
 em janela do histórico ANBIMA) e grava tudo em saida/recalibragem/<data>/,
 com relatorio.json e relatorio.xlsx (vigente × candidata e recomendação MANTER | TROCAR | INVESTIGAR, limiares em src/recalibragem_politica.csv). `promove` copia os candidatos dos
-componentes escolhidos para src/ e saida/historico/ e registra a trilha em src/recalibragens_log.csv.
+componentes escolhidos (EDF e escala só juntas) para src/ e saida/historico/ e registra a trilha em src/recalibragens_log.csv.
 Componentes: cada um (COMPONENTES) diz que arquivos gera, para onde vão na promoção, como é gerado, sua sanidade e a que bloco de avaliação (BLOCOS) pertence. Um componente novo
 é uma entrada em cada dicionário. Um componente sem insumos (`disponivel`) fica fora da candidata."""
 import argparse, dataclasses, datetime as dt, glob, hashlib, json, os, re, shutil, sys
@@ -19,6 +19,8 @@ from aplicacoes import calibra_spread as cs
 
 COLUNAS_LOG = ['data_candidata', 'data_promocao', 'componente', 'responsavel', 'justificativa', 'recomendacao_do_relatorio', 'contra_recomendacao', 'hash_arquivos', 'versao_anterior']
 APELIDOS = {'edf': 'edf', 'escala': 'escala_rating', 'escala_rating': 'escala_rating', 'spread_qp': 'spread_qp'}      # nome na linha de comando -> componente
+JUNTOS = ('edf', 'escala_rating')      # a PD por rating é calibrada sobre a EDF que gera os ratings
+AVISO_JUNTOS = 'EDF e escala são promovidas juntas'
 MARCOS = ((1, 15), (4, 15), (7, 15), (10, 15))      # a primeira rodada depois de cada um gera a candidata
 
 class Ambiente:
@@ -151,6 +153,9 @@ def jeffreys(k, n, nivel=0.95):
     a = (1 - nivel) / 2
     return (0.0 if k == 0 else float(beta.ppf(a, k + 0.5, n - k + 0.5))), (1.0 if k == n else float(beta.ppf(1 - a, k + 0.5, n - k + 0.5)))
 
+def log_loss(y, p):
+    y = np.asarray(y, float); p = np.clip(np.asarray(p, float), 1e-12, 1 - 1e-12); return float(-np.mean(y * np.log(p) + (1 - y) * np.log1p(-p)))
+
 def teste_calibragem(y, p, grau, pd_grau, nivel):
     """Binomial por rating (PD do rating × taxa observada) e total (EDF média × taxa): reprova a PD fora do intervalo de Jeffreys. pd_grau: Série rating -> PD."""
     X = pd.DataFrame(dict(y=np.asarray(y, float), p=np.asarray(p, float), grau=np.asarray(grau)))
@@ -231,7 +236,8 @@ def avalia_pd(ctx):
     H = A[A.data >= h0]; Jt, _ = edf.calibra(P[pd.to_datetime(P.data) < h0], ctx['E'], data_estimacao=data)
     ho = {}
     for k, cal in (('vigente', Jv), ('teste', Jt)):
-        p = _eds(cal, H.DD); ho[k] = dict(auc=mz.auc(H.y.values.astype(bool), p) if 0 < H.y.sum() < len(H) else float('nan'), brier=edf.brier(H.y.values, p))
+        p = _eds(cal, H.DD); ho[k] = dict(brier=edf.brier(H.y.values, p), log_loss=log_loss(H.y.values, p), edf_media=float(np.mean(p)),
+                                     p_binomial=float(binomtest(int(H.y.sum()), len(H), float(np.mean(p))).pvalue))
     favorece = bool(fim_v >= h0)      # a vigente foi treinada em parte do holdout: para ela a avaliação não é fora do tempo
     periodo_ho = f'{h0:%Y-%m-%d} a {h1:%Y-%m-%d}'
     # defaults que entram nos rótulos da candidata e não entravam nos da vigente
@@ -265,16 +271,19 @@ def avalia_pd(ctx):
         c1 = crit(f'{k}: calibragem total (binomial, Jeffreys)', None if tot.empty else float(tot.taxa_observada.iloc[0]), 'sem dados' if tot.empty else f'PD {tot.PD.iloc[0]:.4f} em [{tot.jeffreys_inf.iloc[0]:.4f}; {tot.jeffreys_sup.iloc[0]:.4f}]',
                   None if tot.empty else bool(tot.passou.iloc[0]))
         c2 = crit(f'{k}: ratings reprovados (binomial, Jeffreys)', None if tot.empty else rep, f'<= {int(pol["graus_reprovados_maximo"])}', None if tot.empty else rep <= pol['graus_reprovados_maximo'])
-        a = lado[k]['auc']; piso = max(pol['auc_minima'], ref_auc - pol['auc_queda_maxima'])
-        c3 = crit(f'{k}: AUC na janela', a, f'>= {pol["auc_minima"]:.2f} e queda <= {pol["auc_queda_maxima"]:.2f} contra {ref_auc:.3f} (>= {piso:.3f})', None if np.isnan(a) else bool(a >= piso))
+        c3 = None
+        if k == 'vigente':      # adequação da vigente; a AUC não compara versões (com o DD como única variável, as duas ordenam igual)
+            a = lado[k]['auc']; piso = max(pol['auc_minima'], ref_auc - pol['auc_queda_maxima'])
+            c3 = crit(f'{k}: AUC na janela', a, f'>= {pol["auc_minima"]:.2f} e queda <= {pol["auc_queda_maxima"]:.2f} contra {ref_auc:.3f} (>= {piso:.3f})', None if np.isnan(a) else bool(a >= piso))
         falha[k] = any(x is False for x in (c1, c2, c3))
     crit('PSI do DD (janela × desenvolvimento) [informativo]', ps, f'atenção > {pol["psi_atencao"]:.2f}; relevante > {pol["psi_critico"]:.2f}', None,
          'sem dados' if ps is None else 'falhou' if ps > pol['psi_critico'] else 'atenção' if ps > pol['psi_atencao'] else 'passou')
-    bv, bt, av, at = (ho['vigente']['brier'], ho['teste']['brier'], ho['vigente']['auc'], ho['teste']['auc'])
-    melhora = None if np.isnan(av) or np.isnan(at) else bool(bt < bv and at >= av - pol['auc_tolerancia_melhora'])
-    crit('candidata melhora fora do tempo (Brier menor, AUC não pior)', None if melhora is None else bt - bv,
-         f'ΔBrier < 0 e ΔAUC >= -{pol["auc_tolerancia_melhora"]} no holdout {periodo_ho}' + ('; comparação favorece a vigente' if favorece else ''), melhora,
-         None if melhora is None else 'sim' if melhora else 'não')
+    nota = f'no holdout {periodo_ho}' + ('; comparação favorece a vigente' if favorece else '')
+    menor = []
+    for c, n in (('brier', 'Brier'), ('log_loss', 'log-loss')):
+        dif = ho['teste'][c] - ho['vigente'][c]; menor.append(bool(dif < 0)); crit(f'holdout: Δ {n} (candidata de teste − vigente)', dif, f'< 0 {nota}', menor[-1])
+    melhora = all(menor)
+    crit('candidata melhora fora do tempo (Brier e log-loss menores)', None, f'as duas diferenças < 0 {nota}', melhora, 'sim' if melhora else 'não')
     mA, mc = Jv['modelos']['A'], Jc['modelos']['A']; wald = abs(mc['coef'][1] - mA['coef'][1]) / mA['erro_padrao'][1]
     signif = bool(wald > pol['wald_b_critico']); crit('mudança significativa: |Δb|/EP', float(wald), f'> {pol["wald_b_critico"]:.2f}', signif, 'sim' if signif else 'não')
     mats = []
@@ -299,8 +308,9 @@ def avalia_pd(ctx):
     linha('holdout (últimos trimestres completos)', lambda k, J: periodo_ho)
     linha('observações e defaults no holdout', lambda k, J: f'{len(H)} e {int(H.y.sum())}')
     linha('observações no treino da versão avaliada no holdout', lambda k, J: J['n'] if k == 'vigente' else Jt['n'])
-    for c, n in (('auc', 'AUC no holdout'), ('brier', 'Brier no holdout')):
-        linha(f'{n} (vigente × candidata de teste)', lambda k, J, c=c: None if np.isnan(ho['vigente' if k == 'vigente' else 'teste'][c]) else ho['vigente' if k == 'vigente' else 'teste'][c])
+    for c, n in (('brier', 'Brier no holdout'), ('log_loss', 'log-loss no holdout'), ('edf_media', 'EDF média no holdout'), ('p_binomial', 'p-valor binomial (EDF média × taxa observada)')):
+        linha(f'{n} (vigente × candidata de teste)', lambda k, J, c=c: ho['vigente' if k == 'vigente' else 'teste'][c])
+    linha('taxa observada de default no holdout', lambda k, J: float(H.y.mean()))
     linha('comparação no holdout', lambda k, J: ('comparação favorece a vigente' if favorece else 'fora da amostra') if k == 'vigente' else 'fora da amostra')
     linha(f'EDF mediana (rodada {dr})', lambda k, J: med_v if k == 'vigente' else med_c)
     linha('provisão da base simulada (R$)', lambda k, J: prov[0] if k == 'vigente' else prov[1])
@@ -409,6 +419,8 @@ def promove(amb, data, responsavel, justificativa, contra=False, componentes=Non
     if not componentes: raise SystemExit(f'Recusado: informe --componente (repetível). Componentes da candidata {data}: {lista}.')
     pedidos = list(dict.fromkeys(APELIDOS.get(n, n) for n in componentes)); fora = [n for n in pedidos if n not in J['componentes']]
     if fora: raise SystemExit(f'Recusado: a candidata {data} não tem {", ".join(fora)}. Componentes: {lista}.')
+    if 0 < len(set(JUNTOS) & set(pedidos)) < len(JUNTOS):
+        raise SystemExit(f'Recusado: {AVISO_JUNTOS} (--componente edf --componente escala, da mesma candidata): a PD por rating é calibrada sobre a EDF que gera os ratings.')
     escolhidos = {n: J['componentes'][n] for n in pedidos}
     for n, c in escolhidos.items():
         comp = COMPONENTES[n]
@@ -462,6 +474,7 @@ def status(amb, hoje=None):
         pend += [f'candidata {C[-1]}, {n}: {p}' for n, c in J['componentes'].items() for p in c['sanidade']]
     else: print('última candidata: nenhuma')
     if devida(amb, hoje): pend.append(f'gerar a candidata do marco {marco_anterior(hoje)}')
+    print(f'{AVISO_JUNTOS} (--componente edf --componente escala); spread_qp é independente.')
     print('pendências: ' + ('; '.join(pend) if pend else 'nenhuma'))
     return pend
 
@@ -471,7 +484,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description='Recalibragem com aprovação'); sub = ap.add_subparsers(dest='cmd', required=True)
     c = sub.add_parser('candidata'); c.add_argument('--data'); c.add_argument('--se-devida', action='store_true'); c.add_argument('--nproc', type=int, default=min(4, os.cpu_count() or 1))
     p = sub.add_parser('promove'); p.add_argument('data'); p.add_argument('--responsavel'); p.add_argument('--justificativa'); p.add_argument('--contra-recomendacao', action='store_true')
-    p.add_argument('--componente', action='append', choices=['edf', 'escala', 'spread_qp'], help='repetível')
+    p.add_argument('--componente', action='append', choices=['edf', 'escala', 'spread_qp'], help='repetível; edf e escala só juntas')
     sub.add_parser('status')
     a = ap.parse_args(argv); amb = Ambiente()
     if a.cmd == 'candidata':

@@ -78,7 +78,8 @@ def test_promover_contra_investigar_exige_opcao(repo):
     rc.promove(repo, '2026-01-20', 'Fulano', 'teste', contra=True, componentes=TODOS)
     assert (rc.le_log(repo).contra_recomendacao == 'sim').all()
 
-NOME_CRIT = 'candidata melhora fora do tempo (Brier menor, AUC não pior)'
+NOME_CRIT = 'candidata melhora fora do tempo (Brier e log-loss menores)'
+DELTAS = [f'holdout: Δ {n} (candidata de teste − vigente)' for n in ('Brier', 'log-loss')]
 
 def test_holdout_usa_os_ultimos_n_trimestres(tmp_path, monkeypatch):
     usados = []; calibra = edf.calibra
@@ -88,17 +89,27 @@ def test_holdout_usa_os_ultimos_n_trimestres(tmp_path, monkeypatch):
     assert usados[-1] == pd.Timestamp('2023-12-31') and usados[-2] == pd.Timestamp('2024-12-31')      # teste para antes do holdout; a final usa tudo
     T = b['resumo'].set_index('indicador'); C = b['criterios'].set_index('criterio')
     assert T.candidata['observações e defaults no holdout'].startswith('1200 e ')      # 4 trimestres x 300 companhias
-    nome = 'Brier no holdout (vigente × candidata de teste)'
-    assert C.valor[NOME_CRIT] == pytest.approx(T.candidata[nome] - T.vigente[nome]) and C.resultado[NOME_CRIT] == 'sim'
+    for delta, nome in zip(DELTAS, ('Brier', 'log-loss')):
+        linha = f'{nome} no holdout (vigente × candidata de teste)'
+        assert C.valor[delta] == pytest.approx(T.candidata[linha] - T.vigente[linha]) and C.valor[delta] < 0
+    assert C.resultado[NOME_CRIT] == 'sim'
+    taxa = T.vigente['taxa observada de default no holdout']
+    for lado in (T.vigente, T.candidata):
+        assert 0 < lado['EDF média no holdout (vigente × candidata de teste)'] < 1 and 0 <= lado['p-valor binomial (EDF média × taxa observada) (vigente × candidata de teste)'] <= 1
+    assert 0 < taxa < 1
     assert 'favorece a vigente' not in C.limiar[NOME_CRIT] and not any('favorece a vigente' in a for a in b['avisos'])
 
 def test_vigente_que_cobre_o_holdout_e_marcada(modelo):
     b = modelo[3]['blocos']['pd']; C = pd.DataFrame(b['criterios']).set_index('criterio'); T = pd.DataFrame(b['resumo']).set_index('indicador')
     assert b['extras']['favorece_vigente'] and 'comparação favorece a vigente' in C.limiar[NOME_CRIT]
     assert T.vigente['comparação no holdout'] == 'comparação favorece a vigente' and any(a.startswith('Comparação favorece a vigente') for a in b['avisos'])
-    d_brier = T.candidata['Brier no holdout (vigente × candidata de teste)'] - T.vigente['Brier no holdout (vigente × candidata de teste)']
-    d_auc = T.candidata['AUC no holdout (vigente × candidata de teste)'] - T.vigente['AUC no holdout (vigente × candidata de teste)']
-    assert C.resultado[NOME_CRIT] == ('sim' if d_brier < 0 and d_auc >= -POL['auc_tolerancia_melhora'] else 'não')      # só passa se vencer mesmo assim
+    assert C.resultado[NOME_CRIT] == ('sim' if all(C.valor[d] < 0 for d in DELTAS) else 'não')      # só passa se vencer mesmo assim
+
+def test_criterio_fora_do_tempo_nao_usa_auc(tmp_path, monkeypatch):
+    monkeypatch.setattr(rc.mz, 'auc', lambda y, p: 0.5)      # AUC ruim não muda a comparação entre versões
+    b = _quatro(tmp_path, [-6.0, -0.6]); C = b['criterios'].set_index('criterio')
+    assert C.resultado[NOME_CRIT] == 'sim' and not any('AUC' in i for i in b['resumo'].indicador if 'holdout' in i)
+    assert 'vigente: AUC na janela' in C.index and 'candidata: AUC na janela' not in C.index and C.resultado['vigente: AUC na janela'] == 'falhou'
 
 def test_promove_sem_componente_recusa_e_lista(repo):
     antes = _fotografia(repo)
@@ -106,23 +117,27 @@ def test_promove_sem_componente_recusa_e_lista(repo):
     with pytest.raises(SystemExit, match='não tem spread_qp'): rc.promove(repo, '2026-01-20', 'Fulano', 'teste', contra=True, componentes=['spread_qp'])
     assert _fotografia(repo) == antes
 
-@pytest.mark.parametrize('qual,nome,arquivo', [('edf', 'edf', 'edf_calibragem.json'), ('escala', 'escala_rating', 'escala_mestra.csv')])
-def test_promover_um_componente_nao_toca_os_outros(repo, qual, nome, arquivo):
-    antes = _fotografia(repo); rc.promove(repo, '2026-01-20', 'Fulano', 'teste', contra=True, componentes=[qual]); depois = _fotografia(repo)
+@pytest.mark.parametrize('sozinho', ['edf', 'escala'])
+def test_edf_e_escala_so_juntas(repo, sozinho):
+    antes = _fotografia(repo)
+    with pytest.raises(SystemExit, match='promovidas juntas.*PD por rating'): rc.promove(repo, '2026-01-20', 'Fulano', 'teste', contra=True, componentes=[sozinho])
+    assert _fotografia(repo) == antes
+
+def test_promover_o_par_registra_log_por_componente(repo):
+    antes = _fotografia(repo); rc.promove(repo, '2026-01-20', 'Fulano', 'teste', contra=True, componentes=TODOS); depois = _fotografia(repo)
     mudou = {f.replace(os.sep, '/') for f in set(antes) | set(depois) if antes.get(f) != depois.get(f)}
-    proprios = {f'{"src" if onde == "src" else "saida/historico"}/{destino}' for ds in rc.COMPONENTES[nome]['arquivos'].values() for onde, destino in ds}
-    assert f'src/{arquivo}' in mudou and mudou <= proprios | {'src/recalibragens_log.csv'}
-    L = rc.le_log(repo)
-    assert list(L.componente) == [nome] and arquivo in L.hash_arquivos[0] and arquivo in L.versao_anterior[0] and L.recomendacao_do_relatorio[0] == 'MANTER'
+    proprios = {f'{"src" if onde == "src" else "saida/historico"}/{destino}' for n in rc.JUNTOS for ds in rc.COMPONENTES[n]['arquivos'].values() for onde, destino in ds}
+    assert {'src/edf_calibragem.json', 'src/escala_mestra.csv'} <= mudou and mudou <= proprios | {'src/recalibragens_log.csv'}
+    L = rc.le_log(repo).set_index('componente')
+    for n, arquivo in (('edf', 'edf_calibragem.json'), ('escala_rating', 'escala_mestra.csv')): assert arquivo in L.hash_arquivos[n] and arquivo in L.versao_anterior[n]
 
 def test_contra_recomendacao_vale_por_componente(repo):
     f = os.path.join(repo.saida, '2026-01-20', 'relatorio.json'); J = json.load(open(f, encoding='utf-8')); J['componentes']['edf']['recomendacao'] = 'TROCAR'
     json.dump(J, open(f, 'w', encoding='utf-8'))
     with pytest.raises(SystemExit, match=r'MANTER \(escala_rating\)'): rc.promove(repo, '2026-01-20', 'Fulano', 'teste', componentes=TODOS)
     assert not len(rc.le_log(repo))
-    rc.promove(repo, '2026-01-20', 'Fulano', 'teste', componentes=['edf']); rc.promove(repo, '2026-01-20', 'Beltrano', 'outro', contra=True, componentes=['escala'])
-    L = rc.le_log(repo).set_index('componente')
-    assert L.contra_recomendacao.to_dict() == {'edf': 'não', 'escala_rating': 'sim'} and L.responsavel.to_dict() == {'edf': 'Fulano', 'escala_rating': 'Beltrano'}
+    rc.promove(repo, '2026-01-20', 'Fulano', 'teste', contra=True, componentes=TODOS)
+    assert rc.le_log(repo).set_index('componente').contra_recomendacao.to_dict() == {'edf': 'não', 'escala_rating': 'sim'}
 
 def test_secao_do_app_sem_candidata(tmp_path):
     from streamlit.testing.v1 import AppTest
@@ -188,7 +203,7 @@ def test_avaliacao_na_janela_vigente_descalibrada(tmp_path):
     b = _quatro(tmp_path, [-6.0, -0.6]); C = b['criterios'].set_index('criterio')      # vigente prevê muito menos default do que ocorre
     assert b['extras']['defaults_novos'] >= 10
     assert C.resultado['vigente: calibragem total (binomial, Jeffreys)'] == 'falhou'
-    assert C.resultado['candidata melhora fora do tempo (Brier menor, AUC não pior)'] == 'sim' and b['recomendacao'] in ('TROCAR', 'INVESTIGAR')
+    assert C.resultado[NOME_CRIT] == 'sim' and b['recomendacao'] in ('TROCAR', 'INVESTIGAR')
 
 def test_jeffreys_e_psi():
     lo, hi = rc.jeffreys(0, 100); assert lo == 0 and 0 < hi < 0.03

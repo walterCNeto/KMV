@@ -18,7 +18,7 @@ def _tabela(linhas, colunas):
 def secao(amb):
     st.subheader('Recalibragem periódica')
     st.caption('A promoção é manual: nada aqui muda o modelo. A candidata é gerada depois de 15/01, 15/04, 15/07 e 15/10 e só passa a valer com '
-               '`python src/recalibragem.py promove AAAA-MM-DD --componente {edf,escala,spread_qp} --responsavel X --justificativa "..."` (um `--componente` por item; com recomendação MANTER ou INVESTIGAR, também `--contra-recomendacao`).')
+               '`python src/recalibragem.py promove AAAA-MM-DD --componente {edf,escala,spread_qp} --responsavel X --justificativa "..."` (um `--componente` por item; **EDF e escala são promovidas juntas**, porque a PD por rating é calibrada sobre a EDF que gera os ratings; o spread é independente; com recomendação MANTER ou INVESTIGAR, também `--contra-recomendacao`).')
     st.markdown('**Versão vigente de cada componente**')
     V = [dict(x, componente=NOMES.get(x['componente'], x['componente'])) for x in rc.versoes_vigentes(amb)]
     _tabela(V, dict(componente='Componente', estimada_em='Estimada em', promovida_em='Promovida em', responsavel='Responsável', justificativa='Justificativa ou origem', alpha='α', beta='β'))
