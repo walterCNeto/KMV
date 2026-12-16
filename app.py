@@ -5,7 +5,7 @@ from scipy.stats import norm, rankdata
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 HIST = os.path.join(BASE, 'saida', 'historico')
-st.set_page_config(page_title='KMV B3', layout='wide')
+st.set_page_config(page_title='Risco de Crédito — Mercado', layout='wide')
 
 sys.path.insert(0, os.path.join(BASE, 'src'))
 import qualidade  # rodada degradada (src/qualidade.py)
@@ -251,7 +251,7 @@ def _xlsx_analitico(data):
     return exporta_analitico.xlsx_bytes(HIST, data)
 
 c_tit, c_xls, c_pdf = st.columns([3, 1, 1], vertical_alignment='center')
-c_tit.title('Merton / KMV — companhias abertas da B3')
+c_tit.title('Risco de Crédito — Visão de Mercado'); c_tit.caption('Merton/KMV · companhias abertas e emissores de dívida da B3')
 if datas and os.path.exists(os.path.join(HIST, f'marcacao_{datas[-1]}.csv')):
     try:                                                                  # falha na planilha do topo não pode derrubar o app
         _xl = _xlsx_analitico(datas[-1])
