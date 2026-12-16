@@ -1,0 +1,2 @@
+# candidatas de recalibragem: byte a byte, porque o promove confere o hash dos arquivos
+saida/recalibragem/** -text
