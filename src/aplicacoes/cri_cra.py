@@ -21,6 +21,7 @@ def le(texto):
                             serie=col('S'), emissao=col('Emiss'), papel=col('C'), vencimento=pd.to_datetime(col('Vencimento'), format='%d/%m/%Y', errors='coerce'),
                             indice=col('ndice') if any(c.startswith('ndice') for c in d.columns) else col(next(c for c in d.columns if 'ndice' in c)),
                             taxa_indicativa=col('Taxa Indicativa').map(db.numero), pu=col('PU').map(db.numero), pct_par=col('% PU').map(db.numero), duration_anos=col('Duration').map(db.numero) / 252))
+    v = out.vencimento; out['vencimento'] = v.where(v < pd.Timestamp.max.floor('D')).astype('datetime64[ns]')      # 31/12/9999 (sem vencimento) fica vazio
     out['indexador'] = out.indice.map(db.indexador)
     return out.dropna(subset=['data']).reset_index(drop=True)
 

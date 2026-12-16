@@ -94,7 +94,8 @@ B = B.merge(C, on=['cnpj', 'dt_bal', 'doc'], how='left')
 # fallback: composição mais recente disponível
 Cl = C.sort_values('dt_bal').drop_duplicates('cnpj', keep='last').set_index('cnpj')
 m = B.qt_on.isna()
-B.loc[m, 'qt_on'] = B.loc[m, 'cnpj'].map(Cl.qt_on); B.loc[m, 'qt_pn'] = B.loc[m, 'cnpj'].map(Cl.qt_pn)
+if m.any():     # pandas 3 recusa atribuir uma seleção vazia (dtype str) em coluna numérica
+    B.loc[m, 'qt_on'] = B.loc[m, 'cnpj'].map(Cl.qt_on); B.loc[m, 'qt_pn'] = B.loc[m, 'cnpj'].map(Cl.qt_pn)
 
 emp = tk.groupby('cnpj').agg(nome_fca=('Nome_Empresarial', 'first'), tickers=('ticker', lambda s: ','.join(sorted(s)))).reset_index()
 emp = emp.merge(cad, on='cnpj', how='left')
