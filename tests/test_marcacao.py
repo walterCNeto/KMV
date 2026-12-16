@@ -654,3 +654,22 @@ def test_ordem_das_fontes_primarias():
     assert r['degrau'] == '1' and r['spread_bps'] == pytest.approx(220.0)      # sem indicativa, os negócios
     with pytest.raises(ValueError): mc.hierarquia(alvo, neg, T, REF, ordem_fontes='outra')
     assert 'indicativa_primeiro' in mc.laudo(dict(papel='X', tipo='debênture', data='2026-12-11', classe='tributado', ordem_fontes='indicativa_primeiro'))
+
+# ------------------------------------------------------------------ overrides e laudo diário
+def test_override_exige_trilha_e_o_laudo_diario_registra(tmp_path):
+    from aplicacoes import laudo_diario as ld
+    f = tmp_path / 'ov.csv'; f.write_text('papel,data,pu,responsavel,justificativa\nX,2026-12-11,990,walter,ajuste\nX,2026-12-10,980,walter,outro dia\n', encoding='utf-8')
+    O = ld.le_overrides('2026-12-11', str(f)); assert O.pu.tolist() == [990.0]
+    f.write_text('papel,data,pu,responsavel,justificativa\nX,2026-12-11,990,walter,\n', encoding='utf-8')
+    with pytest.raises(ValueError): ld.le_overrides('2026-12-11', str(f))
+    F = fluxo('PRE', c=0.13); alvo = _alvo_marca(raiz='1', setor='x', grau='G1', tipo='debênture', emissor='E', vencimento='11/12/2030', flags=[], evento='', em_default=False, s_emissor=np.nan, s_comp=np.nan,
+                                                 s_modelo=np.nan, n_emissor=0, n_comp=0, resgate_antecipado=True)
+    P = pd.DataFrame([dict(alvo, flags='')])
+    M = mr.marca_todos(P.assign(flags=[[]]), {'X': F}, _neg([]).assign(papel=[]), _tabela(), '2026-12-11', curva()).assign(ordem_fontes='negocios_primeiro')
+    M = ld.aplica_overrides(M, O, {'X': F}, curva())
+    r = M.iloc[0]
+    assert r.pu == 990 and r.pu_sem_override == 1000 and r.nivel_cpc46 == 3 and r.pct_par == pytest.approx(99)
+    destino = ld.grava(str(tmp_path), '2026-12-11', M, P, None, dict(ordem_fontes='negocios_primeiro'))
+    X = pd.read_excel(destino, sheet_name=None)
+    assert destino.endswith('laudo_2026-12-11.xlsx') and set(X) == {'Laudo', 'Comparaveis', 'Negocios', 'Overrides', 'Parametros'}
+    assert X['Laudo'].override_justificativa[0] == 'ajuste' and 'teto_resgate' in X['Laudo'].alertas[0] and X['Overrides'].override_responsavel[0] == 'walter'

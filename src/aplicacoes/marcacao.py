@@ -645,6 +645,7 @@ def laudo(x, backtest_1b=None):
          f'  preço de modelo {v("pu_modelo")} · diferença {v("dif_modelo_pu")} em PU ({v("dif_modelo_bps", 1)} bps de spread)']
     if isinstance(x.get('default_evento'), str) and x['default_evento']: L.append(f'  default (D) por: {x["default_evento"]}')
     if x.get('teto_resgate') == True: L.append(f'  teto_resgate: resgate antecipado facultativo (SND); PU {v("pu")} limitado ao PU de resgate (PU do critério {v("pu_sem_teto")})')
+    if x.get('override') == True: L.append(f'  OVERRIDE de {x.get("override_responsavel")} em {x.get("override_data")}: {x.get("override_justificativa")} (PU do critério {v("pu_sem_override")})')
     if x.get('iminencia_default') == True: L.append(f'  iminencia_default: {x.get("iminencia_motivo")}; fator sugerido (PD de 12 meses) {v("fator_sugerido", 4)}, para revisão')
     if x.get('degrau') == '6g': L.append(f'  AVISO 6g: {AVISO_6G}')
     if x.get('alerta_snd') == True: L.append(f'  ALERTA SND: {x.get("alerta_snd_evento")}')

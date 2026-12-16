@@ -4,7 +4,7 @@
   backtest_hierarquia_<data>.csv, backtest_hierarquia_resumo_<data>.csv e backtest_intragrupo_<data>.csv; e src/aplicacoes/tolerancias_marcacao.csv."""
 import json, os, unicodedata, zipfile
 import numpy as np, pandas as pd
-from aplicacoes import calibra_spread as cal, consistencia as cons, cri_cra, debentures as db, juros, marcacao as mc, preco
+from aplicacoes import calibra_spread as cal, consistencia as cons, cri_cra, debentures as db, juros, laudo_diario, marcacao as mc, preco
 
 JANELA_NEGOCIOS = 20      # dias úteis convertidos em spread (teto do n da calculadora)
 NOMINAL_SEM_VNA = 1000.0
@@ -444,7 +444,7 @@ def excecoes_cadastro(M, N, data, n=mc.N_DIAS):
     c['pct_intragrupo'] = 100 * c.intra / c.volume.where(c.volume > 0)
     return c.drop(columns='intra').sort_values(['volume', 'papel'], ascending=[False, True]).reset_index(drop=True)
 
-def roda(base, hist, data, d, Rd, snd, agenda, dias, cri, N, E, r, lgd, z, C, porte, valor, cdi, ipca, tolerancias=mc.TOLERANCIAS, cadastro=None, eventos=None, pagos_default=None, universo=((), ()), tratamento_default='valor_justo', documentos_ipe=None, recuperacoes_path=mc.RECUPERACOES, ordem_fontes_primarias='negocios_primeiro'):
+def roda(base, hist, data, d, Rd, snd, agenda, dias, cri, N, E, r, lgd, z, C, porte, valor, cdi, ipca, tolerancias=mc.TOLERANCIAS, cadastro=None, eventos=None, pagos_default=None, universo=((), ()), tratamento_default='valor_justo', documentos_ipe=None, recuperacoes_path=mc.RECUPERACOES, ordem_fontes_primarias='negocios_primeiro', overrides_path=laudo_diario.OVERRIDES):
     """Tudo de uma data-base. agenda: com os eventos desde o início da janela de negócios. Devolve dict(marcacao, insumos, backtest, resumo, tolerancias, negocios)."""
     dia = dias[pd.Timestamp(data)]; curva = juros.flat_forward(dia['curva'])
     d_marca = pd.concat([d, db.monta(taxas_b3(snd, universo[0]), snd, curva, E)], ignore_index=True) if len(universo[0]) else d      # + debêntures só da B3
@@ -476,6 +476,7 @@ def roda(base, hist, data, d, Rd, snd, agenda, dias, cri, N, E, r, lgd, z, C, po
     mud = mudancas_premio(M0, M)
     out = lambda nome, ext: os.path.join(hist, f'{nome}_{data}.{ext}')
     M['ordem_fontes'] = ordem_fontes_primarias
+    M = laudo_diario.aplica_overrides(M, laudo_diario.le_overrides(data, overrides_path), fluxos, curva)
     M.to_csv(out('marcacao', 'csv'), index=False)
     RI = resumo_intra(BI); exc = excecoes_cadastro(M, coletados, data, n=JANELA_NEGOCIOS)
     PR.to_csv(out('premio_isencao', 'csv'), index=False); mud.to_csv(out('premio_isencao_mudancas', 'csv'), index=False)
@@ -483,6 +484,7 @@ def roda(base, hist, data, d, Rd, snd, agenda, dias, cri, N, E, r, lgd, z, C, po
     with open(out('laudos_marcacao', 'txt'), 'w', encoding='utf-8') as h:
         h.write('\n\n'.join([mc.resumo_laudos(M, intra, RI, exc, PR, int((mud.dif_pct_par.abs() > 0.5).sum()), JANELA_NEGOCIOS, ordem_fontes_primarias)] + [mc.laudo(x, RI) for x in M.to_dict('records')]) + '\n')
     RI.to_csv(out('backtest_intragrupo', 'csv'), index=False)
+    laudo_diario.grava(hist, data, M, P, N, dict(par, janela_dias=mc.N_DIAS, filtro_bps=mc.FILTRO_BP, min_negocios=mc.MIN_NEGOCIOS, overrides=int(M.override.sum())))
     P.assign(flags=['; '.join(v) for v in P['flags']]).to_parquet(out('marcacao_insumos', 'parquet'), index=False)
     F = pd.concat([v[['data', 't', 'saldo_antes', 'juros', 'amortizacao', 'total']].assign(papel=k) for k, v in fluxos.items()], ignore_index=True)
     F.to_parquet(out('marcacao_fluxos', 'parquet'), index=False)
