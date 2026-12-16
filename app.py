@@ -188,7 +188,8 @@ def calculadora_marcacao():
         if F is None or not len(F): st.warning('Papel sem fluxo de caixa: ' + str(alvo.get('flags') or 'sem cadastro'))
         else:
             f_pr = os.path.join(HIST, f'premio_isencao_{dm}.csv'); PR_ = pd.read_csv(f_pr) if os.path.exists(f_pr) else None      # prêmio de isenção da rodada
-            par_mc = dict(n=n_dias, filtro_bp=filtro, min_negocios=minimo, curva_spread=CS_, premios=PR_)
+            f_par = os.path.join(HIST, f'marcacao_parametros_{dm}.json'); par_run = json.load(open(f_par, encoding='utf-8')) if os.path.exists(f_par) else {}      # parâmetros da rodada
+            par_mc = dict(n=n_dias, filtro_bp=filtro, min_negocios=minimo, curva_spread=CS_, premios=PR_, **{k: par_run[k] for k in ('tratamento_default', 'ordem_fontes') if k in par_run})
             m = marc_mod.marca(alvo, F, curva, neg, T_, dm, **par_mc)
             nv = lambda v, d=3: '–' if v is None or not np.isfinite(v) else fmt.num(v, d)
             cartoes([('Taxa em % do DI', nv(m['taxa_pct_di']) + ('%' if np.isfinite(m['taxa_pct_di']) else ''), ''), (f'Taxa na forma do papel ({alvo["indexador"]})', nv(m['taxa_pct']), ''),

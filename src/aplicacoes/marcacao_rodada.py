@@ -334,12 +334,12 @@ def recuperacoes(P, N, data):
 BT_METODOS = {'emissor': '(a) mesmo emissor', 'comp_orig': '(b) comparáveis sem filtro', 'comp': '(b) comparáveis com filtro', 'modelo': '(c) modelo', 'comb': '(4) combinação b + c',
               'curva': '(6) curva de spread', 'curva_emissor': '(6) curva, sem o próprio emissor', 'hier': 'hierarquia a partir do degrau 3'}
 
-def base_curva(P, N, data):
+def base_curva(P, N, data, **par):
     """Papéis marcados nos degraus 1 a 3, inclusive o 2b (sem default nem evento extraordinário): a base da curva de spread do degrau 6."""
     G = {k: g for k, g in N.groupby('papel')}; vazia = mc.carrega_tolerancias(''); linhas = []
     for x in P.to_dict('records'):
         if x['em_default'] or x['evento'] or not isinstance(x['grupo'], str) or not x['duration'] > 0: continue
-        h = mc.hierarquia(x, G.get(x['papel']), vazia, data)
+        h = mc.hierarquia(x, G.get(x['papel']), vazia, data, **par)
         if h['degrau'] == '2b' and not np.isfinite(x['s_emissor']): continue      # o filtro do 2b sem curva do emissor usaria a própria curva do degrau 6
         if h['degrau'] in ('1', '2', '2b', '3') and np.isfinite(h['spread_bps']):
             linhas.append(dict({k: x[k] for k in ('papel', 'raiz', 'grupo', 'classe', 'grau', 'setor', 'duration')}, faixa_duration=mc.faixa_duration(x['duration']), spread_bps=h['spread_bps']))
@@ -402,7 +402,7 @@ COLUNAS = ['data', 'papel', 'tipo', 'emissor', 'cnpj', 'indexador', 'classe', 'v
            'dias_com_negocio', 'volume_janela', 'dias_extra', 'volume_extra', 'pct_intragrupo', 'celula_curva', 'n_celula', 'sem_vna',
            'n_comparaveis', 'n_emissor', 'dispersao_bps', 'spread_bps', 'filtro_2b', 'premio_isencao_bps', 'premio_nivel', 'default_origem', 'default_evento', 'alerta_snd', 'alerta_snd_evento', 'iminencia_default', 'iminencia_motivo', 'fator_sugerido', 'pd_12m', 'aviso_6g', 'emissao_implicita', 'emissao_cadastro', 'dif_emissao_pp', 'flag_emissao',
            'desvio_emissor_bps', 'p90_emissor_bps', 'flag_desvio_emissor', 'taxa_pct', 'taxa_pct_di', 'taxa_di_mais', 'pu', 'pu_par', 'pct_par', 'p90_bps', 'pu_min', 'pu_max', 'faixa_pu',
-           'pu_modelo', 'dif_modelo_pu', 'dif_modelo_bps', 'teto_resgate', 'pu_sem_teto', 'faixa_papeis', 'faixa_valor', 'flags']
+           'pu_modelo', 'dif_modelo_pu', 'dif_modelo_bps', 'teto_resgate', 'pu_sem_teto', 'ordem_fontes', 'faixa_papeis', 'faixa_valor', 'flags']
 
 def marca_todos(P, fluxos, N, T, data, curva, **par):
     G = {k: g for k, g in N.groupby('papel')}; linhas = []
@@ -444,7 +444,7 @@ def excecoes_cadastro(M, N, data, n=mc.N_DIAS):
     c['pct_intragrupo'] = 100 * c.intra / c.volume.where(c.volume > 0)
     return c.drop(columns='intra').sort_values(['volume', 'papel'], ascending=[False, True]).reset_index(drop=True)
 
-def roda(base, hist, data, d, Rd, snd, agenda, dias, cri, N, E, r, lgd, z, C, porte, valor, cdi, ipca, tolerancias=mc.TOLERANCIAS, cadastro=None, eventos=None, pagos_default=None, universo=((), ()), tratamento_default='valor_justo', documentos_ipe=None, recuperacoes_path=mc.RECUPERACOES):
+def roda(base, hist, data, d, Rd, snd, agenda, dias, cri, N, E, r, lgd, z, C, porte, valor, cdi, ipca, tolerancias=mc.TOLERANCIAS, cadastro=None, eventos=None, pagos_default=None, universo=((), ()), tratamento_default='valor_justo', documentos_ipe=None, recuperacoes_path=mc.RECUPERACOES, ordem_fontes_primarias='negocios_primeiro'):
     """Tudo de uma data-base. agenda: com os eventos desde o início da janela de negócios. Devolve dict(marcacao, insumos, backtest, resumo, tolerancias, negocios)."""
     dia = dias[pd.Timestamp(data)]; curva = juros.flat_forward(dia['curva'])
     d_marca = pd.concat([d, db.monta(taxas_b3(snd, universo[0]), snd, curva, E)], ignore_index=True) if len(universo[0]) else d      # + debêntures só da B3
@@ -464,23 +464,24 @@ def roda(base, hist, data, d, Rd, snd, agenda, dias, cri, N, E, r, lgd, z, C, po
     else: N, ind = pd.DataFrame(columns=['papel', 'data', 'spread_bps', 'volume', 'n_negocios']), pd.DataFrame(columns=['papel', 'data', 'spread_ind'])
     P = recuperacoes(P, N, data)
     BI = backtest_intragrupo(N, indicativas(P, dias, cri_hist), P, dias) if 'classe' in N else backtest_intragrupo(N.assign(classe=''), ind, P, dias)
-    CS = base_curva(P, N, data)
+    CS = base_curva(P, N, data, ordem_fontes=ordem_fontes_primarias)
     B, erros = backtest(P, d, E, r, lgd, z, porte, CS)
     T = mc.tabela_erros(pd.concat([erros, erros_negocios(N, ind, P)[erros.columns]], ignore_index=True))
     T.round(6).to_csv(tolerancias, index=False)
     PR = mc.premios_isencao(CS)
-    par = dict(tratamento_default=tratamento_default)
+    par = dict(tratamento_default=tratamento_default, ordem_fontes=ordem_fontes_primarias)
     M0 = marca_todos(P, fluxos, N, T, data, curva, curva_spread=CS, **par)                  # sem o prêmio (a base isenta de antes): só para medir o efeito
     M = marca_todos(P, fluxos, N, T, data, curva, curva_spread=CS, premios=PR, **par)
     with open(os.path.join(hist, f'marcacao_parametros_{data}.json'), 'w', encoding='utf-8') as h: json.dump(dict(data=data, **par), h, ensure_ascii=False, indent=1)
     mud = mudancas_premio(M0, M)
     out = lambda nome, ext: os.path.join(hist, f'{nome}_{data}.{ext}')
+    M['ordem_fontes'] = ordem_fontes_primarias
     M.to_csv(out('marcacao', 'csv'), index=False)
     RI = resumo_intra(BI); exc = excecoes_cadastro(M, coletados, data, n=JANELA_NEGOCIOS)
     PR.to_csv(out('premio_isencao', 'csv'), index=False); mud.to_csv(out('premio_isencao_mudancas', 'csv'), index=False)
     so_snd = M[M.default_origem == 'SND'][['papel', 'emissor', 'default_evento', 'volume_janela']]; so_snd.to_csv(out('default_snd_sem_ipe', 'csv'), index=False)
     with open(out('laudos_marcacao', 'txt'), 'w', encoding='utf-8') as h:
-        h.write('\n\n'.join([mc.resumo_laudos(M, intra, RI, exc, PR, int((mud.dif_pct_par.abs() > 0.5).sum()), JANELA_NEGOCIOS)] + [mc.laudo(x, RI) for x in M.to_dict('records')]) + '\n')
+        h.write('\n\n'.join([mc.resumo_laudos(M, intra, RI, exc, PR, int((mud.dif_pct_par.abs() > 0.5).sum()), JANELA_NEGOCIOS, ordem_fontes_primarias)] + [mc.laudo(x, RI) for x in M.to_dict('records')]) + '\n')
     RI.to_csv(out('backtest_intragrupo', 'csv'), index=False)
     P.assign(flags=['; '.join(v) for v in P['flags']]).to_parquet(out('marcacao_insumos', 'parquet'), index=False)
     F = pd.concat([v[['data', 't', 'saldo_antes', 'juros', 'amortizacao', 'total']].assign(papel=k) for k, v in fluxos.items()], ignore_index=True)

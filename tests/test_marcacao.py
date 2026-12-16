@@ -642,3 +642,15 @@ def test_iminencia_de_default():
                            assunto=['Companhia avalia pedido de recuperação judicial', 'Resultados do trimestre', 'Tutela cautelar antecedente', 'Estuda recuperação judicial'],
                            categorias=['', '', 'pre_rj', ''], terceiro=False))
     assert set(mc.rj_em_estudo(EV, REF)) == {'11111111', '33333333'}
+
+# ------------------------------------------------------------------ ordem das fontes primárias
+def test_ordem_das_fontes_primarias():
+    alvo = dict(spread_ind=200.0, s_emissor=220.0, s_comp=300.0, s_modelo=100.0, n_comp=7, classe='tributado', faixa_papeis='1', faixa_valor='sem ações')
+    neg = _neg([('2026-12-10', 210.0, 10.0, 2), ('2026-12-11', 230.0, 10.0, 1)]); T = _tabela()
+    assert mc.hierarquia(alvo, neg, T, REF)['degrau'] == '1'      # padrão: negócios primeiro
+    r = mc.hierarquia(alvo, neg, T, REF, ordem_fontes='indicativa_primeiro')
+    assert r['degrau'] == '2' and r['spread_bps'] == 200 and r['n_negocios'] == 0 and r['volume_janela'] == 20
+    r = mc.hierarquia(dict(alvo, spread_ind=np.nan), neg, T, REF, ordem_fontes='indicativa_primeiro')
+    assert r['degrau'] == '1' and r['spread_bps'] == pytest.approx(220.0)      # sem indicativa, os negócios
+    with pytest.raises(ValueError): mc.hierarquia(alvo, neg, T, REF, ordem_fontes='outra')
+    assert 'indicativa_primeiro' in mc.laudo(dict(papel='X', tipo='debênture', data='2026-12-11', classe='tributado', ordem_fontes='indicativa_primeiro'))

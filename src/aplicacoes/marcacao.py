@@ -27,6 +27,8 @@ MIN_VOLUME = 1_000_000.0    # ...e pelo menos este volume (R$) na janela, já se
 RECUPERACAO_PADRAO = 0.30   # fração do PU par para papel em default sem negócios na janela
 MIN_CELULA = 5              # papéis numa célula da curva de spread (degrau 6); abaixo disso, agrega
 TRATAMENTOS_DEFAULT = ('valor_justo', 'manual_mvj')      # critério D: valor justo (CPC 46) ou deságio de 100% até recuperação efetiva (Manual de MVJ)
+ORDENS_FONTES = ('negocios_primeiro', 'indicativa_primeiro')      # qual das fontes primárias vale primeiro: negócios do papel (1) ou indicativa ANBIMA (2)
+TEXTO_ORDEM = {'negocios_primeiro': '(1) negócios extragrupo → (2) indicativa ANBIMA → (2b) negócios intragrupo', 'indicativa_primeiro': '(2) indicativa ANBIMA → (1) negócios extragrupo → (2b) negócios intragrupo'}
 EDF_IMINENCIA = 0.20        # EDF (PD de 12 meses) a partir da qual o papel fora de default é sinalizado
 RECUPERACOES = os.path.join(AQUI, 'recuperacoes_default.csv')
 CAMPOS_RECUPERACAO = ['papel', 'data', 'pu_recuperado', 'responsavel', 'justificativa']
@@ -414,11 +416,12 @@ def nivel_cpc46(degrau, ativo=False, peso_modelo=0.0):
     if degrau == '4': return 3 if peso_modelo > 0 else 2
     return 3 if degrau in ('5', '6', '6g', 'D') else None
 
-def hierarquia(alvo, negocios, T, data, n=N_DIAS, filtro_bp=FILTRO_BP, min_negocios=MIN_NEGOCIOS, curva_spread=None, premios=None, tratamento_default='valor_justo'):
+def hierarquia(alvo, negocios, T, data, n=N_DIAS, filtro_bp=FILTRO_BP, min_negocios=MIN_NEGOCIOS, curva_spread=None, premios=None, tratamento_default='valor_justo', ordem_fontes='negocios_primeiro'):
     """alvo: dict(spread_ind, s_emissor, n_emissor, d_emissor, s_comp, n_comp, d_comp, s_modelo, classe, grupo, faixa_papeis, faixa_valor, em_default, pu_par), spreads em bps
     (nan = não disponível). negocios: DataFrame(data, spread_bps, volume, n_negocios[, pu_medio, quantidade, classe]) do papel. T: tabela de erros. curva_spread: base do degrau 6.
     Devolve degrau, nível CPC 46, método, spread, pesos, contagens, dispersão e p90."""
     if tratamento_default not in TRATAMENTOS_DEFAULT: raise ValueError(f'tratamento_default deve ser um de {TRATAMENTOS_DEFAULT}')
+    if ordem_fontes not in ORDENS_FONTES: raise ValueError(f'ordem_fontes_primarias deve ser um de {ORDENS_FONTES}')
     fin = lambda k: alvo.get(k) is not None and np.isfinite(alvo.get(k))
     r = dict(degrau='', nivel_cpc46=None, metodo=SEM_MARCACAO + 'sem negócios, indicativa, pares, modelo ou curva', spread_bps=np.nan, peso_comparaveis=np.nan, peso_modelo=np.nan,
              filtro_2b='', premio_isencao_bps=np.nan, premio_nivel='', n_negocios=0, dias_com_negocio=0, volume_janela=0.0, dias_extra=0, volume_extra=0.0, nivel_cpc46_com_intragrupo=None, pct_intragrupo=np.nan, n_comparaveis=int(alvo.get('n_comp') or 0), n_emissor=int(alvo.get('n_emissor') or 0),
@@ -470,7 +473,7 @@ def hierarquia(alvo, negocios, T, data, n=N_DIAS, filtro_bp=FILTRO_BP, min_negoc
     if janela is not None:
         todos = filtra_negocios(janela, alvo.get('spread_ind'), filtro_bp); volumes(todos)
         todos_ativo = agrega_negocios(todos)[2] >= min_negocios and mercado_ativo(r['dias_com_negocio'], r['volume_janela'], n)
-        pelos_negocios(do_grupo(janela, 'EXTRAGRUPO'), '1')
+        if ordem_fontes == 'negocios_primeiro' or not fin('spread_ind'): pelos_negocios(do_grupo(janela, 'EXTRAGRUPO'), '1')
     if not r['degrau']:
         if fin('spread_ind'): r.update(degrau='2', spread_bps=alvo['spread_ind'])
         elif janela is not None: pelos_negocios(do_grupo(janela, 'INTRAGRUPO'), '2b')
@@ -580,13 +583,13 @@ def justificativa_ordem(B, cls):
     s = [f'{nome} {x.mediana_abs_bp[p]:.1f}/{x.p90_abs_bp[p]:.1f}' for p, nome in ORDEM_1B if p in x.index]
     return f'{cls} (n={int(x.n.max())}): ' + ', '.join(s) if s else ''
 
-def resumo_laudos(M, intragrupo, backtest_1b=None, excecoes=None, premios=None, mudancas_premio=None, janela_excecoes=20):
+def resumo_laudos(M, intragrupo, backtest_1b=None, excecoes=None, premios=None, mudancas_premio=None, janela_excecoes=20, ordem_fontes='negocios_primeiro'):
     """Cabeçalho do arquivo de laudos: ordem do preço (tabela 1b), intragrupo por tipo, mudança de nível, sensibilidade do nível 1, exceções do cadastro e limitações.
     intragrupo: tabela tipo, volume, pct_intragrupo. excecoes: tabela papel, volume, pct_intragrupo dos CRI/CRA sem indexador."""
     n_b3 = int((M.metodo == FALTA_CADASTRO).sum()); M = M[M.metodo != FALTA_CADASTRO]      # o universo B3 sem cadastro é informativo (lista abaixo): fora do quadro e das coberturas
     d1 = M[M.degrau == '1']
     mud = M[M.nivel_cpc46.notna() & M.nivel_cpc46_com_intragrupo.notna() & (M.nivel_cpc46 != M.nivel_cpc46_com_intragrupo)]
-    L = ['RESUMO', '  Ordem do preço: (1) negócios extragrupo → (2) indicativa ANBIMA → (2b) negócios intragrupo.',
+    L = ['RESUMO', f'  Ordem do preço (ordem_fontes_primarias = {ordem_fontes}): {TEXTO_ORDEM[ordem_fontes]}.',
          '  Justificativa (backtest 1b: prever o negócio extragrupo do dia escondido; mediana/p90 do |erro| em bps, amostra comum):']
     L += [f'    {t}' for t in (justificativa_ordem(backtest_1b, c) for c in ('isento', 'tributado')) if t]
     L += ['  Volume negociado na janela por tipo e fração intragrupo (todos os negócios coletados):']
@@ -652,7 +655,9 @@ def laudo(x, backtest_1b=None):
     if pd.notna(x.get('desvio_emissor_bps')): L.append(f'  desvio da curva do emissor {v("desvio_emissor_bps", 1)} bps (p90 do critério 3: {v("p90_emissor_bps", 1)})' + (' · ACIMA DO P90' if x.get('flag_desvio_emissor') == True else ''))
     if isinstance(x.get('flags'), str) and x['flags']: L.append(f'  observações: {x["flags"]}')
     t = justificativa_ordem(backtest_1b, x['classe']) if x.get('degrau') in ('1', '2', '2b') else ''
-    if t: L.append(f'  ordem extragrupo → indicativa → intragrupo pelo backtest 1b, mediana/p90 em bps · {t}')
+    ordem = x.get('ordem_fontes') if x.get('ordem_fontes') in ORDENS_FONTES else 'negocios_primeiro'
+    L.append(f'  ordem das fontes primárias: {ordem} · {TEXTO_ORDEM[ordem]}')
+    if t: L.append(f'  backtest 1b das fontes, mediana/p90 em bps · {t}')
     if x.get('degrau') == '1':
         s = ', '.join(f'R$ {m / 1e6:g} mi → nível {1 if mercado_ativo(x.get("dias_extra") or 0, x.get("volume_extra") or 0.0, min_volume=m) else 2}' for m in VOLUMES_SENSIBILIDADE)
         L.append(f'  sensibilidade ao volume mínimo: {s}')

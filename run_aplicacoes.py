@@ -24,7 +24,7 @@ import fontes
 HIST = os.path.join(BASE, 'saida', 'historico')
 INDEXADORES = ('DI', 'IPCA', 'PRE')
 PD_IMPLICITA = 'PD implícita de mercado (convenção LGD)'
-PARAMETROS = dict(tratamento_default='valor_justo')      # parâmetros da marcação (linha de comando: --tratamento-default=manual_mvj)
+PARAMETROS = dict(tratamento_default='valor_justo', ordem_fontes_primarias='negocios_primeiro')      # parâmetros da marcação (linha de comando: --tratamento-default, --ordem-fontes-primarias)
 FORMAS = (('p', 'Q = P'), ('kappa', 'κ'), ('alpha', 'β = 1, α livre'), ('q', PD_IMPLICITA + ': α, β'))
 LGD_SENSIBILIDADE = (0.45, 0.60, 0.70)
 
@@ -279,5 +279,6 @@ if __name__ == '__main__':
     import argparse
     a = argparse.ArgumentParser(); a.add_argument('data', nargs='?')
     a.add_argument('--tratamento-default', choices=mc.TRATAMENTOS_DEFAULT, default=PARAMETROS['tratamento_default'])
-    a = a.parse_args(); PARAMETROS.update(tratamento_default=a.tratamento_default)
+    a.add_argument('--ordem-fontes-primarias', choices=mc.ORDENS_FONTES, default=PARAMETROS['ordem_fontes_primarias'])
+    a = a.parse_args(); PARAMETROS.update(tratamento_default=a.tratamento_default, ordem_fontes_primarias=a.ordem_fontes_primarias)
     main(a.data)
