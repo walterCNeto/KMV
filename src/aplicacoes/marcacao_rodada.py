@@ -345,7 +345,7 @@ def base_curva(P, N, data, **par):
             linhas.append(dict({k: x[k] for k in ('papel', 'raiz', 'grupo', 'classe', 'grau', 'setor', 'duration')}, faixa_duration=mc.faixa_duration(x['duration']), spread_bps=h['spread_bps']))
     return pd.DataFrame(linhas, columns=mc.COLUNAS_CURVA)
 
-def backtest(P, d, E, r, lgd, z, porte=None, curva_spread=None):
+def backtest(P, d, E, r, lgd, z, porte=None, curva_spread=None, fixo=None):
     """Leave-one-out a partir do degrau 3 (o próprio papel fica escondido: sem negócios e sem indicativa). (por papel, tabela de erros dos métodos).
     Os pesos da combinação de cada papel saem dos erros dos OUTROS emissores."""
     u = P[universo_mask(P)].copy()
@@ -354,7 +354,7 @@ def backtest(P, d, E, r, lgd, z, porte=None, curva_spread=None):
     alvo = alvo[alvo.cnpj_kmv.notna()][cols]
     base = d.copy(); base['cnpj_emissor'] = base.cnpj_emissor.fillna('')
     um = u.assign(cnpj_emissor=u.cnpj)
-    u['pred_modelo'] = cons.por_modelo(um.assign(raiz=um.raiz), base, E, r, lgd, z, porte, aplica_em=alvo)
+    u['pred_modelo'] = cons.por_modelo(um.assign(raiz=um.raiz), base, E, r, lgd, z, porte, aplica_em=alvo, fixo=fixo)
     U = P[universo_mask(P)]
     u['pred_emissor'] = [mc.mesmo_emissor(U, x)[0] for x in u.to_dict('records')]
     u['pred_comp'] = [mc.comparaveis(U, x)[0] for x in u.to_dict('records')]
@@ -465,14 +465,15 @@ def roda(base, hist, data, d, Rd, snd, agenda, dias, cri, N, E, r, lgd, z, C, po
     P = recuperacoes(P, N, data)
     BI = backtest_intragrupo(N, indicativas(P, dias, cri_hist), P, dias) if 'classe' in N else backtest_intragrupo(N.assign(classe=''), ind, P, dias)
     CS = base_curva(P, N, data, ordem_fontes=ordem_fontes_primarias)
-    B, erros = backtest(P, d, E, r, lgd, z, porte, CS)
+    qp = dict(modo_qp=C.get('modo_qp', 'diario'), alpha_qp=C['alpha'], beta_qp=C['beta'], calibragem_qp=C.get('spread_qp', {}).get('data_estimacao', data))
+    B, erros = backtest(P, d, E, r, lgd, z, porte, CS, fixo=(C['alpha'], C['beta']) if qp['modo_qp'] == 'congelado' else None)
     T = mc.tabela_erros(pd.concat([erros, erros_negocios(N, ind, P)[erros.columns]], ignore_index=True))
     T.round(6).to_csv(tolerancias, index=False)
     PR = mc.premios_isencao(CS)
     par = dict(tratamento_default=tratamento_default, ordem_fontes=ordem_fontes_primarias)
     M0 = marca_todos(P, fluxos, N, T, data, curva, curva_spread=CS, **par)                  # sem o prêmio (a base isenta de antes): só para medir o efeito
     M = marca_todos(P, fluxos, N, T, data, curva, curva_spread=CS, premios=PR, **par)
-    with open(os.path.join(hist, f'marcacao_parametros_{data}.json'), 'w', encoding='utf-8') as h: json.dump(dict(data=data, **par), h, ensure_ascii=False, indent=1)
+    with open(os.path.join(hist, f'marcacao_parametros_{data}.json'), 'w', encoding='utf-8') as h: json.dump(dict(data=data, **par, **qp), h, ensure_ascii=False, indent=1)
     mud = mudancas_premio(M0, M)
     out = lambda nome, ext: os.path.join(hist, f'{nome}_{data}.{ext}')
     M['ordem_fontes'] = ordem_fontes_primarias
@@ -484,7 +485,7 @@ def roda(base, hist, data, d, Rd, snd, agenda, dias, cri, N, E, r, lgd, z, C, po
     with open(out('laudos_marcacao', 'txt'), 'w', encoding='utf-8') as h:
         h.write('\n\n'.join([mc.resumo_laudos(M, intra, RI, exc, PR, int((mud.dif_pct_par.abs() > 0.5).sum()), JANELA_NEGOCIOS, ordem_fontes_primarias)] + [mc.laudo(x, RI) for x in M.to_dict('records')]) + '\n')
     RI.to_csv(out('backtest_intragrupo', 'csv'), index=False)
-    laudo_diario.grava(hist, data, M, P, N, dict(par, janela_dias=mc.N_DIAS, filtro_bps=mc.FILTRO_BP, min_negocios=mc.MIN_NEGOCIOS, overrides=int(M.override.sum())))
+    laudo_diario.grava(hist, data, M, P, N, dict(par, **qp, janela_dias=mc.N_DIAS, filtro_bps=mc.FILTRO_BP, min_negocios=mc.MIN_NEGOCIOS, overrides=int(M.override.sum())))
     P.assign(flags=['; '.join(v) for v in P['flags']]).to_parquet(out('marcacao_insumos', 'parquet'), index=False)
     F = pd.concat([v[['data', 't', 'saldo_antes', 'juros', 'amortizacao', 'total']].assign(papel=k) for k, v in fluxos.items()], ignore_index=True)
     F.to_parquet(out('marcacao_fluxos', 'parquet'), index=False)

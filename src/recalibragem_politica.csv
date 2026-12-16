@@ -11,3 +11,8 @@ defaults_novos_minimo,10,Defaults novos desde a última calibragem; abaixo disso
 materialidade_mudanca_rating,0.10,Fração de companhias da última rodada que mudam de rating
 materialidade_edf_mediana,0.20,Variação relativa da EDF mediana da última rodada
 materialidade_provisao,0.05,Variação relativa da provisão da base simulada
+spread_janela_dias,60,Dias úteis (mais recentes) do histórico ANBIMA na reestimativa de α e β da PD implícita
+spread_subjanela_dias,20,Dias úteis de cada subjanela do teste de estabilidade de α e β (são três)
+spread_melhora_erro_minima,0.10,Redução mínima do erro do log da candidata contra a vigente na janela para TROCAR α e β
+spread_estab_alpha,0.25,Maior desvio tolerado do α de cada subjanela contra o α da janela
+spread_estab_beta,0.10,Maior desvio tolerado do β de cada subjanela contra o β da janela

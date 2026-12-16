@@ -148,14 +148,14 @@ def por_comparaveis(u):
             if len(o): out[i] = float(o.median())
     return out
 
-def por_modelo(u, d, E, r, lgd, z_func, porte=None, k=10, semente=4966, aplica_em=None):
+def por_modelo(u, d, E, r, lgd, z_func, porte=None, k=10, semente=4966, aplica_em=None, fixo=None):
     """(c): PD implícita + ℓ, calibrados sem os emissores do bloco (validação cruzada em k blocos de emissores). aplica_em: papéis a prever, se além dos de d (CRI/CRA)."""
     out = pd.Series(np.nan, index=u.index)
     emissores = sorted(set(u.raiz)); bloco = dict(zip(np.random.default_rng(semente).permutation(emissores), np.arange(len(emissores)) % k))
     raiz = d.cnpj_emissor.str[:8]; alvo = d if aplica_em is None else aplica_em; raiz_alvo = alvo.cnpj_emissor.str[:8]
     for b in range(k):
         fora = {e for e, j in bloco.items() if j == b}
-        C = cal.estima(d[~raiz.isin(fora)], E, r, lgd, z_func, porte=porte)
+        C = cal.estima(d[~raiz.isin(fora)], E, r, lgd, z_func, porte=porte, fixo=fixo)
         x = cal.aplica(alvo[raiz_alvo.isin(fora)], E, r, lgd, z_func, C, porte)
         v = x.set_index('papel').spread_modelo_bps
         m = u.raiz.isin(fora); out[m] = u.papel[m].map(v)
@@ -177,10 +177,10 @@ def faixa_valor(v, cortes):
     if not np.isfinite(v): return 'sem ações'
     return TERCIS[0] if v <= cortes[0] else TERCIS[1] if v <= cortes[1] else TERCIS[2]
 
-def backtest(d, R, E, r, lgd, z_func, valor_mercado, porte=None):
+def backtest(d, R, E, r, lgd, z_func, valor_mercado, porte=None, fixo=None):
     """(por papel, resumo). Erro = spread previsto − spread da ANBIMA (bps). Liquidez: nº de papéis do emissor com taxa e tercil do valor de mercado do emissor."""
     u = universo(d, R)
-    u['pred_emissor'] = por_emissor(u); u['pred_comparaveis'] = por_comparaveis(u); u['pred_modelo'] = por_modelo(u, d, E, r, lgd, z_func, porte)
+    u['pred_emissor'] = por_emissor(u); u['pred_comparaveis'] = por_comparaveis(u); u['pred_modelo'] = por_modelo(u, d, E, r, lgd, z_func, porte, fixo=fixo)
     n = d[d.cnpj_emissor.str.len() == 14].groupby(d.cnpj_emissor.str[:8]).papel.size()
     u['papeis_emissor'] = u.raiz.map(n).astype(int)
     u['faixa_papeis'] = [faixa_papeis(k) for k in u.papeis_emissor]

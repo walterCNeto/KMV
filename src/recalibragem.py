@@ -2,11 +2,12 @@
     python src/recalibragem.py candidata [--data AAAA-MM-DD] [--se-devida] [--nproc N]
     python src/recalibragem.py promove AAAA-MM-DD --responsavel X --justificativa "..." [--contra-recomendacao]
     python src/recalibragem.py status
-`candidata` reconstrói o painel (mesma lógica do run_painel.py), reestima a calibragem DD→EDF (edf.calibra) e a escala de rating (migracao.py) e grava tudo em saida/recalibragem/<data>/,
+`candidata` reconstrói o painel (mesma lógica do run_painel.py), reestima a calibragem DD→EDF (edf.calibra), a escala de rating (migracao.py) e o α/β da PD implícita de mercado (spread_qp,
+em janela do histórico ANBIMA) e grava tudo em saida/recalibragem/<data>/,
 com relatorio.json e relatorio.xlsx (vigente × candidata e recomendação MANTER | TROCAR | INVESTIGAR, limiares em src/recalibragem_politica.csv). `promove` copia os candidatos para
 src/ e saida/historico/ e registra a trilha em src/recalibragens_log.csv.
 Componentes: cada um (COMPONENTES) diz que arquivos gera, para onde vão na promoção, como é gerado, sua sanidade e a que bloco de avaliação (BLOCOS) pertence. Um componente novo
-(ex.: spread_qp) é uma entrada em cada dicionário; candidata, promove e status não mudam."""
+é uma entrada em cada dicionário. Um componente sem insumos (`disponivel`) fica fora da candidata."""
 import argparse, dataclasses, datetime as dt, glob, hashlib, json, os, re, shutil, sys
 import numpy as np, pandas as pd
 from scipy.stats import beta, binomtest
@@ -14,6 +15,7 @@ from scipy.stats import beta, binomtest
 SRC = os.path.dirname(os.path.abspath(__file__))
 if SRC not in sys.path: sys.path.insert(0, SRC)
 import edf, matrizes as mz, migracao as mg
+from aplicacoes import calibra_spread as cs
 
 COLUNAS_LOG = ['data_candidata', 'data_promocao', 'componente', 'responsavel', 'justificativa', 'recomendacao_do_relatorio', 'contra_recomendacao', 'hash_arquivos', 'versao_anterior']
 MARCOS = ((1, 15), (4, 15), (7, 15), (10, 15))      # a primeira rodada depois de cada um gera a candidata
@@ -79,6 +81,49 @@ def sanidade_edf(pasta, pol):
     J = json.load(open(os.path.join(pasta, 'edf_calibragem.json'), encoding='utf-8')); a = J['modelos']['A']['auc']
     return [] if a >= pol['auc_minima'] else [f'AUC da candidata {a:.3f} abaixo de {pol["auc_minima"]:.2f}']
 
+def insumos_spread(amb, data):
+    """Insumos da reestimativa de α e β: debêntures de cada dia do histórico ANBIMA (últimos spread_janela_dias até `data`), com os emissores da última rodada até `data` fixos (como na
+    estabilidade). None sem α/β vigentes, histórico ou rodada."""
+    from aplicacoes import curvas as cv, debentures as db, historico
+    vig = os.path.join(amb.src, VIGENTE_QP)
+    if not os.path.exists(vig): return None
+    H = historico.carrega(amb.base); ds = sorted(d for d in H if d <= pd.Timestamp(data))[-int(politica(amb)['spread_janela_dias']):]
+    rodadas = sorted(d for d in (re.search(r'(\d{4}-\d{2}-\d{2})', os.path.basename(f)).group(1) for f in glob.glob(os.path.join(amb.hist, 'resultado_????-??-??.csv')))
+                     if d <= data and all(os.path.exists(os.path.join(amb.hist, f'{n}_{d}.{e}')) for n, e in (('params', 'json'), ('grupos', 'csv'))))
+    if not ds or not rodadas: return None
+    base = rodadas[-1]
+    R = pd.read_csv(os.path.join(amb.hist, f'resultado_{base}.csv'), dtype={'cnpj': str}); r = json.load(open(os.path.join(amb.hist, f'params_{base}.json'), encoding='utf-8'))['r_continuo']
+    E = cv.efetivos(cv.emissores(R, base, os.path.join(amb.hist, 'eventos_credito.csv')), pd.read_csv(os.path.join(amb.hist, f'grupos_{base}.csv'), dtype=str))
+    snd = db.baixa_dados(amb.base, base)[1]; Gs, rot = cv.gerador_do_painel(amb.base)
+    porte = None; f = os.path.join(amb.src, 'aplicacoes', 'calibragem_spread.json')
+    if os.path.exists(f):
+        p = json.load(open(f, encoding='utf-8')).get('porte')
+        if p: porte = dict(gamma=p['gamma'], media=p['media_lnE'], lnE={c: float(np.log(v)) for c, v in pd.Series(R.E.values, index=R.cnpj).dropna().groupby(level=0).first().items() if v > 0})
+    return dict(dias={d: db.monta(H[d][0], snd, H[d][1], E) for d in ds}, E=E, r=r, lgd=cv.carrega_lgd(), z=cv.z_efetiva(Gs, rot), porte=porte, data_emissores=base)
+
+def gera_spread(ctx):
+    """Reestima α e β (pooled, ℓ por dia) na janela e nas três subjanelas; grava o candidato a spread_qp_vigente.json."""
+    I = ctx['spread']; pol = ctx['pol']; V = cs.le_vigente(os.path.join(ctx['amb'].src, VIGENTE_QP))
+    bases = cs.bases_dos_dias(I['dias'], I['E'], I['r'], I['lgd'], I['z'], I.get('porte')); ds = sorted(bases)
+    v = (V['alpha'], V['beta']); c = cs.estima_pooled(bases, [v, (v[0] - 0.5, v[1]), (v[0] + 0.5, v[1]), (-1.5, 0.6), (0.0, 1.0)])
+    n = int(pol['spread_subjanela_dias']); subs = []
+    if len(ds) >= 3 * n:
+        for i in range(3):
+            trecho = ds[len(ds) - (3 - i) * n:len(ds) - (2 - i) * n]; b = {d: bases[d] for d in trecho}
+            a, bt = cs.estima_pooled(b, [c, v]); m = sum(len(x) for x, _ in b.values())
+            subs.append(dict(subjanela=i + 1, inicio=f'{trecho[0]:%Y-%m-%d}', fim=f'{trecho[-1]:%Y-%m-%d}', dias=len(trecho), alpha=a, beta=bt, erro_log=float(np.sqrt(cs.sse_pooled(b, a, bt) / m))))
+    papeis = pd.concat([x for x, _ in bases.values()])
+    J = dict(data_estimacao=ctx['data'], periodo=[f'{ds[0]:%Y-%m-%d}', f'{ds[-1]:%Y-%m-%d}'], alpha=c[0], beta=c[1],
+             origem=f'recalibragem.py candidata: {len(ds)} dias úteis do histórico ANBIMA, pooled', erro_log=float(np.sqrt(cs.sse_pooled(bases, *c) / len(papeis))),
+             n_papeis=int(len(papeis)), n_emissores=int(papeis.cnpj_kmv.nunique()), dias=len(ds))
+    json.dump(J, open(os.path.join(ctx['dir'], 'spread_qp_vigente.json'), 'w', encoding='utf-8'), indent=1, ensure_ascii=False)
+    ctx['qp'] = dict(vigente=V, candidata=J, bases=bases, subjanelas=pd.DataFrame(subs, columns=['subjanela', 'inicio', 'fim', 'dias', 'alpha', 'beta', 'erro_log']))
+
+def sanidade_spread(pasta, pol):
+    J = json.load(open(os.path.join(pasta, 'spread_qp_vigente.json'), encoding='utf-8')); a, b = J['alpha'], J['beta']
+    if not (np.isfinite(a) and np.isfinite(b) and b > 0): return [f'α = {a}, β = {b}: β precisa ser positivo']
+    return [f'α = {a:.3f}, β = {b:.3f} no limite da busca'] if cs.no_limite_qp(a, b) else []
+
 def monotonica(x): return bool(np.all(np.diff(np.asarray(x, dtype=float)) > 0))
 
 def sanidade_escala(pasta, pol):
@@ -86,6 +131,7 @@ def sanidade_escala(pasta, pol):
     return [f'{c} por rating não é estritamente crescente: {[float(v) for v in e[c]]}' for c in ('pd_grau', 'pd_grau_suav') if not monotonica(e[c])]
 
 _HIST = lambda n: [('hist', n)]
+VIGENTE_QP = 'aplicacoes/spread_qp_vigente.json'
 COMPONENTES = {
     'edf': dict(bloco='pd', gera=gera_edf, sanidade=sanidade_edf, principal='edf_calibragem.json',
                 arquivos={'edf_calibragem.json': [('src', 'edf_calibragem.json'), ('hist', 'edf_calibragem.json')],
@@ -94,6 +140,8 @@ COMPONENTES = {
                           arquivos={'escala_mestra.csv': [('src', 'escala_mestra.csv')],
                                     **{n: _HIST(n) for n in ('migracao_edf_cohort.csv', 'migracao_edf_hazard.csv', 'migracao_edf_suav_cohort.csv', 'migracao_edf_suav_hazard.csv',
                                                              'pd_acumulada_migracao.csv', 'migracao_edf_comparacao.csv')}}),
+    'spread_qp': dict(bloco='spread', gera=gera_spread, sanidade=sanidade_spread, principal=VIGENTE_QP, disponivel=lambda ctx: ctx['spread'] is not None,
+                      arquivos={'spread_qp_vigente.json': [('src', VIGENTE_QP)]}),
 }
 
 # ------------------------------------------------------------------ estatísticas
@@ -215,7 +263,8 @@ def avalia_pd(ctx):
          'sem dados' if ps is None else 'falhou' if ps > pol['psi_critico'] else 'atenção' if ps > pol['psi_atencao'] else 'passou')
     bv, bc, av, ac = (lado['vigente']['brier'], lado['candidata']['brier'], lado['vigente']['auc'], lado['candidata']['auc'])
     melhora = None if np.isnan(bv) or np.isnan(av) else bool(bc < bv and ac >= av - pol['auc_tolerancia_melhora'])
-    crit('candidata melhora fora do tempo (Brier menor, AUC não pior)', None if np.isnan(bv) else bc - bv, f'ΔBrier < 0 e ΔAUC >= -{pol["auc_tolerancia_melhora"]}', melhora, None if melhora is None else 'sim' if melhora else 'não')
+    crit('candidata melhora fora do tempo (Brier menor, AUC não pior)', None if np.isnan(bv) else bc - bv, f'ΔBrier < 0 e ΔAUC >= -{pol["auc_tolerancia_melhora"]}', melhora,
+         None if melhora is None else 'sim' if melhora else 'não')
     mA, mc = Jv['modelos']['A'], Jc['modelos']['A']; wald = abs(mc['coef'][1] - mA['coef'][1]) / mA['erro_padrao'][1]
     signif = bool(wald > pol['wald_b_critico']); crit('mudança significativa: |Δb|/EP', float(wald), f'> {pol["wald_b_critico"]:.2f}', signif, 'sim' if signif else 'não')
     mats = []
@@ -253,7 +302,45 @@ def avalia_pd(ctx):
                 tabelas=dict(PD_por_rating=graus, Decis=decis, Migracao_rating=matriz, Binomial=binom),
                 extras=dict(companhias_ultima_rodada=n_cia, companhias_mudam_rating=n_mud, defaults_novos=n_novos, psi=ps, data_ultima_rodada=dr))
 
-BLOCOS = {'pd': avalia_pd}
+def decide_spread(melhora, estavel, pol):
+    """TROCAR só com redução suficiente do erro e α, β estáveis. melhora: redução relativa do erro do log; estavel: True, False ou None (sem as três subjanelas)."""
+    m = pol['spread_melhora_erro_minima']
+    if melhora < m - 1e-12: return 'MANTER', f'o erro do log da candidata é {melhora:.1%} menor que o da vigente, abaixo do mínimo de {m:.0%}'
+    if estavel: return 'TROCAR', f'erro do log {melhora:.1%} menor e α, β estáveis nas três subjanelas'
+    return 'INVESTIGAR', f'erro do log {melhora:.1%} menor, mas ' + ('não há histórico para as três subjanelas' if estavel is None else 'α ou β instáveis entre as subjanelas')
+
+def avalia_spread(ctx):
+    """Vigente × candidata de α e β na janela: ℓ reestimado em cada dia nas duas, como na rodada diária."""
+    pol, Q, I = ctx['pol'], ctx['qp'], ctx['spread']; V, J, bases, S = Q['vigente'], Q['candidata'], Q['bases'], Q['subjanelas']
+    lado = {}; por_dia = {}
+    for k, q in (('vigente', (V['alpha'], V['beta'])), ('candidata', (J['alpha'], J['beta']))):
+        X = []; sse = n = 0
+        for d, (x, _) in bases.items():
+            C = cs.estima(x, I['E'], I['r'], I['lgd'], I['z'], porte=I.get('porte'), fixo=q); X.append(cs.aplica(x, I['E'], I['r'], I['lgd'], I['z'], C, I.get('porte')))
+            sse += C['erro_log'] ** 2 * C['n_papeis']; n += C['n_papeis']; por_dia.setdefault(d, dict(data=f'{d:%Y-%m-%d}', n=C['n_papeis']))[f'erro_log_{k}'] = C['erro_log']
+        M = cs.metricas(pd.concat(X, ignore_index=True))
+        lado[k] = dict(erro_log=float(np.sqrt(sse / n)), erro_abs=M['erro_abs_medio_bps'], spearman=M['spearman'])
+    melhora = 1 - lado['candidata']['erro_log'] / lado['vigente']['erro_log']
+    C_ = []
+    def crit(nome, valor, limiar, resultado): C_.append(dict(criterio=nome, valor=valor, limiar=limiar, resultado=resultado))
+    mm = pol['spread_melhora_erro_minima']; crit('redução do erro do log (candidata contra vigente, na janela)', melhora, f'>= {mm:.0%}', 'passou' if melhora >= mm - 1e-12 else 'falhou')
+    estavel = None if len(S) < 3 else True
+    for p, nome in (('alpha', 'α'), ('beta', 'β')):
+        lim = pol[f'spread_estab_{p}']; desvio = float((S[p] - J[p]).abs().max()) if len(S) == 3 else None
+        crit(f'estabilidade de {nome}: maior desvio das subjanelas', desvio, f'<= {lim}', 'sem dados' if desvio is None else 'passou' if desvio <= lim else 'falhou')
+        if desvio is not None and desvio > lim: estavel = False
+    rec, motivo = decide_spread(melhora, estavel, pol)
+    L = [dict(indicador=n, vigente=a, candidata=b) for n, a, b in (
+        ('data da estimação', V['data_estimacao'], J['data_estimacao']), ('α', V['alpha'], J['alpha']), ('β', V['beta'], J['beta']),
+        ('erro do log na janela', lado['vigente']['erro_log'], lado['candidata']['erro_log']), ('erro absoluto médio na janela (bps)', lado['vigente']['erro_abs'], lado['candidata']['erro_abs']),
+        ('Spearman na janela', lado['vigente']['spearman'], lado['candidata']['spearman']))]
+    avisos = [f'A candidata é estimada na própria janela em que é comparada (dentro da amostra); o mínimo de {mm:.0%} de redução compensa em parte.',
+              f'Emissores (EDF, V, DP, σ) fixos na rodada de {I.get("data_emissores", ctx["data"])}: a janela isola spreads e curva.']
+    if J['dias'] < pol['spread_janela_dias']: avisos.append(f'O histórico tem {J["dias"]} dias úteis, menos que a janela de {int(pol["spread_janela_dias"])}.')
+    return dict(resumo=pd.DataFrame(L), criterios=pd.DataFrame(C_), recomendacao=rec, motivo=motivo, avisos=avisos, tabelas=dict(Subjanelas=S, Dias=pd.DataFrame(por_dia.values())),
+                extras=dict(dias_na_janela=J['dias'], periodo=J['periodo'], papeis_dia=J['n_papeis']))
+
+BLOCOS = {'pd': avalia_pd, 'spread': avalia_spread}
 
 # ------------------------------------------------------------------ candidata
 def _json(x):
@@ -261,16 +348,18 @@ def _json(x):
     if isinstance(x, np.generic): return x.item()
     raise TypeError(type(x))
 
-def candidata(amb, data=None, nproc=1, painel=None):
-    """Gera a candidata em saida/recalibragem/<data>/. painel: (P, E, D) prontos (testes); sem ele, reconstrói. Não grava nada fora dessa pasta (e de work/ e do cache raw/)."""
+def candidata(amb, data=None, nproc=1, painel=None, spread=None):
+    """Gera a candidata em saida/recalibragem/<data>/. painel: (P, E, D) prontos (testes); sem ele, reconstrói. spread: insumos_spread prontos (testes). Não grava nada fora dessa pasta (e de work/ e do cache raw/)."""
     data = data or dt.date.today().isoformat(); d = os.path.join(amb.saida, data); os.makedirs(d, exist_ok=True)
     if painel is None: P, E, D, data_base = constroi_painel(amb, data, os.path.join(amb.work, 'recalibragem', data, 'kmv_painel'), nproc)
     else: (P, E, D), data_base = painel, data
-    ctx = dict(amb=amb, pol=politica(amb), data=data, dir=d, P=P, E=E, D=D)
-    for c in COMPONENTES.values(): c['gera'](ctx)
-    blocos = {b: BLOCOS[b](ctx) for b in dict.fromkeys(c['bloco'] for c in COMPONENTES.values())}
+    ctx = dict(amb=amb, pol=politica(amb), data=data, dir=d, P=P, E=E, D=D, spread=spread if spread is not None else insumos_spread(amb, data))
+    ativos = {n: c for n, c in COMPONENTES.items() if c.get('disponivel', lambda ctx: True)(ctx)}
+    for n in set(COMPONENTES) - set(ativos): print(f'{n}: sem insumos; fica fora desta candidata.')
+    for c in ativos.values(): c['gera'](ctx)
+    blocos = {b: BLOCOS[b](ctx) for b in dict.fromkeys(c['bloco'] for c in ativos.values())}
     comps = {n: dict(bloco=c['bloco'], recomendacao=blocos[c['bloco']]['recomendacao'], sanidade=c['sanidade'](d, ctx['pol']),
-                     arquivos={a: sha(os.path.join(d, a)) for a in c['arquivos']}) for n, c in COMPONENTES.items()}
+                     arquivos={a: sha(os.path.join(d, a)) for a in c['arquivos']}) for n, c in ativos.items()}
     ordem = ('INVESTIGAR', 'TROCAR', 'MANTER'); geral = min((b['recomendacao'] for b in blocos.values()), key=ordem.index)
     J = dict(data_candidata=data, data_base_eventos=data_base, recomendacao=geral, componentes=comps, politica=ctx['pol'],
              blocos={k: dict(recomendacao=b['recomendacao'], motivo=b['motivo'], criterios=b['criterios'], resumo=b['resumo'], avisos=b['avisos'], extras=b['extras'], **b['tabelas']) for k, b in blocos.items()})
@@ -311,12 +400,24 @@ def promove(amb, data, responsavel, justificativa, contra=False):
         comp = COMPONENTES[n]; vig = os.path.join(amb.src, comp['principal']); anterior = f'{comp["principal"]}:{sha(vig)}'
         if comp['principal'].endswith('.json') and os.path.exists(vig): anterior = f'{json.load(open(vig, encoding="utf-8"))["data_estimacao"]} {anterior}'
         for a, destinos in comp['arquivos'].items():
-            for onde, nome in destinos: os.makedirs(pasta[onde], exist_ok=True); shutil.copyfile(os.path.join(d, a), os.path.join(pasta[onde], nome))
+            for onde, nome in destinos:
+                destino = os.path.join(pasta[onde], nome); os.makedirs(os.path.dirname(destino), exist_ok=True); shutil.copyfile(os.path.join(d, a), destino)
         linhas.append(dict(data_candidata=data, data_promocao=agora, componente=n, responsavel=responsavel.strip(), justificativa=justificativa.strip(), recomendacao_do_relatorio=c['recomendacao'],
                            contra_recomendacao='sim' if c['recomendacao'] == 'MANTER' else 'não', hash_arquivos=';'.join(f'{a}:{h}' for a, h in c['arquivos'].items()), versao_anterior=anterior))
     pd.concat([le_log(amb), pd.DataFrame(linhas)], ignore_index=True)[COLUNAS_LOG].to_csv(amb.log, index=False, lineterminator='\n')
     print(f'candidata {data} promovida ({", ".join(J["componentes"])}); trilha em {amb.log}. Falta fazer o commit.')
     return linhas
+
+def versoes_vigentes(amb):
+    """Uma linha por componente com a versão vigente: data, responsável e justificativa da última promoção; sem promoção, a data e a origem gravadas no próprio arquivo."""
+    L = le_log(amb); out = []
+    for n, c in COMPONENTES.items():
+        vig = os.path.join(amb.src, c['principal']); J = json.load(open(vig, encoding='utf-8')) if c['principal'].endswith('.json') and os.path.exists(vig) else {}
+        u = L[L.componente == n]; u = u.iloc[-1] if len(u) else None
+        out.append(dict(componente=n, arquivo=c['principal'], estimada_em=J.get('data_estimacao', u.data_candidata if u is not None else ''), promovida_em=u.data_promocao if u is not None else '',
+                        responsavel=u.responsavel if u is not None else '', justificativa=u.justificativa if u is not None else J.get('origem', 'versão inicial, sem promoção registrada'),
+                        alpha=J.get('alpha'), beta=J.get('beta')))
+    return out
 
 def status(amb, hoje=None):
     hoje = hoje or dt.date.today().isoformat(); L = le_log(amb); C = candidatas(amb)

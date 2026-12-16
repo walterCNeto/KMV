@@ -3,7 +3,9 @@
 PD implícita de mercado, convenção LGD (forma principal; antes 'Q implícita'): N⁻¹(CQDF(T)) = α + β·N⁻¹(CPD_P,efetiva(T)), α e β livres (β < 1: o mercado comprime a escala da EDF), estimados junto com ℓ ≥ 0, minimizando
 Σ [ln(ℓ + LGD·h_Q) − ln s]². Outras formas, para comparação: 'kappa' (α = 0, β = 1, deslocamento κ·prêmio·√T), 'alpha' (β = 1, α livre) e 'p' (Q = P).
 Para cada (α, β), ℓ de cada célula é o ótimo da própria célula; célula com menos de 5 papéis usa o ℓ de todo o indexador. Estimação: papéis não incentivados, emissor no KMV (ou
-com suporte forte) e fora de default, spread positivo. Incentivadas (Lei 12.431) têm ℓ próprio, estimado depois com o mesmo Q."""
+com suporte forte) e fora de default, spread positivo. Incentivadas (Lei 12.431) têm ℓ próprio, estimado depois com o mesmo Q.
+α e β têm governança própria (spread_qp_vigente.json, trocado só por recalibragem.py): no modo 'congelado' (padrão) a rodada diária reestima só ℓ; no modo 'diario', os três."""
+import json, os
 import numpy as np, pandas as pd
 from scipy.optimize import minimize, minimize_scalar
 from scipy.stats import spearmanr
@@ -31,16 +33,64 @@ def multiplicador(cnpj, porte):
     x = np.array([porte['lnE'].get(c, porte['media']) for c in cnpj], float) - porte['media']
     return np.exp(porte['gamma'] * x)
 
-def estima_porte(d, E, r, lgd, z_func, valor_mercado, voltas=3):
+VIGENTE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'spread_qp_vigente.json')
+MODOS_QP = ('congelado', 'diario')
+
+def le_vigente(path=VIGENTE):
+    """(α, β) congelados, com data e origem. Só `recalibragem.py promove` troca o arquivo."""
+    J = json.load(open(path, encoding='utf-8'))
+    if not all(np.isfinite(J[k]) for k in ('alpha', 'beta')): raise ValueError(f'{path}: α ou β inválido')
+    return J
+
+def q_fixo(modo, path=VIGENTE):
+    """(α, β) a manter fixos na estimação diária; None no modo 'diario' (α e β reestimados junto com ℓ)."""
+    if modo not in MODOS_QP: raise ValueError(f'modo_qp deve ser um de {MODOS_QP}: {modo!r}')
+    if modo == 'diario': return None
+    J = le_vigente(path); return float(J['alpha']), float(J['beta'])
+
+def bases_dos_dias(dias, E, r, lgd, z_func, porte=None):
+    """{data: (papéis da estimação, Base)} a partir de {data: saída de debentures.monta}; dia sem papel elegível fica fora."""
+    out = {}
+    for d, x in dias.items():
+        x = x[na_estimacao(x)]
+        if len(x): out[d] = (x, Base(x, E, r, lgd, z_func, porte))
+    return out
+
+def sse_pooled(bases, alpha, beta):
+    """Soma dos quadrados do erro do log, todos os dias, com α e β comuns e ℓ reestimado em cada dia (como na rodada diária)."""
+    return sum(_sse(B, True, alpha=alpha, beta=beta) for _, B in bases.values())
+
+def estima_pooled(bases, inicio):
+    """(α, β) que minimizam sse_pooled, partindo de `inicio` (lista de pares); a melhor partida é refinada por Nelder-Mead."""
+    lim = np.array([ALPHA_LIM, BETA_LIM])
+    f = lambda p: sse_pooled(bases, p[0], p[1]) if (p >= lim[:, 0]).all() and (p <= lim[:, 1]).all() else 1e12
+    p0 = min((np.asarray(p, float) for p in inicio), key=f)
+    o = minimize(f, p0, method='Nelder-Mead', options=dict(xatol=1e-4, fatol=1e-7, maxiter=600, initial_simplex=[p0, p0 + [0.3, 0], p0 + [0, 0.15]]))
+    return float(o.x[0]), float(o.x[1])
+
+def no_limite_qp(alpha, beta):
+    return bool(min(abs(alpha - ALPHA_LIM[0]), abs(alpha - ALPHA_LIM[1]), abs(beta - BETA_LIM[0]), abs(beta - BETA_LIM[1])) < 1e-3)
+
+def calibra_rodada(d, E, r, lgd, z_func, modo='congelado', valor_mercado=None, path=VIGENTE):
+    """(calibragem de produção, porte) de uma rodada. No modo 'congelado' α e β são os vigentes e só ℓ (e o γ do porte, parte do ℓ) é reestimado.
+    valor_mercado: {cnpj: E}; informe só quando o fator de porte for mantido."""
+    fixo = q_fixo(modo, path)
+    C, porte = (estima(d, E, r, lgd, z_func, fixo=fixo), None) if valor_mercado is None else estima_porte(d, E, r, lgd, z_func, valor_mercado, fixo=fixo)
+    C['modo_qp'] = modo
+    if fixo is not None:
+        V = le_vigente(path); C['spread_qp'] = dict(data_estimacao=V['data_estimacao'], origem=V['origem'])
+    return C, porte
+
+def estima_porte(d, E, r, lgd, z_func, valor_mercado, voltas=3, fixo=None):
     """(calibragem, porte): γ do porte do emissor no ℓ, alternando (α, β, ℓ) e γ. valor_mercado: {cnpj: E} das companhias com ações."""
     lnE = {c: float(np.log(v)) for c, v in valor_mercado.items() if v > 0}
     x = d[na_estimacao(d)]; media = float(np.mean([lnE[c] for c in x.cnpj_kmv if c in lnE]))
     porte = dict(gamma=0.0, media=media, lnE=lnE)
     for _ in range(voltas):
-        C = estima(d, E, r, lgd, z_func, porte=porte)
+        C = estima(d, E, r, lgd, z_func, porte=porte, fixo=fixo)
         q = dict(alpha=C['alpha'], beta=C['beta'], kappa=C['kappa'])
         porte['gamma'] = _minimiza(lambda g: _sse(Base(x, E, r, lgd, z_func, dict(porte, gamma=g)), True, **q), -1.5, 1.5, 61)
-    return estima(d, E, r, lgd, z_func, porte=porte), porte
+    return estima(d, E, r, lgd, z_func, porte=porte, fixo=fixo), porte
 
 class Base:
     """N⁻¹(CPD_P) na duration de cada papel (z_func: forma híbrida ou Merton), calculado uma vez."""
@@ -105,11 +155,12 @@ def _ajusta_q(B, forma, com_l):
         if melhor is None or o.fun < melhor.fun: melhor = o
     return float(melhor.x[0]), float(melhor.x[1]), 0.0
 
-def estima(d, E, r, lgd, z_func, forma='q', com_l=True, porte=None):
+def estima(d, E, r, lgd, z_func, forma='q', com_l=True, porte=None, fixo=None):
     """dict: forma, alpha, beta, kappa, l (tabela), l_incentivada, erro_log (RMSE em log do spread contínuo, na amostra), no_limite."""
     x = d[na_estimacao(d)]
     if len(x) == 0: raise ValueError('nenhum papel elegível para a calibragem')
-    B = Base(x, E, r, lgd, z_func, porte); alpha, beta, kappa = _ajusta_q(B, forma, com_l); q = dict(alpha=alpha, beta=beta, kappa=kappa)
+    if fixo is not None and forma != 'q': raise ValueError('α e β fixos só se aplicam à forma q')
+    B = Base(x, E, r, lgd, z_func, porte); alpha, beta, kappa = _ajusta_q(B, forma, com_l) if fixo is None else (*fixo, 0.0); q = dict(alpha=alpha, beta=beta, kappa=kappa)
     no_lim = lambda v, l: bool(min(abs(v - l[0]), abs(v - l[1])) < 1e-3)
     C = dict(forma=forma, n_papeis=len(x), n_emissores=int(x.cnpj_kmv.nunique()), **q, erro_log=float(np.sqrt(_sse(B, com_l, **q) / len(x))), l=tabela_l(B, B.credito(**q)) if com_l else [],
              l_incentivada=[], no_limite=(forma == 'kappa' and no_lim(kappa, (0.0, KAPPA_MAX))) or (forma in ('q', 'alpha') and (no_lim(alpha, ALPHA_LIM) or (forma == 'q' and no_lim(beta, BETA_LIM)))))

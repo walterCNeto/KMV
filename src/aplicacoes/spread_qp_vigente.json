@@ -1,0 +1,13 @@
+{
+ "data_estimacao": "2026-12-15",
+ "periodo": [
+  "2026-12-15",
+  "2026-12-15"
+ ],
+ "alpha": -0.6432235731138032,
+ "beta": 0.9355732716296266,
+ "origem": "última calibragem diária (calibragem_spread.json de 2026-12-15, 399 papéis de 110 emissores)",
+ "erro_log": 0.4759141491282686,
+ "n_papeis": 399,
+ "n_emissores": 110
+}

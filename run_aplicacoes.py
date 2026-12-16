@@ -25,6 +25,7 @@ HIST = os.path.join(BASE, 'saida', 'historico')
 INDEXADORES = ('DI', 'IPCA', 'PRE')
 PD_IMPLICITA = 'PD implícita de mercado (convenção LGD)'
 PARAMETROS = dict(tratamento_default='valor_justo', ordem_fontes_primarias='negocios_primeiro')      # parâmetros da marcação (linha de comando: --tratamento-default, --ordem-fontes-primarias)
+MODO_QP = dict(modo_qp='congelado')      # α e β da PD implícita: 'congelado' (spread_qp_vigente.json) ou 'diario' (reestimados); linha de comando: --modo-qp
 FORMAS = (('p', 'Q = P'), ('kappa', 'κ'), ('alpha', 'β = 1, α livre'), ('q', PD_IMPLICITA + ': α, β'))
 LGD_SENSIBILIDADE = (0.45, 0.60, 0.70)
 
@@ -50,6 +51,10 @@ def roda_forma(d, E, r, lgd, z, forma):
     return C, x
 
 def l_resumo(tab): return {f'ℓ {t["indexador"]} {t["faixa"]}': 1e4 * t['l'] for t in tab}
+
+def _fixo(C):
+    """(α, β) a manter nas reestimativas internas da rodada (estabilidade, backtests); None no modo diário."""
+    return (C['alpha'], C['beta']) if C['modo_qp'] == 'congelado' else None
 
 def consistencia_precos(p, tab, data, dia, dias, d, E, r, lgd, z, snd, agenda, agenda_hist, pagos, cri, N, carteira_ids, C, cdi, ipca, R, porte):
     """Seções 8 a 11 do relatório: títulos públicos, debêntures, backtest e PLA; grava os CSV que o app lê."""
@@ -87,7 +92,7 @@ def consistencia_precos(p, tab, data, dia, dias, d, E, r, lgd, z, snd, agenda, a
 
     p('\n== 10. Backtest de marcação fora da amostra (não incentivadas; erro em bps de spread) ==')
     vm = pd.Series(R.E.values, index=R.cnpj).dropna().groupby(level=0).first()
-    B, BR = cons.backtest(d, Rd, E, r, lgd, z, vm.to_dict(), porte); B.to_csv(out('backtest'), index=False); BR.to_csv(out('backtest_resumo'), index=False)
+    B, BR = cons.backtest(d, Rd, E, r, lgd, z, vm.to_dict(), porte, fixo=_fixo(C)); B.to_csv(out('backtest'), index=False); BR.to_csv(out('backtest_resumo'), index=False)
     p(f'Universo: {len(B)} papéis de {B.cnpj_emissor.str[:8].nunique()} emissores')
     for corte in ('total', 'papéis do emissor', 'valor de mercado'):
         p(f'{corte}:'); tab(BR[BR.corte == corte].drop(columns='corte'))
@@ -157,13 +162,15 @@ def _roda(data=None):
     Gs, rot = cv.gerador_do_painel(BASE); z = cv.z_efetiva(Gs, rot)
     ds = {k: db.monta(taxas, snd, curva, e) for k, e in Es.items()}; d = ds['com suporte']
     res = {(k, f): roda_forma(ds[k], Es[k], r, lgd, z, f) for k in Es for f, _ in FORMAS}
-    C, xa = res['com suporte', 'q']; xs = xa
+    # calibragem de produção: α e β congelados (padrão) ou reestimados; res guarda as estimativas livres do dia, usadas como diagnóstico
+    C, porte = cal.calibra_rodada(d, E, r, lgd, z, modo=MODO_QP['modo_qp']); xa = cal.aplica(d, E, r, lgd, z, C); xa['na_estimacao'] = cal.na_estimacao(xa); xs = xa
+    fixo = _fixo(C)
     # fator de liquidez/porte: testa o resíduo do modelo sem o fator nos dias do histórico; se mantido, o ℓ passa a depender do porte do emissor
     vm = pd.Series(R.E.values, index=R.cnpj).dropna().groupby(level=0).first(); aplicados = {}
-    est.roda(BASE, E, snd, r, lgd, z, log=lambda *a: None, aplicados=aplicados)
-    D_liq, R_liq = dg.liquidez(aplicados, snd, vm); porte = None
+    est.roda(BASE, E, snd, r, lgd, z, log=lambda *a: None, aplicados=aplicados, fixo=fixo)
+    D_liq, R_liq = dg.liquidez(aplicados, snd, vm)
     if R_liq.mantido[R_liq.fator == dg.FATORES[1]].any():
-        C, porte = cal.estima_porte(d, E, r, lgd, z, vm.to_dict()); xa = cal.aplica(d, E, r, lgd, z, C, porte); xa['na_estimacao'] = cal.na_estimacao(xa)
+        C, porte = cal.calibra_rodada(d, E, r, lgd, z, modo=MODO_QP['modo_qp'], valor_mercado=vm.to_dict()); xa = cal.aplica(d, E, r, lgd, z, C, porte); xa['na_estimacao'] = cal.na_estimacao(xa)
     x = monta_saida(xa, data, curva, lgd); x.to_csv(os.path.join(HIST, f'debentures_spread_{data}.csv'), index=False)
 
     # ------------------------------------------------ curvas por emissor
@@ -199,6 +206,8 @@ def _roda(data=None):
     tab([dict(grupo=k, **cal.metricas(res[k, 'q'][1][res[k, 'q'][1].papel.isin(base_ids)])) for k in Es])
 
     p('\n== 2. α, β, ℓ e métricas (não incentivadas) ==')
+    p(f'modo_qp = {C["modo_qp"]}: α = {C["alpha"]:.4f}, β = {C["beta"]:.4f}' + (f' (congelados; calibragem de {C["spread_qp"]["data_estimacao"]})' if fixo else ' (reestimados no dia)')
+      + '. A tabela abaixo e as seções 1 e 3 reestimam α e β no dia, como diagnóstico; ℓ da produção nas tabelas de ℓ.')
     linhas = []
     for f, nome in FORMAS:
         for k in ('sem suporte', 'com suporte'):
@@ -237,7 +246,7 @@ def _roda(data=None):
     p('Regressão intra-emissor do resíduo (bps):'); tab(reg)
 
     p('\n== 6. Estabilidade ==')
-    serie, fora = est.roda(BASE, E, snd, r, lgd, z, log=p, porte=porte)
+    serie, fora = est.roda(BASE, E, snd, r, lgd, z, log=p, porte=porte, fixo=fixo)
     serie.to_csv(os.path.join(HIST, 'estabilidade_spread.csv'), index=False); fora.to_csv(os.path.join(HIST, 'estabilidade_fora_amostra.csv'), index=False)
     p(serie.round(3).T.to_string(header=False))
     if len(fora): p('Fora da amostra (média por horizonte; "dentro" = calibrado no próprio dia):'); p(fora.groupby('h')[['rmse_log', 'rmse_log_dentro', 'rmse_bps', 'rmse_bps_dentro']].mean().assign(pares=fora.groupby('h').size()).round(3).to_string())
@@ -280,5 +289,6 @@ if __name__ == '__main__':
     a = argparse.ArgumentParser(); a.add_argument('data', nargs='?')
     a.add_argument('--tratamento-default', choices=mc.TRATAMENTOS_DEFAULT, default=PARAMETROS['tratamento_default'])
     a.add_argument('--ordem-fontes-primarias', choices=mc.ORDENS_FONTES, default=PARAMETROS['ordem_fontes_primarias'])
-    a = a.parse_args(); PARAMETROS.update(tratamento_default=a.tratamento_default, ordem_fontes_primarias=a.ordem_fontes_primarias)
+    a.add_argument('--modo-qp', choices=cal.MODOS_QP, default=MODO_QP['modo_qp'])
+    a = a.parse_args(); MODO_QP['modo_qp'] = a.modo_qp; PARAMETROS.update(tratamento_default=a.tratamento_default, ordem_fontes_primarias=a.ordem_fontes_primarias)
     main(a.data)
