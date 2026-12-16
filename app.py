@@ -63,9 +63,8 @@ def mostra(df, rotulos=None, **kw):
     st.dataframe(d2.style.format(fm, na_rep='–'), column_config=cfg, **kw)
 
 def graf(fig, **kw):
-    """Plotly pt-BR: separadores ',.' (decimal vírgula, milhar ponto). Legenda horizontal vai para baixo do título do eixo x, sem encavalar."""
-    if fig.layout.legend.orientation == 'h':
-        fig.update_layout(legend=dict(yanchor='top', y=-0.3, xanchor='left', x=0, font=dict(size=11)), margin=dict(b=140))
+    """Plotly pt-BR: separadores ',.' (decimal vírgula, milhar ponto). Legenda sempre vertical, colada à direita do gráfico e alinhada ao topo: não encavala com o eixo x nem se afasta em gráficos altos."""
+    fig.update_layout(legend=dict(orientation='v', yanchor='top', y=1, xanchor='left', x=1.01, font=dict(size=11), title_font=dict(size=11)))
     st.plotly_chart(fig.update_layout(separators=',.'), width='stretch', **kw)
 
 PCT2 = dict(tickformat='.2%', hoverformat='.2%')
@@ -750,7 +749,7 @@ with tabs[8]:
             f3.add_scatter(x=dd.papel, y=dd.spread_mercado_bps, mode='markers', name='Mercado', marker=dict(symbol='line-ew-open', size=16, line=dict(width=2)), hovertemplate='Mercado<br>%{x}: %{y:.0f} bps<extra></extra>')
             graf(f3.update_layout(title='Decomposição do spread por papel', barmode='relative', yaxis_title='bps', legend=dict(orientation='h', y=-0.3)))
         st.markdown('**Gap de spread por emissor** (spread quirografário com a PD implícita menos com a P; negativo = mercado mais otimista que o modelo)')
-        h_ = st.columns(5)
+        h_ = st.columns(5, vertical_alignment='bottom')
         T0 = h_[0].selectbox('Prazo (anos)', sorted(CC['T'].unique()), index=sorted(CC['T'].unique()).index(3.0), key='gap_t')
         G_ = CC[CC['T'] == T0]
         gs_ = h_[1].multiselect('Setor', sorted(G_.setor.dropna().unique()), key='gap_setor'); gg_ = h_[2].multiselect('Rating do emissor', sorted(G_.grau.unique()), key='gap_grau')
@@ -788,7 +787,7 @@ with tabs[9]:
         _fi = carrega_opc('fontes', di + '.csv')
         if _fi is not None and len(fontes.fora_do_normal(_fi)):
             st.warning('**Fonte em contingência:** ' + ' · '.join(fontes.avisos(_fi)).replace('$', '&#36;'))
-        st.caption(f'Data-base {di}. Valores em R$; títulos com posição sintética de R$ 1 milhão ao PU par; empréstimos da base sintética. ECL (Res. CMN 4.966) só no banking book.')
+        st.caption(f'Data-base {di}. Valores em R\\$; títulos com posição sintética de R\\$ 1 milhão ao PU par; empréstimos da base sintética. ECL (Res. CMN 4.966) só no banking book.')
         c_ = st.columns(4)
         tp = c_[0].multiselect('Tipo', sorted(I.tipo.unique()), key='in_tipo'); lv = c_[1].multiselect('Livro', sorted(I.livro.unique()), key='in_livro')
         em = c_[2].multiselect('Emissor', sorted(I.emissor.dropna().unique()), key='in_emissor'); gr = c_[3].multiselect('Rating', sorted(I.grau.dropna().unique()), key='in_grau')
@@ -800,7 +799,9 @@ with tabs[9]:
                 'valor_modelo': 'Valor modelo', 'pd1_p': 'PD P', 'pd1_implicita': 'PD implícita', 'lgd': 'LGD', 'ead': 'EAD', 'estagio': 'Estágio', 'ecl': 'ECL', 'cs01': 'CS01', 'jtd': 'JTD', 'flags': 'Flags', 'fontes_contingencia': 'Fontes em contingência'}
         fm = {'Duration': '{:.2f}', 'PU ANBIMA': '{:,.2f}', 'Preço modelo': '{:,.2f}', 'Valor modelo': '{:,.0f}', 'PD P': '{:.2%}', 'PD implícita': '{:.2%}', 'LGD': '{:.0%}', 'EAD': '{:,.0f}', 'Estágio': '{:.0f}',
               'ECL': '{:,.0f}', 'CS01': '{:,.0f}', 'JTD': '{:,.0f}'}
-        st.dataframe(V[list(cols)].rename(columns=cols).style.format(fm, decimal=',', thousands='.', na_rep='–'), hide_index=True, width='stretch', height=360)
+        D_ = V[list(cols)].rename(columns=cols)      # texto pt-BR com '–' onde não há modelo (emissor sem KMV): o st.dataframe mostraria 'None'
+        for c_n, f_ in fm.items(): D_[c_n] = D_[c_n].map(lambda v, f_=f_: '–' if pd.isna(v) else f_.format(v).replace(',', '§').replace('.', ',').replace('§', '.'))
+        st.dataframe(D_.astype(object).where(D_.notna(), '–'), hide_index=True, width='stretch', height=360)
         st.markdown('**Precificação papel a papel**')
         P = V[V.pu_modelo.notna()]
         if len(P):
@@ -818,7 +819,7 @@ with tabs[9]:
                 graf(f_.update_layout(title='Fluxo por unidade', barmode='stack', legend=dict(orientation='h', y=-0.25)))
             st.dataframe(FL[FL.id == sel].drop(columns='id').style.format({'data': lambda d: f'{d:%d/%m/%Y}', 't': '{:.3f}', 'saldo_antes': '{:,.2f}', 'juros': '{:,.2f}', 'amortizacao': '{:,.2f}', 'total': '{:,.2f}',
                           'df_modelo': '{:.4f}', 'vp_modelo': '{:,.2f}', 'df_livre_risco': '{:.4f}'}, decimal=',', thousands='.'), hide_index=True, width='stretch', height=240)
-        st.markdown('**ECL por estágio e cenário** (banking book, R$)')
+        st.markdown('**ECL por estágio e cenário** (banking book, R\\$)')
         B = V[V.ecl.notna()]
         if len(B):
             g = B.groupby(['tipo', 'estagio'])[['ead', 'ecl_base', 'ecl_otimista', 'ecl_adverso', 'ecl']].sum().reset_index()
