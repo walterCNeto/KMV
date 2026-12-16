@@ -81,7 +81,7 @@ def painel_dd(ax, t_obs, V_obs, V0, D, s, mu, pd_lbl, dd, t0, esc, horizonte=365
     mT_lvl = np.exp(mT)
     if abs(mT_lvl - D) > 0.03 * ytop: ax.annotate('', xy=(xa, D / f), xytext=(xa, mT_lvl / f), arrowprops=dict(arrowstyle='<->', lw=.7, color=K, shrinkA=0, shrinkB=0))
     xl = T1 + np.timedelta64(int(w * 1.05) + 3, 'D')
-    ax.text(xl, max(mT_lvl, D * 1.02) / f, f'DD = {formato.num(dd)}' if estilo == 'app' else f'DD = {dd:.3f}'.replace('.', ','), fontsize=7.5, va='bottom')
+    ax.text(xl, max(mT_lvl, D * 1.02) / f, f'DD = {formato.num(dd)}' if estilo == 'app' else f'DD = {dd:.2f}'.replace('.', ','), fontsize=7.5, va='bottom')
     ax.annotate(pd_lbl.replace('.', ','), (xl, D / f), xytext=(0, -4), textcoords='offset points', fontsize=7.5, va='top')
     ax.set_ylim(0, ytop * 1.05 / f); ax.set_ylabel(f'Valor dos ativos ({un})')
     if estilo == 'app': _eixos_br(ax.yaxis)
@@ -121,7 +121,7 @@ def painel_payoff(ax, V0, D, s, mu, esc, estilo='relatorio'):
 def ficha_fig(e, S, P, data, r, medida='RW', estilo='relatorio'):
     """Ficha de uma companhia: painel de difusão de V (esquerda) e payoff (direita). e: linha de resultado (atributos E, DP, V, sigma_V,
     DD, DD_RW, PD_RW, PD_RN, m_CAPM, ticker, cnpj, metodo...). medida 'RW' (drift m_CAPM) ou 'RN' (drift r).
-    estilo 'relatorio' (padrão: PD$_{RN}$ = 0,424; 3 casas) ou 'app' (PD = 42,40%; DD = 0,19; eixos em R$ mi/bi pt-BR). Retorna (figura, reconstruída)."""
+    estilo 'relatorio' (padrão: PD$_{RN}$ = 0,42; 2 casas) ou 'app' (PD = 42,40%; DD = 0,19; eixos em R$ mi/bi pt-BR). Retorna (figura, reconstruída)."""
     t, Vs, rec = serie_V(e, S, P, data, r)
     t0 = np.datetime64(data); esc = escala(max(e.V, e.DP))
     mu, dd, pdv, nome = (e.m_CAPM, e.DD_RW, e.PD_RW, 'RW') if medida == 'RW' else (r, e.DD, e.PD_RN, 'RN')

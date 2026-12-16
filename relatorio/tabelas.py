@@ -33,7 +33,7 @@ def esc(s):
     return s
 
 def n3(x):
-    return '--' if pd.isna(x) else f'{x:,.3f}'.replace(',', 'X').replace('.', ',').replace('X', '.')
+    return '--' if pd.isna(x) else f'{x:,.2f}'.replace(',', 'X').replace('.', ',').replace('X', '.')
 
 def pd_eq(rot, x):
     """'rot = 42,40\\%'; nos extremos (< 0,01\\% / > 99,99\\%) sem o '='."""
@@ -46,7 +46,7 @@ def pl(x):
     return formato.pct(x).replace('%','\\%').replace('<', '\\ensuremath{<}').replace('>', '\\ensuremath{>}').replace(',', '{,}').replace(formato.MENOS, '\\ensuremath{-}')
 
 def m3(x):
-    """Número com 3 casas para macro (texto ou matemática): vírgula protegida e sinal de menos tipográfico."""
+    """Número com 2 casas para macro (texto ou matemática): vírgula protegida e sinal de menos tipográfico."""
     s = n3(x).replace(',', '{,}')
     return '\\ensuremath{-}' + s[1:] if s.startswith('-') else s
 
@@ -291,7 +291,7 @@ if os.path.exists(_cj) and os.path.exists(f'{H}/kmv_painel.parquet'):
             OotCorte=data_longa(oo['corte']), OotNTreino=oo['n_treino'], OotDefTreino=oo['defaults_treino'], OotNTeste=oo['n_teste'], OotDefTeste=oo['defaults_teste'], OotUltimaTreino=data_longa(oo['ultima_data_treino']),
             OotAucA=oo['A']['auc'], OotBrierA=formato.num(oo['A']['brier'], 4).replace(',', '{,}'), OotBrierBase=formato.num(oo['A']['brier_base'], 4).replace(',', '{,}'), OotEdfMedia=pl(oo['A']['edf_media']), OotTaxaMedia=pl(oo['A']['taxa_media']),
             OotNB=oo['B_amostra']['n'], OotDefB=oo['B_amostra']['defaults'], OotAucAmesma=oo['A_na_amostra_B']['auc'], OotAucB=oo['B']['auc'], OotBrierAmesma=formato.num(oo['A_na_amostra_B']['brier'], 4).replace(',', '{,}'), OotBrierB=formato.num(oo['B']['brier'], 4).replace(',', '{,}'),
-            OotEdfMediaB=pl(oo['B']['edf_media']), OotTaxaMediaB=pl(oo['B']['taxa_media']), OotAucZem=oo['zem_so']['auc'], OotBss=formato.num(oo['A']['bss'], 3).replace(',', '{,}'), OotCalMedia=formato.num(oo['A']['calibragem_na_media'], 2).replace(',', '{,}'), OotTtcDelta=formato.num(oo['ttc']['delta_intercepto'], 3).replace(',', '{,}'), OotTtcEdf=pl(oo['ttc']['edf_media_teste']), OotTtcAlvo=pl(oo['ttc']['alvo']), CalTtcDelta=formato.num(mA_['ttc']['delta_intercepto'], 3).replace(',', '{,}'), CalTtcEdf=pl(mA_['ttc']['edf_media_resultante']), CalTtcSem=pl(mA_['ttc']['edf_media_sem_ajuste']), CalTaxaMedia=pl(mA_['ttc']['alvo']), CalTaxaDDBaixo=pl(float(CV.defaults[CV.DD_medio < 1].sum() / CV.n[CV.DD_medio < 1].sum())), CalEdfDDBaixo=pl(float((CV.EDF_modelo_A * CV.n)[CV.DD_medio < 1].sum() / CV.n[CV.DD_medio < 1].sum())), CalNDDBaixo=int(CV.n[CV.DD_medio < 1].sum()),
+            OotEdfMediaB=pl(oo['B']['edf_media']), OotTaxaMediaB=pl(oo['B']['taxa_media']), OotAucZem=oo['zem_so']['auc'], OotBss=formato.num(oo['A']['bss'], 2).replace(',', '{,}'), OotCalMedia=formato.num(oo['A']['calibragem_na_media'], 2).replace(',', '{,}'), OotTtcDelta=formato.num(oo['ttc']['delta_intercepto'], 2).replace(',', '{,}'), OotTtcEdf=pl(oo['ttc']['edf_media_teste']), OotTtcAlvo=pl(oo['ttc']['alvo']), CalTtcDelta=formato.num(mA_['ttc']['delta_intercepto'], 2).replace(',', '{,}'), CalTtcEdf=pl(mA_['ttc']['edf_media_resultante']), CalTtcSem=pl(mA_['ttc']['edf_media_sem_ajuste']), CalTaxaMedia=pl(mA_['ttc']['alvo']), CalTaxaDDBaixo=pl(float(CV.defaults[CV.DD_medio < 1].sum() / CV.n[CV.DD_medio < 1].sum())), CalEdfDDBaixo=pl(float((CV.EDF_modelo_A * CV.n)[CV.DD_medio < 1].sum() / CV.n[CV.DD_medio < 1].sum())), CalNDDBaixo=int(CV.n[CV.DD_medio < 1].sum()),
             CalTaxaAlto=pl(FQ.taxa_P.iloc[-1]), CalQAlto=pl(FQ.PD_RN_media_Q.iloc[-1]), CalRazaoAlto=m3(FQ.razao_Q_sobre_P.iloc[-1]), CalTaxaBaixo=pl(FQ.taxa_P.iloc[0]), CalQBaixo=pl(FQ.PD_RN_media_Q.iloc[0]),
             CalTaxaDDAlto=pl(CV.taxa_observada.iloc[-1]), CalNDDAlto=int(CV.n.iloc[-1]), CalWilsonDDAlto=pl(CV.wilson_sup.iloc[-1]), CalTaxaDDQuatro=pl(CV.taxa_observada.iloc[-2]), CalPdrnDDQuatro=pl(float(norm_cdf(-CV.DD_medio.iloc[-2]))), CalDDMedioQuatro=float(CV.DD_medio.iloc[-2]), CalNDefDDQuatro=int(CV.defaults.iloc[-2]), CalDDAltoFaixa=CV.faixa_DD.iloc[-1].replace('inf', '\\infty'), CalPdrnDDAlto=pl(float(norm_cdf(-CV.DD_medio.iloc[-1]))),
             AmerDDMarDois=tj_('Americanas', '2022-03-31', 'DD'), AmerPdMarDois=pl(tj_('Americanas', '2022-03-31', 'PD_RN')), AmerDDDezDois=tj_('Americanas', '2022-12-31', 'DD'), AmerPdDezDois=pl(tj_('Americanas', '2022-12-31', 'PD_RN')),
@@ -342,7 +342,7 @@ from aplicacoes import marcacao as mc, consistencia as cons, curvas as cv
 _ap = lambda nome_: f'{H}/{nome_}_{DATA}.csv'
 _apl = lambda nome_: pd.read_csv(_ap(nome_))
 pc3 = lambda x: m3(x) + '\\%'                      # x já em pontos percentuais
-nq = lambda x: str(int(round(x))) if abs(x - round(x)) < 1e-9 else m3(x)      # constante de regra: inteiro sem casas, senão três casas
+nq = lambda x: str(int(round(x))) if abs(x - round(x)) < 1e-9 else m3(x)      # constante de regra: inteiro sem casas, senão duas casas
 pq = lambda x: nq(x) + '\\%'
 gr_ = lambda s: str(s).replace('–', '--')
 tex_n = lambda x: '--' if pd.isna(x) else str(int(x))
@@ -370,7 +370,7 @@ else:
             ApSpearCal=CAL['metricas']['spearman'], ApLiqDI=1e4 * Lt[('DI', 'todas')]['l'], ApNLiqDI=Lt[('DI', 'todas')]['n'],
             ApNEmissCurv=int(CC.cnpj.nunique()), ApNEmissDef=int(e1[e1.grau == 'D'].cnpj.nunique()), ApNGraus=int(CC[CC.grau != 'D'].grau.nunique()), ApGrauMin=comum.graus_escala()[0], ApGrauMax=comum.graus_escala()[-1], ApGrauEsp=comum.graus_escala()[-3], ApNVert=int(CC['T'].nunique()), ApVertMax=int(CC['T'].max()),
             ApNCtl=SUP[0], ApNForte=SUP[1], ApNModerado=SUP[2],
-            ApCredBaixo=pc3(banda(gnum <= 4)), ApCredMedio=pc3(banda((gnum >= 5) & (gnum <= 7))), ApCredAlto=pc3(banda(gnum >= 8)), ApCredTotal=pc3(banda(gnum > 0)),
+            ApCredBaixo=pc3(banda(gnum <= 3)), ApCredMedio=pc3(banda((gnum >= 4) & (gnum <= 5))), ApCredAlto=pc3(banda(gnum >= 6)), ApCredTotal=pc3(banda(gnum > 0)),
             ApCredPTotal=pc3(EST.credito_p_bps.mean() / EST.spread_mercado_bps.mean() * 100)).items(): put(k, v)
 
     # --- consistência com a indicativa da ANBIMA (b)
