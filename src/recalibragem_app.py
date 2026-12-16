@@ -18,7 +18,7 @@ def _tabela(linhas, colunas):
 def secao(amb):
     st.subheader('Recalibragem periódica')
     st.caption('A promoção é manual: nada aqui muda o modelo. A candidata é gerada depois de 15/01, 15/04, 15/07 e 15/10 e só passa a valer com '
-               '`python src/recalibragem.py promove AAAA-MM-DD --responsavel X --justificativa "..."` (com recomendação MANTER ou INVESTIGAR, também `--contra-recomendacao`).')
+               '`python src/recalibragem.py promove AAAA-MM-DD --componente {edf,escala,spread_qp} --responsavel X --justificativa "..."` (um `--componente` por item; com recomendação MANTER ou INVESTIGAR, também `--contra-recomendacao`).')
     st.markdown('**Versão vigente de cada componente**')
     V = [dict(x, componente=NOMES.get(x['componente'], x['componente'])) for x in rc.versoes_vigentes(amb)]
     _tabela(V, dict(componente='Componente', estimada_em='Estimada em', promovida_em='Promovida em', responsavel='Responsável', justificativa='Justificativa ou origem', alpha='α', beta='β'))
@@ -27,8 +27,8 @@ def secao(amb):
     else:
         pasta = os.path.join(amb.saida, C[-1])
         with open(os.path.join(pasta, 'relatorio.json'), encoding='utf-8') as fh: J = json.load(fh)
-        promovida = bool((rc.le_log(amb).data_candidata == C[-1]).any())
-        st.markdown(f'**Última candidata: {C[-1]}** ({"promovida" if promovida else "não promovida"}); recomendação geral: **{J["recomendacao"]}**')
+        L_ = rc.le_log(amb); feitos = sorted(set(L_[L_.data_candidata == C[-1]].componente))
+        st.markdown(f'**Última candidata: {C[-1]}** ({"promovidos: " + ", ".join(NOMES.get(n, n) for n in feitos) if feitos else "não promovida"}); recomendação geral: **{J["recomendacao"]}**')
         for k, b in J['blocos'].items():
             st.markdown(f'**{NOMES.get(k, k)}: {b["recomendacao"]}** ({b["motivo"]})')
             _tabela(b['resumo'], dict(indicador='Indicador', vigente='Vigente', candidata='Candidata'))

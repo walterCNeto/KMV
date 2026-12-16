@@ -7,7 +7,7 @@ sys.path.insert(0, os.path.join(BASE, 'src')); sys.path.insert(0, os.path.dirnam
 import recalibragem as rc
 from aplicacoes import calibra_spread as cal, curvas as cv
 from test_aplicacoes import R_CC, ROT, _carteira, _emissores, _gerador
-from test_recalibragem import _ajusta_relatorio, _fotografia, _painel
+from test_recalibragem import _fotografia, _painel
 
 ALFA, BETA = -0.3, 0.8
 
@@ -78,9 +78,9 @@ def test_candidata_de_spread_nao_altera_vigente_e_promove_com_trilha(amb):
     assert T.candidata['erro do log na janela'] < 0.9 * T.vigente['erro do log na janela']
     assert {'erro absoluto médio na janela (bps)', 'Spearman na janela'} <= set(T.index)
     anterior = rc.sha(os.path.join(amb.src, rc.VIGENTE_QP))
-    f = os.path.join(amb.saida, '2026-01-20', 'escala_mestra.csv'); e = pd.read_csv(f)      # a escala sintética empata ratings; a sanidade recusaria
-    e['pd_grau'] = e['pd_grau_suav'] = e.pd_ref; e.to_csv(f, index=False); _ajusta_relatorio(amb, '2026-01-20')
-    rc.promove(amb, '2026-01-20', 'Fulano', 'teste', contra=True)      # o bloco de PD sintético recomenda MANTER
+    pd_antes = {k: v for k, v in _fotografia(amb).items() if 'spread_qp' not in k}
+    rc.promove(amb, '2026-01-20', 'Fulano', 'teste', componentes=['spread_qp'])      # sem --contra: o spread recomenda TROCAR
+    assert {k: v for k, v in _fotografia(amb).items() if 'spread_qp' not in k and 'recalibragens_log' not in k} == pd_antes      # EDF e escala intactas
     V = cal.le_vigente(os.path.join(amb.src, rc.VIGENTE_QP)); L = rc.le_log(amb).set_index('componente')
     assert V['data_estimacao'] == '2026-01-20' and V['alpha'] == pytest.approx(T.candidata['α'])
     assert L.contra_recomendacao['spread_qp'] == 'não' and anterior in L.versao_anterior['spread_qp'] and L.versao_anterior['spread_qp'].startswith('2025-12-15')

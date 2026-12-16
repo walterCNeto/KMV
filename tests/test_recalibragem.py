@@ -48,6 +48,8 @@ def _ajusta_relatorio(amb, data, **arquivos_alterados):
         c['arquivos'] = {a: rc.sha(os.path.join(d, a)) for a in c['arquivos']}
     json.dump(J, open(f, 'w', encoding='utf-8'))
 
+TODOS = ['edf', 'escala']
+
 def test_candidata_nao_altera_vigentes(modelo):
     base, antes, depois, R = modelo
     assert antes == depois and antes
@@ -59,33 +61,68 @@ def test_candidata_nao_altera_vigentes(modelo):
 @pytest.mark.parametrize('resp,just', [('', 'motivo'), ('Fulano', ''), (None, None), ('  ', 'motivo')])
 def test_promove_exige_trilha(repo, resp, just):
     antes = _fotografia(repo)
-    with pytest.raises(SystemExit, match='responsavel'): rc.promove(repo, '2026-01-20', resp, just, contra=True)
+    with pytest.raises(SystemExit, match='responsavel'): rc.promove(repo, '2026-01-20', resp, just, contra=True, componentes=TODOS)
     assert _fotografia(repo) == antes
 
 def test_promover_contra_manter_exige_opcao(repo):
     antes = _fotografia(repo)
-    with pytest.raises(SystemExit, match='contra-recomendacao'): rc.promove(repo, '2026-01-20', 'Fulano', 'teste')
+    with pytest.raises(SystemExit, match='contra-recomendacao'): rc.promove(repo, '2026-01-20', 'Fulano', 'teste', componentes=TODOS)
     assert _fotografia(repo) == antes
 
 def test_promover_contra_investigar_exige_opcao(repo):
     f = os.path.join(repo.saida, '2026-01-20', 'relatorio.json'); J = json.load(open(f, encoding='utf-8'))
     for c in J['componentes'].values(): c['recomendacao'] = 'INVESTIGAR'
     json.dump(J, open(f, 'w', encoding='utf-8')); antes = _fotografia(repo)
-    with pytest.raises(SystemExit, match='INVESTIGAR.*contra-recomendacao'): rc.promove(repo, '2026-01-20', 'Fulano', 'teste')
+    with pytest.raises(SystemExit, match='INVESTIGAR.*contra-recomendacao'): rc.promove(repo, '2026-01-20', 'Fulano', 'teste', componentes=TODOS)
     assert _fotografia(repo) == antes
-    rc.promove(repo, '2026-01-20', 'Fulano', 'teste', contra=True)
+    rc.promove(repo, '2026-01-20', 'Fulano', 'teste', contra=True, componentes=TODOS)
     assert (rc.le_log(repo).contra_recomendacao == 'sim').all()
 
-def test_criterio_fora_do_tempo_usa_candidata_sem_a_janela(tmp_path, monkeypatch):
+NOME_CRIT = 'candidata melhora fora do tempo (Brier menor, AUC não pior)'
+
+def test_holdout_usa_os_ultimos_n_trimestres(tmp_path, monkeypatch):
     usados = []; calibra = edf.calibra
     monkeypatch.setattr(edf, 'calibra', lambda P, E, **k: (usados.append(pd.to_datetime(P.data).max()), calibra(P, E, **k))[1])
-    b = _quatro(tmp_path, [-6.0, -0.6])
-    fim_v = pd.Timestamp(json.load(open(os.path.join(str(tmp_path), 'src', 'edf_calibragem.json'), encoding='utf-8'))['periodo'][1])
-    assert usados[-1] <= fim_v < usados[-2]      # a final usa todos os dados; a do critério para no início da janela
+    b = _quatro(tmp_path, [-6.0, -0.6])      # vigente treinada até 2021; painel até 2024
+    assert b['extras']['holdout'] == ['2024-03-31', '2024-12-31'] and not b['extras']['favorece_vigente']
+    assert usados[-1] == pd.Timestamp('2023-12-31') and usados[-2] == pd.Timestamp('2024-12-31')      # teste para antes do holdout; a final usa tudo
     T = b['resumo'].set_index('indicador'); C = b['criterios'].set_index('criterio')
-    nome = 'Brier na janela, fora do tempo (candidata sem a janela)'
-    assert C.valor['candidata melhora fora do tempo (Brier menor, AUC não pior)'] == pytest.approx(T.candidata[nome] - T.vigente[nome])
-    assert T.candidata[nome] != pytest.approx(T.candidata['Brier na janela'], abs=1e-12)
+    assert T.candidata['observações e defaults no holdout'].startswith('1200 e ')      # 4 trimestres x 300 companhias
+    nome = 'Brier no holdout (vigente × candidata de teste)'
+    assert C.valor[NOME_CRIT] == pytest.approx(T.candidata[nome] - T.vigente[nome]) and C.resultado[NOME_CRIT] == 'sim'
+    assert 'favorece a vigente' not in C.limiar[NOME_CRIT] and not any('favorece a vigente' in a for a in b['avisos'])
+
+def test_vigente_que_cobre_o_holdout_e_marcada(modelo):
+    b = modelo[3]['blocos']['pd']; C = pd.DataFrame(b['criterios']).set_index('criterio'); T = pd.DataFrame(b['resumo']).set_index('indicador')
+    assert b['extras']['favorece_vigente'] and 'comparação favorece a vigente' in C.limiar[NOME_CRIT]
+    assert T.vigente['comparação no holdout'] == 'comparação favorece a vigente' and any(a.startswith('Comparação favorece a vigente') for a in b['avisos'])
+    d_brier = T.candidata['Brier no holdout (vigente × candidata de teste)'] - T.vigente['Brier no holdout (vigente × candidata de teste)']
+    d_auc = T.candidata['AUC no holdout (vigente × candidata de teste)'] - T.vigente['AUC no holdout (vigente × candidata de teste)']
+    assert C.resultado[NOME_CRIT] == ('sim' if d_brier < 0 and d_auc >= -POL['auc_tolerancia_melhora'] else 'não')      # só passa se vencer mesmo assim
+
+def test_promove_sem_componente_recusa_e_lista(repo):
+    antes = _fotografia(repo)
+    with pytest.raises(SystemExit, match=r'--componente.*edf: MANTER; escala_rating: MANTER'): rc.promove(repo, '2026-01-20', 'Fulano', 'teste', contra=True)
+    with pytest.raises(SystemExit, match='não tem spread_qp'): rc.promove(repo, '2026-01-20', 'Fulano', 'teste', contra=True, componentes=['spread_qp'])
+    assert _fotografia(repo) == antes
+
+@pytest.mark.parametrize('qual,nome,arquivo', [('edf', 'edf', 'edf_calibragem.json'), ('escala', 'escala_rating', 'escala_mestra.csv')])
+def test_promover_um_componente_nao_toca_os_outros(repo, qual, nome, arquivo):
+    antes = _fotografia(repo); rc.promove(repo, '2026-01-20', 'Fulano', 'teste', contra=True, componentes=[qual]); depois = _fotografia(repo)
+    mudou = {f.replace(os.sep, '/') for f in set(antes) | set(depois) if antes.get(f) != depois.get(f)}
+    proprios = {f'{"src" if onde == "src" else "saida/historico"}/{destino}' for ds in rc.COMPONENTES[nome]['arquivos'].values() for onde, destino in ds}
+    assert f'src/{arquivo}' in mudou and mudou <= proprios | {'src/recalibragens_log.csv'}
+    L = rc.le_log(repo)
+    assert list(L.componente) == [nome] and arquivo in L.hash_arquivos[0] and arquivo in L.versao_anterior[0] and L.recomendacao_do_relatorio[0] == 'MANTER'
+
+def test_contra_recomendacao_vale_por_componente(repo):
+    f = os.path.join(repo.saida, '2026-01-20', 'relatorio.json'); J = json.load(open(f, encoding='utf-8')); J['componentes']['edf']['recomendacao'] = 'TROCAR'
+    json.dump(J, open(f, 'w', encoding='utf-8'))
+    with pytest.raises(SystemExit, match=r'MANTER \(escala_rating\)'): rc.promove(repo, '2026-01-20', 'Fulano', 'teste', componentes=TODOS)
+    assert not len(rc.le_log(repo))
+    rc.promove(repo, '2026-01-20', 'Fulano', 'teste', componentes=['edf']); rc.promove(repo, '2026-01-20', 'Beltrano', 'outro', contra=True, componentes=['escala'])
+    L = rc.le_log(repo).set_index('componente')
+    assert L.contra_recomendacao.to_dict() == {'edf': 'não', 'escala_rating': 'sim'} and L.responsavel.to_dict() == {'edf': 'Fulano', 'escala_rating': 'Beltrano'}
 
 def test_secao_do_app_sem_candidata(tmp_path):
     from streamlit.testing.v1 import AppTest
@@ -101,7 +138,7 @@ def test_secao_do_app_sem_candidata(tmp_path):
 
 def test_log_registra_hash_e_recomendacao(repo):
     d = os.path.join(repo.saida, '2026-01-20'); anterior = rc.sha(os.path.join(repo.src, 'edf_calibragem.json'))
-    rc.promove(repo, '2026-01-20', 'Fulano', 'teste', contra=True)
+    rc.promove(repo, '2026-01-20', 'Fulano', 'teste', contra=True, componentes=TODOS)
     L = rc.le_log(repo).set_index('componente')
     assert list(rc.le_log(repo).columns) == rc.COLUNAS_LOG and set(L.index) == {'edf', 'escala_rating'}
     assert (L.recomendacao_do_relatorio == 'MANTER').all() and (L.contra_recomendacao == 'sim').all() and (L.responsavel == 'Fulano').all()
@@ -113,15 +150,15 @@ def test_log_registra_hash_e_recomendacao(repo):
 def test_sanidade_bloqueia_pd_nao_monotonica(repo):
     f = os.path.join(repo.saida, '2026-01-20', 'escala_mestra.csv'); e = pd.read_csv(f); e.loc[3, 'pd_grau'] = e.pd_grau[2]; e.to_csv(f, index=False)      # empate também bloqueia
     antes = _fotografia(repo)
-    with pytest.raises(SystemExit, match='alterados'): rc.promove(repo, '2026-01-20', 'Fulano', 'teste', contra=True)
+    with pytest.raises(SystemExit, match='alterados'): rc.promove(repo, '2026-01-20', 'Fulano', 'teste', contra=True, componentes=TODOS)
     _ajusta_relatorio(repo, '2026-01-20')
-    with pytest.raises(SystemExit, match='estritamente crescente'): rc.promove(repo, '2026-01-20', 'Fulano', 'teste', contra=True)
+    with pytest.raises(SystemExit, match='estritamente crescente'): rc.promove(repo, '2026-01-20', 'Fulano', 'teste', contra=True, componentes=TODOS)
     assert _fotografia(repo) == antes
 
 def test_sanidade_bloqueia_auc_baixa(repo):
     f = os.path.join(repo.saida, '2026-01-20', 'edf_calibragem.json'); J = json.load(open(f, encoding='utf-8')); J['modelos']['A']['auc'] = 0.69
     json.dump(J, open(f, 'w', encoding='utf-8')); _ajusta_relatorio(repo, '2026-01-20')
-    with pytest.raises(SystemExit, match='AUC'): rc.promove(repo, '2026-01-20', 'Fulano', 'teste', contra=True)
+    with pytest.raises(SystemExit, match='AUC'): rc.promove(repo, '2026-01-20', 'Fulano', 'teste', contra=True, componentes=TODOS)
 
 def _crit(**k): return dict(dict(vigente_falha=False, candidata_falha=False, melhora=False, significativa=False, material=False, defaults_novos=30), **k)
 

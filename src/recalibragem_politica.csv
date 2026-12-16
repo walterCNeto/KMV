@@ -16,3 +16,4 @@ spread_subjanela_dias,20,Dias úteis de cada subjanela do teste de estabilidade 
 spread_melhora_erro_minima,0.10,Redução mínima do erro do log da candidata contra a vigente na janela para TROCAR α e β
 spread_estab_alpha,0.25,Maior desvio tolerado do α de cada subjanela contra o α da janela
 spread_estab_beta,0.10,Maior desvio tolerado do β de cada subjanela contra o β da janela
+holdout_trimestres,4,Últimos trimestres completos do painel reservados para o critério "candidata melhora fora do tempo" da EDF
