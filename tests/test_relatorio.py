@@ -31,7 +31,7 @@ def test_macros_so_letras_sem_colisao(tmp_path):
 
 
 def test_pds_em_percentual(tmp_path):
-    """Macros e tabelas de PD saem em % pt-BR (virgula, barra+%); DD continua com 3 casas."""
+    """Macros e tabelas de PD saem em % pt-BR (virgula, barra+%); DD com 2 casas."""
     B = chr(92); PC = B + '%'
     r = subprocess.run([sys.executable, os.path.join(BASE, 'relatorio', 'tabelas.py'), '--out', str(tmp_path)], capture_output=True, text=True, encoding='utf-8')
     assert r.returncode == 0, r.stderr[-2000:]
@@ -60,14 +60,14 @@ def _gera(tmp_path):
 
 @pytest.mark.skipif(not glob.glob(os.path.join(HIST, 'marcacao_*.csv')), reason='sem saídas da aplicação')
 def test_aplicacao_macros_e_tabelas(tmp_path):
-    """Seção de aplicação: macros \\stAp..., oito tabelas novas, soma dos níveis igual ao total e números com três casas (vírgula protegida)."""
+    """Seção de aplicação: macros \\stAp..., oito tabelas novas, soma dos níveis igual ao total e números com duas casas (vírgula protegida)."""
     st = _gera(tmp_path)
     nomes = dict(re.findall(r'\\newcommand\{\\st(\w+)\}\{(.*)\}$', st, re.M))
     for m in NOVAS_MACROS: assert m in nomes, m
     for t in NOVAS_TABELAS:
         f = tmp_path / 'tex' / f'{t}.tex'; assert f.exists() and f.stat().st_size > 100, t
     assert int(nomes['ApNNivelUm']) + int(nomes['ApNNivelDois']) + int(nomes['ApNNivelTres']) + int(nomes['ApNSemMarc']) == int(nomes['ApNMarcaveis'])
-    for m in ('ApAlfa', 'ApBeta', 'ApLiqDI', 'ApHierMedTr', 'ApPlaSpear', 'ApBtCMed'): assert re.fullmatch(r'(\\ensuremath\{-\})?\d+\{,\}\d{3}', nomes[m]), (m, nomes[m])
+    for m in ('ApAlfa', 'ApBeta', 'ApLiqDI', 'ApHierMedTr', 'ApPlaSpear', 'ApBtCMed'): assert re.fullmatch(r'(\\ensuremath\{-\})?\d+\{,\}\d{2}', nomes[m]), (m, nomes[m])
     assert int(nomes['ApNAtivoBaixo']) >= int(nomes['ApNAtivoBase']) >= int(nomes['ApNAtivoAlto'])   # volume mínimo maior, menos papéis no nível 1
     d = open(tmp_path / 'tex' / 'tab_distribuicao.tex', encoding='utf-8').read(); assert 'Total' in d and '(6g)' in d and '(D)' in d
 
