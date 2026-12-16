@@ -2127,7 +2127,7 @@ grupo setor faixa_duration                     nivel  n_isento  n_tributado  pre
   PRE todos          4 a 7 grupo e faixa de duration        13            0               NaN       0.000           False   False
   PRE todos          até 2 grupo e faixa de duration         5            0               NaN       0.000           False   False
 Isentos nos critérios 5 e 6 com prêmio: 5; PU alterado em mais de 0,5 p.p. do par: 3; em mais de 2 p.p.: 3
-Desvio do emissor acima do p90 do critério 3: 133 papéis; emissão implícita divergente do cadastro: 65 de 1866
+Desvio do emissor acima do p90 do critério 3: 133 papéis; emissão implícita divergente do cadastro: 60 de 1866
 Carteira consolidada (1498 títulos):
                            degrau  nível 1  nível 2  nível 3  total
             (1) negócios do papel      266      387        0    653
@@ -2143,7 +2143,7 @@ Carteira consolidada (1498 títulos):
      PAXA12 debênture     IPCA+     9.442      114.386 1277.037  100.772             (1) negócios do papel            2   58.754    43.548             NaN
      ALGAB1 debênture     IPCA+     8.794      110.117 1210.667   89.273             (2) indicativa ANBIMA            2  184.953    70.258             NaN
      TRPI13 debênture     IPCA+     7.966      104.312 1287.652   81.679          (2b) negócios intragrupo            2  114.483   106.326             NaN
-     EBENB3 debênture       DI+     0.645      104.873 1002.918   99.761                 (3) mesmo emissor            2   41.010    15.072             NaN
+     EBENB3 debênture       DI+     0.645      104.873 1002.918   99.761                 (3) mesmo emissor            2   41.010     8.655             NaN
      AGVF12 debênture     IPCA+     4.804      102.786  541.289  100.752 (6g) curva genérica (só duration)            3  408.283     8.844             NaN
      KRSA12 debênture     outro       NaN          NaN  357.740      NaN                   (D) recuperação            3      NaN       NaN             NaN
  22C1235206   CRI/CRA       DI+     0.263      102.067 1012.229  100.418             (1) negócios do papel            1   58.754     2.048             NaN
