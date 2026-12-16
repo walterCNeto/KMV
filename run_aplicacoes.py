@@ -24,6 +24,7 @@ import fontes
 HIST = os.path.join(BASE, 'saida', 'historico')
 INDEXADORES = ('DI', 'IPCA', 'PRE')
 PD_IMPLICITA = 'PD implícita de mercado (convenção LGD)'
+PARAMETROS = dict(tratamento_default='valor_justo')      # parâmetros da marcação (linha de comando: --tratamento-default=manual_mvj)
 FORMAS = (('p', 'Q = P'), ('kappa', 'κ'), ('alpha', 'β = 1, α livre'), ('q', PD_IMPLICITA + ': α, β'))
 LGD_SENSIBILIDADE = (0.45, 0.60, 0.70)
 
@@ -96,7 +97,8 @@ def consistencia_precos(p, tab, data, dia, dias, d, E, r, lgd, z, snd, agenda, a
     cad_cri = cadastro_cri_cra.carrega(BASE, data, cadastro_cri_cra.sem_indice(cri) + cri_b3)
     f_ev = os.path.join(HIST, 'eventos_credito.csv'); EV = pd.read_csv(f_ev, dtype=str) if os.path.exists(f_ev) else None
     pagos_default = db.baixa_pagos(BASE, pd.Timestamp(data) - pd.Timedelta(days=mc.JANELA_DEFAULT), data)      # não pagamentos do SND no último ano (degrau D)
-    marc = mr.roda(BASE, HIST, data, d, Rd, snd, agenda_hist, dias, cri, N, E, r, lgd, z, C, porte, vm.to_dict(), cdi, ipca, cadastro=cad_cri, eventos=EV, pagos_default=pagos_default, universo=(deb_b3, cri_b3))
+    marc = mr.roda(BASE, HIST, data, d, Rd, snd, agenda_hist, dias, cri, N, E, r, lgd, z, C, porte, vm.to_dict(), cdi, ipca, cadastro=cad_cri, eventos=EV, pagos_default=pagos_default, universo=(deb_b3, cri_b3),
+                   documentos_ipe=mr.documentos_ipe(BASE, data), **PARAMETROS)
 
     p('\n== 11. Explicação de P&L (PLA): só risco nos dois lados ==')
     ruins = set(Rd.papel[(Rd.evento != '') | (Rd.erro_bp.abs() > 10)])
@@ -274,4 +276,8 @@ def _roda(data=None):
     print(txt)
 
 if __name__ == '__main__':
-    main(sys.argv[1] if len(sys.argv) > 1 else None)
+    import argparse
+    a = argparse.ArgumentParser(); a.add_argument('data', nargs='?')
+    a.add_argument('--tratamento-default', choices=mc.TRATAMENTOS_DEFAULT, default=PARAMETROS['tratamento_default'])
+    a = a.parse_args(); PARAMETROS.update(tratamento_default=a.tratamento_default)
+    main(a.data)

@@ -2,7 +2,7 @@
 (gera a tabela de erros), marca os papéis e grava em saida/historico/:
   marcacao_<data>.csv, marcacao_distribuicao_<data>.csv e laudos_marcacao_<data>.txt; marcacao_insumos_/fluxos_/negocios_/curva_<data>.parquet (lidos pela calculadora do app);
   backtest_hierarquia_<data>.csv, backtest_hierarquia_resumo_<data>.csv e backtest_intragrupo_<data>.csv; e src/aplicacoes/tolerancias_marcacao.csv."""
-import os, unicodedata
+import json, os, unicodedata, zipfile
 import numpy as np, pandas as pd
 from aplicacoes import calibra_spread as cal, consistencia as cons, cri_cra, debentures as db, juros, marcacao as mc, preco
 
@@ -11,6 +11,17 @@ NOMINAL_SEM_VNA = 1000.0
 ARQUIVOS = ('marcacao_insumos', 'marcacao_fluxos', 'marcacao_negocios', 'marcacao_curva')
 
 # ------------------------------------------------------------------ universo: papéis negociados na B3 sem taxa indicativa da ANBIMA
+def documentos_ipe(base, data):
+    """Todos os documentos do IPE (índice da CVM em raw/ipe/) do ano da data-base e do anterior, para o sinal de RJ em estudo, que a classificação de eventos pode não marcar. None sem os arquivos."""
+    partes = []
+    for a in (int(data[:4]) - 1, int(data[:4])):
+        f = os.path.join(base, 'raw', 'ipe', f'ipe_cia_aberta_{a}.zip')
+        if not os.path.exists(f): continue
+        with zipfile.ZipFile(f) as z:
+            x = pd.read_csv(z.open(z.namelist()[0]), sep=';', encoding='latin-1', dtype=str, quoting=3, on_bad_lines='skip')
+        partes.append(pd.DataFrame(dict(cnpj=x.CNPJ_Companhia, data_entrega=x.Data_Entrega, assunto=x.Assunto.fillna(''), categorias='')))
+    return pd.concat(partes, ignore_index=True) if partes else None
+
 def universo_b3(N, data, papeis_deb, papeis_cri, n=JANELA_NEGOCIOS):
     """Papéis (DEB; CRI e CRA) com negócios nos últimos n dias úteis na B3 (negocios_b3) que não estão nos arquivos da ANBIMA. Devolve (códigos de debêntures, códigos de CRI/CRA)."""
     if N is None or not len(N): return [], []
@@ -144,7 +155,7 @@ def confirma_snd(P, ipe, snd_default, alerta, negocios, data):
         else: alerta[p] = v; motivo[p] = 'sem negócios próprios na janela para confirmar o preço' if not np.isfinite(pct) else f'PU negociado a {100 * pct:.1f}% do par, não abaixo de {100 * mc.PU_MIN_CONFIRMA:.0f}%'
     return firme, alerta, motivo
 
-def completa(linhas, E, curva, r, lgd, z, C, porte, valor, ipe=None, snd_default=None, alerta_snd=None, negocios=None, data=None):
+def completa(linhas, E, curva, r, lgd, z, C, porte, valor, ipe=None, snd_default=None, alerta_snd=None, negocios=None, data=None, rj_estudo=None, recuperacoes_efetivas=None):
     """Junta o emissor (setor, grau, default), o spread indicativo, o spread do modelo e a faixa de liquidez. valor: {cnpj do KMV: valor de mercado}."""
     P = pd.DataFrame(linhas); por_raiz = _emissores(E)
     P['raiz'] = P.cnpj.map(mc.raiz).where(lambda s: s.str.len() == 8, '')
@@ -160,6 +171,12 @@ def completa(linhas, E, curva, r, lgd, z, C, porte, valor, ipe=None, snd_default
     P['default_origem'] = [a for a, _ in d_]; P['default_evento'] = [b for _, b in d_]; P['em_default'] = P.default_origem != ''
     sai = antes & ~P.em_default & (P.grau == 'D')      # só o rótulo do IPE (sem evento formal): volta ao grau do KMV
     if sai.any(): P.loc[sai, 'grau'] = [getattr(v, 'grau_edf', None) for v in e[sai]]
+    edf = 'EDF_ef' if 'EDF_ef' in E else 'EDF' if 'EDF' in E else None      # PD de 12 meses do emissor (com o suporte de grupo)
+    P['pd_12m'] = [getattr(v, edf) if v is not None and edf else np.nan for v in e]
+    P['rj_estudo'] = P.raiz.map(rj_estudo or {}).fillna('')
+    P['pu_recuperado'] = pd.to_numeric(P.papel.map(recuperacoes_efetivas or {}), errors='coerce')
+    im = [mc.iminencia(x) for x in P.to_dict('records')]
+    P['iminencia_default'] = [a for a, _, _ in im]; P['iminencia_motivo'] = [b for _, b, _ in im]; P['fator_sugerido'] = [c for _, _, c in im]
     P['classe'] = [mc.classe(i) for i in P.incentivada]; P['grupo'] = P.indexador.map(cal.GRUPOS)
     P['spread_ind'] = [1e4 * db.spread_credito(i, y, t, curva) if i in mc.IDX else np.nan for i, y, t in zip(P.indexador, P.taxa_indicativa, P.duration)]
     m = P.cnpj_kmv.notna() & P.grupo.notna() & (P.duration > 0)
@@ -383,7 +400,7 @@ def backtest_resumo(B):
 # ------------------------------------------------------------------ marcação
 COLUNAS = ['data', 'papel', 'tipo', 'emissor', 'cnpj', 'indexador', 'classe', 'vencimento', 'duration', 'grau', 'setor', 'degrau', 'nivel_cpc46', 'nivel_cpc46_com_intragrupo', 'metodo', 'peso_comparaveis', 'peso_modelo', 'n_negocios',
            'dias_com_negocio', 'volume_janela', 'dias_extra', 'volume_extra', 'pct_intragrupo', 'celula_curva', 'n_celula', 'sem_vna',
-           'n_comparaveis', 'n_emissor', 'dispersao_bps', 'spread_bps', 'filtro_2b', 'premio_isencao_bps', 'premio_nivel', 'default_origem', 'default_evento', 'alerta_snd', 'alerta_snd_evento', 'aviso_6g', 'emissao_implicita', 'emissao_cadastro', 'dif_emissao_pp', 'flag_emissao',
+           'n_comparaveis', 'n_emissor', 'dispersao_bps', 'spread_bps', 'filtro_2b', 'premio_isencao_bps', 'premio_nivel', 'default_origem', 'default_evento', 'alerta_snd', 'alerta_snd_evento', 'iminencia_default', 'iminencia_motivo', 'fator_sugerido', 'pd_12m', 'aviso_6g', 'emissao_implicita', 'emissao_cadastro', 'dif_emissao_pp', 'flag_emissao',
            'desvio_emissor_bps', 'p90_emissor_bps', 'flag_desvio_emissor', 'taxa_pct', 'taxa_pct_di', 'taxa_di_mais', 'pu', 'pu_par', 'pct_par', 'p90_bps', 'pu_min', 'pu_max', 'faixa_pu',
            'pu_modelo', 'dif_modelo_pu', 'dif_modelo_bps', 'teto_resgate', 'pu_sem_teto', 'faixa_papeis', 'faixa_valor', 'flags']
 
@@ -396,7 +413,7 @@ def marca_todos(P, fluxos, N, T, data, curva, **par):
         r['flags'] = '; '.join(flags); linhas.append(r)
     out = pd.DataFrame(linhas).reindex(columns=COLUNAS)
     for c in ('nivel_cpc46', 'nivel_cpc46_com_intragrupo'): out[c] = out[c].astype('Int64')
-    out['sem_vna'] = out.sem_vna == True; out['teto_resgate'] = out.teto_resgate == True
+    out['sem_vna'] = out.sem_vna == True; out['teto_resgate'] = out.teto_resgate == True; out['iminencia_default'] = out.iminencia_default == True
     return out
 
 def mudancas_premio(M0, M, limite=0.5):
@@ -427,7 +444,7 @@ def excecoes_cadastro(M, N, data, n=mc.N_DIAS):
     c['pct_intragrupo'] = 100 * c.intra / c.volume.where(c.volume > 0)
     return c.drop(columns='intra').sort_values(['volume', 'papel'], ascending=[False, True]).reset_index(drop=True)
 
-def roda(base, hist, data, d, Rd, snd, agenda, dias, cri, N, E, r, lgd, z, C, porte, valor, cdi, ipca, tolerancias=mc.TOLERANCIAS, cadastro=None, eventos=None, pagos_default=None, universo=((), ())):
+def roda(base, hist, data, d, Rd, snd, agenda, dias, cri, N, E, r, lgd, z, C, porte, valor, cdi, ipca, tolerancias=mc.TOLERANCIAS, cadastro=None, eventos=None, pagos_default=None, universo=((), ()), tratamento_default='valor_justo', documentos_ipe=None, recuperacoes_path=mc.RECUPERACOES):
     """Tudo de uma data-base. agenda: com os eventos desde o início da janela de negócios. Devolve dict(marcacao, insumos, backtest, resumo, tolerancias, negocios)."""
     dia = dias[pd.Timestamp(data)]; curva = juros.flat_forward(dia['curva'])
     d_marca = pd.concat([d, db.monta(taxas_b3(snd, universo[0]), snd, curva, E)], ignore_index=True) if len(universo[0]) else d      # + debêntures só da B3
@@ -437,7 +454,9 @@ def roda(base, hist, data, d, Rd, snd, agenda, dias, cri, N, E, r, lgd, z, C, po
     ipe = mc.default_ipe(eventos, data); snd_def, alerta = mc.default_snd(pagos_default, data)
     intra = intragrupo_por_tipo(N, data); coletados = N
     fluxos = {**f2, **f1}
-    P = completa(l1 + [x for x in l2 if x['papel'] not in {y['papel'] for y in l1}], E, curva, r, lgd, z, C, porte, valor, ipe, snd_def, alerta, N, data)
+    docs = [x for x in (eventos, documentos_ipe) if x is not None and len(x)]
+    P = completa(l1 + [x for x in l2 if x['papel'] not in {y['papel'] for y in l1}], E, curva, r, lgd, z, C, porte, valor, ipe, snd_def, alerta, N, data,
+                 mc.rj_em_estudo(pd.concat(docs, ignore_index=True), data) if docs else {}, mc.le_recuperacoes(data, recuperacoes_path))
     P = pares(P)
     f = os.path.join(base, 'saida', 'historico', cri_cra.HISTORICO)      # insumo: sempre do repositório, mesmo com a saída em outra pasta
     cri_hist = pd.read_parquet(f) if os.path.exists(f) else None
@@ -450,8 +469,10 @@ def roda(base, hist, data, d, Rd, snd, agenda, dias, cri, N, E, r, lgd, z, C, po
     T = mc.tabela_erros(pd.concat([erros, erros_negocios(N, ind, P)[erros.columns]], ignore_index=True))
     T.round(6).to_csv(tolerancias, index=False)
     PR = mc.premios_isencao(CS)
-    M0 = marca_todos(P, fluxos, N, T, data, curva, curva_spread=CS)                  # sem o prêmio (a base isenta de antes): só para medir o efeito
-    M = marca_todos(P, fluxos, N, T, data, curva, curva_spread=CS, premios=PR)
+    par = dict(tratamento_default=tratamento_default)
+    M0 = marca_todos(P, fluxos, N, T, data, curva, curva_spread=CS, **par)                  # sem o prêmio (a base isenta de antes): só para medir o efeito
+    M = marca_todos(P, fluxos, N, T, data, curva, curva_spread=CS, premios=PR, **par)
+    with open(os.path.join(hist, f'marcacao_parametros_{data}.json'), 'w', encoding='utf-8') as h: json.dump(dict(data=data, **par), h, ensure_ascii=False, indent=1)
     mud = mudancas_premio(M0, M)
     out = lambda nome, ext: os.path.join(hist, f'{nome}_{data}.{ext}')
     M.to_csv(out('marcacao', 'csv'), index=False)

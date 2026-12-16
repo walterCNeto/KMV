@@ -6,7 +6,7 @@ import migracao
 
 COL_PAPEIS = [('papel', 'papel'), ('emissor', 'emissor'), ('tipo', 'tipo'), ('indexador', 'indexador'), ('vencimento', 'vencimento'), ('duration', 'duration_anos'),
               ('degrau', 'degrau'), ('nivel_cpc46', 'nivel_cpc46'), ('taxa_pct', 'taxa_mercado_pct'), ('spread_bps', 'spread_bps'), ('pu', 'pu'), ('pct_par', 'pct_pu_par'),
-              ('p90_bps', 'faixa_bps'), ('flag_default', 'flag_default_D'), ('alerta_snd', 'flag_alerta_snd'), ('flag_desvio_emissor', 'flag_desvio_emissor'), ('flag_6g', 'flag_6g'), ('flag_isento', 'flag_isento'), ('teto_resgate', 'flag_teto_resgate')]
+              ('p90_bps', 'faixa_bps'), ('flag_default', 'flag_default_D'), ('alerta_snd', 'flag_alerta_snd'), ('flag_desvio_emissor', 'flag_desvio_emissor'), ('flag_6g', 'flag_6g'), ('flag_isento', 'flag_isento'), ('teto_resgate', 'flag_teto_resgate'), ('iminencia_default', 'flag_iminencia_default'), ('fator_sugerido', 'fator_sugerido_pd12m')]
 
 
 def rodada_anterior(hist, data):
@@ -21,8 +21,9 @@ def papeis(hist, data):
     M = pd.read_csv(os.path.join(hist, f'marcacao_{data}.csv'), dtype={'cnpj': str})
     M = M[~M.metodo.astype(str).str.startswith('sem marcação')].copy()
     M['flag_default'] = M.degrau.astype(str).eq('D'); M['flag_6g'] = M.degrau.astype(str).eq('6g'); M['flag_isento'] = M.classe.astype(str).eq('isento')
-    for c in ('teto_resgate',):
+    for c in ('teto_resgate', 'iminencia_default'):
         M[c] = M[c].eq(True) if c in M else False      # rodadas anteriores à coluna
+    if 'fator_sugerido' not in M: M['fator_sugerido'] = np.nan
     return M[[a for a, _ in COL_PAPEIS]].rename(columns=dict(COL_PAPEIS)), M
 
 
@@ -50,6 +51,8 @@ LEIA_ME = [
     ('Papeis', 'flag_alerta_snd', 'Verdadeiro para parcela não liquidada no SND sem as condições de default formal.'),
     ('Papeis', 'flag_desvio_emissor', 'Verdadeiro quando o desvio contra a curva do emissor supera o percentil 90 do erro do critério 3.'),
     ('Papeis', 'flag_6g', 'Verdadeiro para papel marcado pela curva genérica (só duration), sem rating nem setor do emissor.'), ('Papeis', 'flag_isento', 'Verdadeiro para papel incentivado (isento).'),
+    ('Papeis', 'flag_iminencia_default', 'Verdadeiro para papel fora de default com alerta_snd, pedido de RJ em estudo no IPE ou EDF >= 20%.'),
+    ('Papeis', 'fator_sugerido_pd12m', 'PD de 12 meses sugerida como fator de ajuste nos papéis com flag_iminencia_default, para revisão; não altera o PU.'),
     ('Papeis', 'flag_teto_resgate', 'Verdadeiro quando o PU foi limitado ao PU de resgate (resgate antecipado facultativo no SND: PU par + prêmio do cadastro; sem prêmio, PU par).'),
     ('Companhias', 'grau', f'Rating ({migracao.carrega_escala().grau.iloc[0]} a {migracao.carrega_escala().grau.iloc[-1]}) pela faixa de EDF.'), ('Companhias', 'DD', 'Distância ao default do modelo de Merton/KMV, horizonte de um ano.'),
     ('Companhias', 'EDF', 'Frequência esperada de default, probabilidade de referência (calibragem empírica da DD), em fração.'),

@@ -26,6 +26,10 @@ MIN_DIAS_NEG = 0.60         # mercado ativo (nível 1 do CPC 46): negócios em p
 MIN_VOLUME = 1_000_000.0    # ...e pelo menos este volume (R$) na janela, já sem os descartados pelo filtro
 RECUPERACAO_PADRAO = 0.30   # fração do PU par para papel em default sem negócios na janela
 MIN_CELULA = 5              # papéis numa célula da curva de spread (degrau 6); abaixo disso, agrega
+TRATAMENTOS_DEFAULT = ('valor_justo', 'manual_mvj')      # critério D: valor justo (CPC 46) ou deságio de 100% até recuperação efetiva (Manual de MVJ)
+EDF_IMINENCIA = 0.20        # EDF (PD de 12 meses) a partir da qual o papel fora de default é sinalizado
+RECUPERACOES = os.path.join(AQUI, 'recuperacoes_default.csv')
+CAMPOS_RECUPERACAO = ['papel', 'data', 'pu_recuperado', 'responsavel', 'justificativa']
 DURACOES = (2.0, 4.0, 7.0)  # limites das faixas de duration da curva (anos)
 CPR = 0.10                  # pré-pagamento anual dos lastros pulverizados
 MIN_COMPARAVEIS, FAIXA_DURATION, FAIXA_GRAU = 5, 2.0, 1
@@ -320,6 +324,38 @@ def descricao_default(papel, raiz_, ipe, snd):
     if papel in snd: orig.append('SND'); partes.append(f'SND: {snd[papel][1]} não liquidado(a) desde {snd[papel][0]}')
     return '+'.join(orig), '; '.join(partes)
 
+# ------------------------------------------------------------------ iminência de default e recuperação efetiva
+RJ_EM_ESTUDO = (r'(estud|avali|analis|possibilidade|eventual|considera|preparativ).{0,60}(recuperacao (extra)?judicial|\brj\b)'
+                r'|(recuperacao (extra)?judicial).{0,40}(em estudo|em avaliacao|em analise|avaliad|estudad)')
+
+def rj_em_estudo(EV, data, janela=JANELA_DEFAULT):
+    """{raiz do CNPJ: 'data: assunto'} dos emissores com documento do IPE, nos `janela` dias até a data, sobre pedido de RJ em estudo (assunto) ou de pré-insolvência (categoria pre_rj)."""
+    if EV is None or not len(EV): return {}
+    d = pd.to_datetime(EV.data_entrega); x = EV[(d <= pd.Timestamp(data)) & (d > pd.Timestamp(data) - pd.Timedelta(days=janela))]
+    if 'terceiro' in x: x = x[x.terceiro.astype(str) != 'True']
+    m = [bool(re.search(RJ_EM_ESTUDO, _norm(a))) or 'pre_rj' in str(c).split('|') for a, c in zip(x.assunto, x.categorias)]
+    x = x[np.array(m, bool)].sort_values('data_entrega', kind='stable')
+    return {re.sub(r'\D', '', str(c))[:8]: f'{dt_}: {str(a)[:150]}' for c, dt_, a in zip(x.cnpj, x.data_entrega, x.assunto)}
+
+def iminencia(alvo):
+    """(flag, motivo, fator sugerido) para o papel fora de default: alerta_snd, RJ em estudo no IPE ou EDF >= EDF_IMINENCIA. O fator sugerido é a PD de 12 meses (EDF), só para revisão: não muda o PU."""
+    edf = alvo.get('pd_12m', np.nan); edf = np.nan if edf is None else float(edf); motivos = []
+    if alvo.get('em_default') == True: return False, '', np.nan
+    if alvo.get('alerta_snd') == True: motivos.append('alerta_snd')
+    if isinstance(alvo.get('rj_estudo'), str) and alvo['rj_estudo']: motivos.append(f'RJ em estudo no IPE ({alvo["rj_estudo"]})')
+    if np.isfinite(edf) and edf >= EDF_IMINENCIA: motivos.append(f'EDF {100 * edf:.1f}% >= {100 * EDF_IMINENCIA:.0f}%')
+    return bool(motivos), '; '.join(motivos), (edf if motivos else np.nan)
+
+def le_recuperacoes(data, path=RECUPERACOES):
+    """{papel: PU recuperado} das recuperações efetivas registradas até a data-base (a mais recente de cada papel). Registro sem responsável, data ou justificativa é erro."""
+    if not os.path.exists(path): return {}
+    x = pd.read_csv(path, dtype=str).dropna(how='all')
+    if not len(x): return {}
+    ruins = x[CAMPOS_RECUPERACAO].isna().any(axis=1)
+    if ruins.any(): raise ValueError(f'recuperações de default incompletas (exigem {", ".join(CAMPOS_RECUPERACAO)}): {", ".join(x.papel[ruins].fillna("?"))}')
+    x = x[pd.to_datetime(x.data) <= pd.Timestamp(data)].sort_values('data', kind='stable')
+    return {p: float(v) for p, v in zip(x.papel, x.pu_recuperado)}
+
 # ------------------------------------------------------------------ emissão implícita e desvio do emissor
 def emissao_implicita(indexador, taxa_pct, pct_par, dur, curva):
     """Taxa de emissão (na forma do papel, em %) que, com a taxa de mercado e a duration, reproduz o %PU par: (1 + emissão)/(1 + mercado) elevado à duration = %PU par/100 (fluxo
@@ -378,10 +414,11 @@ def nivel_cpc46(degrau, ativo=False, peso_modelo=0.0):
     if degrau == '4': return 3 if peso_modelo > 0 else 2
     return 3 if degrau in ('5', '6', '6g', 'D') else None
 
-def hierarquia(alvo, negocios, T, data, n=N_DIAS, filtro_bp=FILTRO_BP, min_negocios=MIN_NEGOCIOS, curva_spread=None, premios=None):
+def hierarquia(alvo, negocios, T, data, n=N_DIAS, filtro_bp=FILTRO_BP, min_negocios=MIN_NEGOCIOS, curva_spread=None, premios=None, tratamento_default='valor_justo'):
     """alvo: dict(spread_ind, s_emissor, n_emissor, d_emissor, s_comp, n_comp, d_comp, s_modelo, classe, grupo, faixa_papeis, faixa_valor, em_default, pu_par), spreads em bps
     (nan = não disponível). negocios: DataFrame(data, spread_bps, volume, n_negocios[, pu_medio, quantidade, classe]) do papel. T: tabela de erros. curva_spread: base do degrau 6.
     Devolve degrau, nível CPC 46, método, spread, pesos, contagens, dispersão e p90."""
+    if tratamento_default not in TRATAMENTOS_DEFAULT: raise ValueError(f'tratamento_default deve ser um de {TRATAMENTOS_DEFAULT}')
     fin = lambda k: alvo.get(k) is not None and np.isfinite(alvo.get(k))
     r = dict(degrau='', nivel_cpc46=None, metodo=SEM_MARCACAO + 'sem negócios, indicativa, pares, modelo ou curva', spread_bps=np.nan, peso_comparaveis=np.nan, peso_modelo=np.nan,
              filtro_2b='', premio_isencao_bps=np.nan, premio_nivel='', n_negocios=0, dias_com_negocio=0, volume_janela=0.0, dias_extra=0, volume_extra=0.0, nivel_cpc46_com_intragrupo=None, pct_intragrupo=np.nan, n_comparaveis=int(alvo.get('n_comp') or 0), n_emissor=int(alvo.get('n_emissor') or 0),
@@ -398,7 +435,11 @@ def hierarquia(alvo, negocios, T, data, n=N_DIAS, filtro_bp=FILTRO_BP, min_negoc
         if 'classe' in x and vol > 0: r['pct_intragrupo'] = float(100 * x.volume[x.classe == 'INTRAGRUPO'].sum() / vol)
     if alvo.get('em_default'):      # sem spread: o que o mercado pagou, ou a recuperação esperada
         x = negocios_com_pu(janela)
-        if len(x):
+        if tratamento_default == 'manual_mvj':      # deságio de 100% até a recuperação efetiva: negócios não formam preço
+            if len(x): volumes(x); r['n_negocios'] = int(x.n_negocios.sum())
+            rec = fin('pu_recuperado')
+            r.update(pu_negocios=float(alvo['pu_recuperado']) if rec else 0.0, aviso='manual MVJ: recuperação efetiva registrada' if rec else 'manual MVJ: deságio de 100% (PU 0) até recuperação efetiva registrada')
+        elif len(x):
             volumes(x); r.update(pu_negocios=float(np.average(x.pu_medio, weights=x.quantidade)), n_negocios=int(x.n_negocios.sum()),
                                 aviso='default: PU médio dos negócios na janela, sem spread nem taxa')
         elif alvo.get('pu_par', 0) > 0 and fin('pct_par_emissor'):
@@ -562,6 +603,9 @@ def resumo_laudos(M, intragrupo, backtest_1b=None, excecoes=None, premios=None, 
     L += [f'  {x.papel}: {x.default_evento}' for x in D.sort_values('papel').itertuples()]
     if 'teto_resgate' in M:
         L += ['', f'teto_resgate: {int((M.teto_resgate == True).sum())} papéis com resgate antecipado facultativo no SND tiveram o PU limitado ao PU de resgate (PU par + prêmio do cadastro; sem prêmio, PU par).']
+    if 'iminencia_default' in M:
+        I = M[M.iminencia_default == True]
+        L += ['', f'iminencia_default: {len(I)} papéis fora de default com alerta_snd, RJ em estudo no IPE ou EDF >= {100 * EDF_IMINENCIA:.0f}%; fator sugerido = PD de 12 meses, para revisão (não muda o PU).']
     if 'alerta_snd' in M:
         A = M[M.alerta_snd == True]
         L += ['', f'alerta_snd: {len(A)} papéis com juros/amortização "NÃO LIQUIDADO" no SND, sem IPE, que não viram D: vencido há menos de {DU_MIN_SND} dias úteis ou sem confirmação de preço (negócios próprios na janela com PU abaixo de {100 * PU_MIN_CONFIRMA:.0f}% do par). Revisão manual; ficam no critério normal.']
@@ -598,6 +642,7 @@ def laudo(x, backtest_1b=None):
          f'  preço de modelo {v("pu_modelo")} · diferença {v("dif_modelo_pu")} em PU ({v("dif_modelo_bps", 1)} bps de spread)']
     if isinstance(x.get('default_evento'), str) and x['default_evento']: L.append(f'  default (D) por: {x["default_evento"]}')
     if x.get('teto_resgate') == True: L.append(f'  teto_resgate: resgate antecipado facultativo (SND); PU {v("pu")} limitado ao PU de resgate (PU do critério {v("pu_sem_teto")})')
+    if x.get('iminencia_default') == True: L.append(f'  iminencia_default: {x.get("iminencia_motivo")}; fator sugerido (PD de 12 meses) {v("fator_sugerido", 4)}, para revisão')
     if x.get('degrau') == '6g': L.append(f'  AVISO 6g: {AVISO_6G}')
     if x.get('alerta_snd') == True: L.append(f'  ALERTA SND: {x.get("alerta_snd_evento")}')
     if x.get('degrau') == '2b' and isinstance(x.get('filtro_2b'), str) and x['filtro_2b']: L.append(f'  filtro do 2b (±{FILTRO_BP:g} bps) contra: {x["filtro_2b"]}')

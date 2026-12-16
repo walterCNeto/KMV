@@ -615,3 +615,30 @@ def test_premio_de_resgate_do_snd():
     txt = '\t'.join(cols) + '\n' + '\t'.join(['AAAA11', 'x', '1', 'Registrado', 'Real', 'N', '2', 'S', '1,5'])
     s = db.le_snd(txt).iloc[0]
     assert s.premio_resgate == 1.5 and s.resgate_antecipado
+
+# ------------------------------------------------------------------ tratamento do default e iminência
+def test_manual_mvj_zera_o_pu_ate_a_recuperacao_efetiva(tmp_path):
+    neg = pd.DataFrame([('2026-12-11', np.nan, 1000.0, 2, 400.0, 5)], columns=['data', 'spread_bps', 'volume', 'n_negocios', 'pu_medio', 'quantidade'])
+    alvo = _alvo_marca(em_default=True, pu_anbima=np.nan)
+    vj = mc.marca(alvo, None, curva(), neg, _tabela(), REF)
+    assert vj['degrau'] == 'D' and vj['pu'] == 400                        # padrão: valor justo, o que o mercado pagou
+    r = mc.marca(alvo, None, curva(), neg, _tabela(), REF, tratamento_default='manual_mvj')
+    assert r['degrau'] == 'D' and r['pu'] == 0 and r['pct_par'] == 0 and r['nivel_cpc46'] == 3 and '100%' in r['aviso']
+    r = mc.marca(dict(alvo, pu_recuperado=120.0), None, curva(), neg, _tabela(), REF, tratamento_default='manual_mvj')
+    assert r['pu'] == 120 and 'recuperação efetiva' in r['aviso']
+    with pytest.raises(ValueError): mc.hierarquia(alvo, neg, _tabela(), REF, tratamento_default='outro')
+    f = tmp_path / 'rec.csv'; f.write_text('papel,data,pu_recuperado,responsavel,justificativa\nA,2026-12-01,10,w,x\nA,2026-12-20,99,w,x\n', encoding='utf-8')
+    assert mc.le_recuperacoes('2026-12-11', str(f)) == {'A': 10.0}
+    f.write_text('papel,data,pu_recuperado,responsavel,justificativa\nA,2026-12-01,10,,x\n', encoding='utf-8')
+    with pytest.raises(ValueError): mc.le_recuperacoes('2026-12-11', str(f))
+
+def test_iminencia_de_default():
+    assert mc.iminencia(dict(pd_12m=0.05))[0] is False
+    for kw in (dict(alerta_snd=True), dict(rj_estudo='2026-12-01: estuda'), dict(pd_12m=0.20)):
+        flag, motivo, fator = mc.iminencia(dict(dict(pd_12m=0.05), **kw))
+        assert flag and motivo and fator == kw.get('pd_12m', 0.05)
+    assert mc.iminencia(dict(alerta_snd=True, em_default=True))[0] is False
+    EV = pd.DataFrame(dict(cnpj=['11.111.111/0001-11', '22.222.222/0001-22', '33.333.333/0001-33', '44.444.444/0001-44'], data_entrega=['2026-12-01', '2026-12-01', '2026-12-01', '2024-01-01'],
+                           assunto=['Companhia avalia pedido de recuperação judicial', 'Resultados do trimestre', 'Tutela cautelar antecedente', 'Estuda recuperação judicial'],
+                           categorias=['', '', 'pre_rj', ''], terceiro=False))
+    assert set(mc.rj_em_estudo(EV, REF)) == {'11111111', '33333333'}
