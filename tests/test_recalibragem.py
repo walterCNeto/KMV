@@ -87,6 +87,18 @@ def test_criterio_fora_do_tempo_usa_candidata_sem_a_janela(tmp_path, monkeypatch
     assert C.valor['candidata melhora fora do tempo (Brier menor, AUC não pior)'] == pytest.approx(T.candidata[nome] - T.vigente[nome])
     assert T.candidata[nome] != pytest.approx(T.candidata['Brier na janela'], abs=1e-12)
 
+def test_secao_do_app_sem_candidata(tmp_path):
+    from streamlit.testing.v1 import AppTest
+    def pagina(src, base):
+        import sys; sys.path.insert(0, src)
+        import recalibragem, recalibragem_app
+        recalibragem_app.secao(recalibragem.Ambiente(base))
+    os.makedirs(tmp_path / 'src')
+    at = AppTest.from_function(pagina, args=(os.path.join(BASE, 'src'), str(tmp_path)), default_timeout=60); at.run()
+    assert not at.exception, at.exception
+    assert at.subheader[0].value == 'Recalibragem periódica' and any('Ainda não há candidata' in i.value for i in at.info)
+    assert any('promoção é manual' in c.value for c in at.caption) and len(at.dataframe) == 1
+
 def test_log_registra_hash_e_recomendacao(repo):
     d = os.path.join(repo.saida, '2026-01-20'); anterior = rc.sha(os.path.join(repo.src, 'edf_calibragem.json'))
     rc.promove(repo, '2026-01-20', 'Fulano', 'teste', contra=True)

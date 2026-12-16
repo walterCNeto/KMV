@@ -14,6 +14,7 @@ import formato as fmt  # formatação pt-BR só para exibição (src/formato.py)
 import edf as edf_mod  # calibragem DD→EDF e divergências (src/edf.py)
 import exporta_analitico  # XLSX de resultados analíticos (src/exporta_analitico.py)
 import fontes  # contingência das fontes externas (src/fontes.py)
+import recalibragem, recalibragem_app  # recalibragem periódica com aprovação (src/recalibragem.py)
 import matrizes as mz  # zonas e faixas das matrizes de PD por escore (src/matrizes.py)
 from provisao import layout as prov_layout, pd as prov_pd, ecl as prov_ecl, simulada as prov_sim  # provisão corporate (src/provisao/)
 from aplicacoes import aderencia, consistencia as cons, curvas as cv, historico, juros, marcacao as marc_mod, marcacao_rodada as marc_rod  # marcação a mercado (aplicações)
@@ -563,6 +564,9 @@ with tabs[4]:
             d_ = pa_[pa_.grau == gr]
             fp.add_scatter(x=d_.horizonte, y=d_['pd_' + mat], mode='lines', name=gr, hovertemplate=f'{gr} ({mat})<br>%{{x}} anos: %{{y:.2%}}<extra></extra>')
         graf(fp.update_layout(title=f'PD acumulada por rating ({mat}), com PD de 1 ano = PD do rating', xaxis_title='Horizonte (anos)', yaxis=dict(title='PD acumulada', tickformat='.0%'), legend=dict(orientation='v', x=1.02, y=1, title='Rating')))
+
+    # ------------------------------------------------------------ recalibragem periódica (src/recalibragem.py)
+    recalibragem_app.secao(recalibragem.Ambiente(BASE))
 
 # ---------------------------------------------------------------- 6. tratamento e exclusões
 with tabs[5]:
