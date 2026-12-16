@@ -1,6 +1,6 @@
 """Layout da carteira corporate para o cálculo de provisão: colunas, tipos, obrigatoriedade, validação com mensagens claras e template XLSX.
 Convenções: taxas, PDs, CCF, LGD e proporções em fração (0,14 = 14%); datas AAAA-MM-DD ou data do Excel; valores em R$."""
-import io, re
+import io, os, re
 import numpy as np, pandas as pd
 
 MODALIDADES = ('capital_de_giro', 'financiamento', 'cce_adiantamento', 'desconto_recebiveis', 'conta_garantida', 'cartao_corporativo', 'garantia_prestada', 'outra')
@@ -8,7 +8,7 @@ AMORTIZACOES = ('bullet', 'price', 'sac')
 GARANTIAS = ('sem_garantia', 'aval_fianca', 'recebiveis', 'veiculos_equipamentos', 'imoveis', 'financeira', 'outro')
 CARTEIRAS = ('C1', 'C2', 'C3', 'C4', 'C5')
 ESTAGIOS = (1, 2, 3)
-GRAUS = tuple(f'G{i}' for i in range(1, 10))
+GRAUS = tuple(pd.read_csv(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'escala_mestra.csv')).grau)     # ratings da escala mestra
 
 # (nome, tipo, obrigatória, descrição, domínio ou unidade)
 COLUNAS = [
@@ -33,7 +33,7 @@ COLUNAS = [
     ('falencia', 'booleano', False, 'Falência decretada do devedor (Res. BCB 352, art. 77): provisão de 100%; a situação FALIDA no cadastro da CVM também é usada', 'sim/não, 1/0; padrão não'),
     ('carteira_bcb', 'texto', False, 'Carteira da Res. BCB 352/2023 (define o piso do estágio 3)', ' | '.join(CARTEIRAS) + '; padrão: parâmetro carteira.padrao'),
     ('pd_interna_12m', 'número', False, 'PD de 12 meses do modelo interno do banco', 'fração, (0, 1]'),
-    ('rating_interno', 'texto', False, 'Rating interno; se for G1..G9 (escala mestra do KMV), entra no fallback de PD', 'texto livre'),
+    ('rating_interno', 'texto', False, f'Rating interno; se for {GRAUS[0]}..{GRAUS[-1]} (escala mestra do KMV), entra no fallback de PD', 'texto livre'),
     ('pd_originacao', 'número', False, 'PD de 12 meses na originação; usada quando o histórico do KMV não cobre a data de contratação', 'fração, (0, 1]'),
     ('estagio_atual', 'inteiro', False, 'Estágio hoje contabilizado no banco (só para comparação)', '1, 2 ou 3'),
 ]
@@ -117,14 +117,14 @@ def template_xlsx(params_df, exemplos=None):
 
 def exemplo_linhas():
     """10 operações FICTÍCIAS (CNPJs de exemplo, não correspondem a empresas) cobrindo os três tipos de amortização e os casos de estágio."""
-    L = [('EX001', '11.111.111/0001-11', 'Empresa Exemplo Alfa S.A.', 'Energia Elétrica', 'capital_de_giro', '2025-03-10', '2028-03-10', 'bullet', 5_000_000, 0.145, 0, None, None, 'sem_garantia', None, 0, 'não', 'não', 'não', 'C3', 0.020, 'G5', 0.015, 1),
-         ('EX002', '11.111.111/0001-11', 'Empresa Exemplo Alfa S.A.', 'Energia Elétrica', 'financiamento', '2024-06-20', '2031-06-20', 'sac', 12_000_000, 0.130, 0, None, 0.30, 'imoveis', 20_000_000, 0, 'não', 'não', 'não', 'C2', 0.020, 'G5', 0.015, 1),
-         ('EX003', '22.222.222/0001-22', 'Empresa Exemplo Beta Ltda.', 'Comércio (Atacado e Varejo)', 'capital_de_giro', '2025-08-01', '2027-08-01', 'price', 3_000_000, 0.180, 500_000, 0.5, None, 'recebiveis', 1_500_000, 0, 'não', 'não', 'não', 'C3', 0.050, 'G7', 0.050, 1),
-         ('EX004', '22.222.222/0001-22', 'Empresa Exemplo Beta Ltda.', 'Comércio (Atacado e Varejo)', 'conta_garantida', '2025-11-01', '2026-12-31', 'bullet', 800_000, 0.220, 200_000, None, None, 'aval_fianca', None, 35, 'não', 'não', 'não', 'C4', 0.050, 'G7', 0.050, 2),
-         ('EX005', '33.333.333/0001-33', 'Empresa Exemplo Gama S.A.', 'Construção Civil', 'financiamento', '2023-02-15', '2029-02-15', 'price', 20_000_000, 0.120, 0, None, None, 'imoveis', 35_000_000, 0, 'não', 'sim', 'não', 'C2', 0.040, 'G6', 0.020, 2),
-         ('EX006', '33.333.333/0001-33', 'Empresa Exemplo Gama S.A.', 'Construção Civil', 'capital_de_giro', '2024-09-05', '2027-09-05', 'bullet', 4_000_000, 0.160, 0, None, None, 'sem_garantia', None, 95, 'não', 'não', 'não', 'C4', 0.040, 'G6', 0.020, 3),
+    L = [('EX001', '11.111.111/0001-11', 'Empresa Exemplo Alfa S.A.', 'Energia Elétrica', 'capital_de_giro', '2025-03-10', '2028-03-10', 'bullet', 5_000_000, 0.145, 0, None, None, 'sem_garantia', None, 0, 'não', 'não', 'não', 'C3', 0.020, 'G4', 0.015, 1),
+         ('EX002', '11.111.111/0001-11', 'Empresa Exemplo Alfa S.A.', 'Energia Elétrica', 'financiamento', '2024-06-20', '2031-06-20', 'sac', 12_000_000, 0.130, 0, None, 0.30, 'imoveis', 20_000_000, 0, 'não', 'não', 'não', 'C2', 0.020, 'G4', 0.015, 1),
+         ('EX003', '22.222.222/0001-22', 'Empresa Exemplo Beta Ltda.', 'Comércio (Atacado e Varejo)', 'capital_de_giro', '2025-08-01', '2027-08-01', 'price', 3_000_000, 0.180, 500_000, 0.5, None, 'recebiveis', 1_500_000, 0, 'não', 'não', 'não', 'C3', 0.050, 'G6', 0.050, 1),
+         ('EX004', '22.222.222/0001-22', 'Empresa Exemplo Beta Ltda.', 'Comércio (Atacado e Varejo)', 'conta_garantida', '2025-11-01', '2026-12-31', 'bullet', 800_000, 0.220, 200_000, None, None, 'aval_fianca', None, 35, 'não', 'não', 'não', 'C4', 0.050, 'G6', 0.050, 2),
+         ('EX005', '33.333.333/0001-33', 'Empresa Exemplo Gama S.A.', 'Construção Civil', 'financiamento', '2023-02-15', '2029-02-15', 'price', 20_000_000, 0.120, 0, None, None, 'imoveis', 35_000_000, 0, 'não', 'sim', 'não', 'C2', 0.040, 'G5', 0.020, 2),
+         ('EX006', '33.333.333/0001-33', 'Empresa Exemplo Gama S.A.', 'Construção Civil', 'capital_de_giro', '2024-09-05', '2027-09-05', 'bullet', 4_000_000, 0.160, 0, None, None, 'sem_garantia', None, 95, 'não', 'não', 'não', 'C4', 0.040, 'G5', 0.020, 3),
          ('EX007', '44.444.444/0001-44', 'Empresa Exemplo Delta S.A.', 'Metalurgia e Siderurgia', 'cce_adiantamento', '2026-01-10', '2027-01-10', 'bullet', 6_500_000, 0.110, 0, None, None, 'sem_garantia', None, 0, 'não', 'não', 'não', 'C3', None, None, None, 1),
          ('EX008', '55.555.555/0001-55', 'Empresa Exemplo Épsilon Ltda.', '', 'desconto_recebiveis', '2026-06-01', '2027-06-01', 'bullet', 1_200_000, 0.200, 0, None, None, 'recebiveis', 1_400_000, 0, 'não', 'não', 'não', None, None, None, None, None),
          ('EX009', '66.666.666/0001-66', 'Empresa Exemplo Zeta S.A.', 'Agricultura (Açúcar, Álcool e Cana)', 'financiamento', '2022-04-01', '2032-04-01', 'sac', 30_000_000, 0.095, 2_000_000, 0.5, None, 'veiculos_equipamentos', 25_000_000, 10, 'não', 'não', 'não', 'C1', 0.015, 'G4', 0.012, 1),
-         ('EX010', '77.777.777/0001-77', 'Empresa Exemplo Eta S.A.', 'Têxtil e Vestuário', 'capital_de_giro', '2024-12-01', '2027-12-01', 'price', 2_500_000, 0.210, 0, None, 0.65, 'sem_garantia', None, 130, 'sim', 'não', 'não', 'C5', 0.300, 'G9', 0.200, 3)]
+         ('EX010', '77.777.777/0001-77', 'Empresa Exemplo Eta S.A.', 'Têxtil e Vestuário', 'capital_de_giro', '2024-12-01', '2027-12-01', 'price', 2_500_000, 0.210, 0, None, 0.65, 'sem_garantia', None, 130, 'sim', 'não', 'não', 'C5', 0.300, 'G7', 0.200, 3)]
     return pd.DataFrame(L, columns=NOMES)

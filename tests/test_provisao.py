@@ -206,7 +206,7 @@ def test_lgd_pela_garantia_e_cobertura():
 def _base_pd():
     ids = [f'{i:08d}000100' for i in range(1, 8)]
     edf = dict(zip(ids, [0.010, 0.012, 0.011, 0.020, 0.30, 0.31, 0.32]))
-    return ids, edf, _base(edf=edf, grau=dict(zip(ids, ['G5', 'G5', 'G5', 'G6', 'G9', 'G9', 'G9'])), setor=dict(zip(ids, ['Energia'] * 3 + ['Comércio'] * 4)),
+    return ids, edf, _base(edf=edf, grau=dict(zip(ids, ['G4', 'G4', 'G4', 'G5', 'G7', 'G7', 'G7'])), setor=dict(zip(ids, ['Energia'] * 3 + ['Comércio'] * 4)),
                            curvas={ids[0]: pdm.curva_de_pd12(0.010)}, controladores={'55555555000155': ids[1]})
 
 def test_prioridade_pd_nos_dois_modos():
@@ -225,7 +225,7 @@ def test_edf_so_sinaliza_quando_a_pd_interna_prevalece():
 
 def test_fallback_setor_grau_e_pd_de_ultimo_recurso():
     ids, edf, b = _base_pd()
-    ops = _ops(cnpj=['99999999000101', '99999999000102', '99999999000103', ''], rating_interno=['G5', 'G9', '', 'G5'], setor=['Energia', 'Zzz', '', 'Energia'])
+    ops = _ops(cnpj=['99999999000101', '99999999000102', '99999999000103', ''], rating_interno=['G4', 'G7', '', 'G4'], setor=['Energia', 'Zzz', '', 'Energia'])
     r = pdm.pd_referencia(ops, b)
     assert r.fonte_pd.iloc[0].startswith(pdm.FONTE_SETGRAU) and r.pd_usada.iloc[0] == pytest.approx(0.011)
     assert r.fonte_pd.iloc[1].startswith(pdm.FONTE_GRAU) and r.pd_usada.iloc[1] == pytest.approx(0.31)

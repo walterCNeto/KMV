@@ -537,7 +537,9 @@ with tabs[4]:
     MC, MH, MP, MK = (os.path.join(HIST, f) for f in ('migracao_edf_cohort.csv', 'migracao_edf_hazard.csv', 'pd_acumulada_migracao.csv', 'migracao_edf_comparacao.csv'))
     if not all(os.path.exists(f) for f in (MC, MH, MP, MK)): st.info('Ainda não há matrizes de migração. Rode `python src/migracao.py`.')
     else:
-        st.caption('Escala de 9 ratings por EDF (cortes em src/escala_mestra.csv; G1 = menor risco), default absorvente. A EDF só atribui o rating: pontual (do trimestre) ou suavizada (média de 4 trimestres). '
+        esc_ = pd.read_csv(os.path.join(BASE, 'src', 'escala_mestra.csv'))
+        st.caption(f'Escala de {len(esc_)} ratings por EDF (cortes em src/escala_mestra.csv; {esc_.grau.iloc[0]} = menor risco), default absorvente. '
+                   'As matrizes e curvas usam a escala atual; os resultados gravados de datas anteriores à mudança de escala mantêm os rótulos antigos (G1 a G9). A EDF só atribui o rating: pontual (do trimestre) ou suavizada (média de 4 trimestres). '
                    'Cohort: contagem anual de origem e destino; hazard: gerador de tempo contínuo e P(1) = exp(Q). Censura à direita: depois do último trimestre listado a companhia sai do cálculo.')
         ver = st.radio('EDF que atribui o rating', ['pontual', 'suavizada'], horizontal=True)
         if ver == 'suavizada': MC, MH = (os.path.join(HIST, f) for f in ('migracao_edf_suav_cohort.csv', 'migracao_edf_suav_hazard.csv'))

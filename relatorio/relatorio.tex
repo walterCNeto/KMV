@@ -30,7 +30,7 @@ Este relatório apresenta, para a data-base de \stDataLonga, os resultados de ri
 Cinco destaques resumem a semana.
 \begin{enumerate}[leftmargin=*,itemsep=2pt]
 \item \textbf{Cobertura.} \stNAn{} das \stNUniv{} companhias foram analisadas, e \stRlNContingencia{} das \stRlNFontes{} fontes de dados operaram em contingência.
-\item \textbf{Nível de risco.} A EDF mediana é \stRlMedEdf, e \stRlNGrauAlto{} companhias (\stRlPctGrauAlto) estão nos ratings G8 e G9 da escala de rating.
+\item \textbf{Nível de risco.} A EDF mediana é \stRlMedEdf, e \stRlNGrauAlto{} companhias (\stRlPctGrauAlto) estão no rating \stRlGrauAlto{}, o de maior risco da escala de rating.
 \item \textbf{Movimento da semana.} A EDF subiu em \stRlNPioraram{} de \stRlNComp{} companhias e caiu em \stRlNMelhoraram, com variação mediana de \stRlMedDelta{} ponto percentual. \stRlNGrauPior{} companhias pioraram de rating e \stRlNGrauMelhor{} melhoraram.
 \item \textbf{Marcação.} \stApNNivelUm{} papéis ficam no nível 1 do CPC 46, \stApNNivelDois{} no nível 2 e \stApNNivelTres{} no nível 3.
 \item \textbf{Controles.} A hierarquia a partir do critério 3 tem erro mediano de \stApHierMedTr{} bp nos tributados e de \stApHierMedIs{} bp nos isentos, e o teste de explicação do P\&L segue em acompanhamento, com \stApPlaDias{} dias de histórico.
@@ -40,7 +40,7 @@ Cinco destaques resumem a semana.
 
 \subsection{Distribuição da EDF por rating e por setor}
 
-A Figura~\ref{fig:edf_graus} e a Tabela~\ref{tab:rl_graus} distribuem as companhias analisadas pelos ratings da escala de rating, definidos por faixas de EDF. A concentração nos ratings G8 e G9 é de \stRlPctGrauAlto{} das companhias, e \stRlNEdfBaixa{} companhias têm DD abaixo do limite em que a calibragem subestima a taxa observada, de modo que a EDF delas deve ser lida como piso. A Tabela~\ref{tab:rl_setores} traz os quinze setores de maior EDF mediana, entre os que têm ao menos cinco companhias.
+A Figura~\ref{fig:edf_graus} e a Tabela~\ref{tab:rl_graus} distribuem as companhias analisadas pelos ratings da escala de rating, definidos por faixas de EDF. A concentração no rating \stRlGrauAlto{} é de \stRlPctGrauAlto{} das companhias, e \stRlNEdfBaixa{} companhias têm DD abaixo do limite em que a calibragem subestima a taxa observada, de modo que a EDF delas deve ser lida como piso. A Tabela~\ref{tab:rl_setores} traz os quinze setores de maior EDF mediana, entre os que têm ao menos cinco companhias.
 
 \begin{figure}[H]
 \centering\includegraphics[width=0.7\linewidth]{fig/edf_graus.pdf}
@@ -101,7 +101,7 @@ A Figura~\ref{fig:curvas_grau} e a Tabela~\ref{tab:rl_curvas} mostram o spread s
 
 \begin{figure}[H]
 \centering\includegraphics[width=\linewidth]{fig/curvas_grau.pdf}
-\caption{Spread sobre o DI por prazo. À esquerda, a mediana dos emissores de cada rating na espécie quirografária. À direita, a mediana dos emissores do rating G6 em cada espécie e o prêmio de liquidez isolado. Pontos-base ao ano.}\label{fig:curvas_grau}
+\caption{Spread sobre o DI por prazo. À esquerda, a mediana dos emissores de cada rating na espécie quirografária. À direita, a mediana dos emissores do rating \stApGrauEsp{} em cada espécie e o prêmio de liquidez isolado. Pontos-base ao ano.}\label{fig:curvas_grau}
 \end{figure}
 
 \begin{table}[H]\centering\small
@@ -287,7 +287,7 @@ O coeficiente do DD é \stCalCoefDD{} (erro-padrão \stCalEpDD), e a constante, 
 
 \subsubsection{Curvas de crédito por emissor}\label{sec:curvas}
 
-A EDF de cada companhia é enquadrada em um dos \stApNGraus{} ratings de uma escala de rating, de G1 a G9, e o emissor com default em curso recebe o rating D. A curva de probabilidade de default no mundo real combina o formato da matriz de migração, estimada no painel trimestral e ancorada na probabilidade de 1 ano de cada rating, com o nível do próprio emissor,
+A EDF de cada companhia é enquadrada em um dos \stApNGraus{} ratings de uma escala de rating, de \stApGrauMin{} a \stApGrauMax, e o emissor com default em curso recebe o rating D. A curva de probabilidade de default no mundo real combina o formato da matriz de migração, estimada no painel trimestral e ancorada na probabilidade de 1 ano de cada rating, com o nível do próprio emissor,
 \begin{equation}\label{eq:cpdp}
 \PD_P(T) = 1-\bigl(1-\PD_{g}^{\mathrm{mig}}(T)\bigr)^{f},\qquad f=\frac{\ln(1-\mathrm{EDF})}{\ln(1-\PD_g)},
 \end{equation}

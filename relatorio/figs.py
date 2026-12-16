@@ -214,7 +214,7 @@ def edf_graus(out, hist, data):
         fig.tight_layout(pad=.3); fig.savefig(f'{out}/fig/edf_graus.pdf'); plt.close(fig)
 
 def curvas_grau(out, hist, data):
-    """Curvas de spread por rating (mediana dos emissores do KMV, espécie quirografária) e por espécie no rating G6, em pontos-base ao ano; spread = prêmio de liquidez do DI + LGD × hazard neutro ao risco."""
+    """Curvas de spread por rating (mediana dos emissores do KMV, espécie quirografária) e por espécie no antepenúltimo rating da escala, em pontos-base ao ano; spread = prêmio de liquidez do DI + LGD × hazard neutro ao risco."""
     c = pd.read_parquet(f'{hist}/curvas_credito_{data}.parquet'); R = pd.read_csv(f'{hist}/resultado_{data}.csv', dtype={'cnpj': str})
     c = c[c.cnpj.isin(R[R.status == 'analisada'].cnpj) & (c.grau != 'D')]
     graus = sorted(c.grau.unique()); tons = np.linspace(0.8, 0.0, len(graus)); esp = [('quirografaria', 'Quirografária', '-'), ('garantia_real', 'Garantia real', '--'), ('flutuante', 'Flutuante', '-.'), ('subordinada', 'Subordinada', ':')]
@@ -224,11 +224,11 @@ def curvas_grau(out, hist, data):
             d = c[c.grau == g].assign(s=lambda x: 1e4 * (x.spread_quirografaria + x.l_di)).groupby('T').s.median()
             a1.plot(d.index, d.values, color=str(t), lw=1.1, label=g)
         a1.set_title('Quirografária, por rating', fontsize=8.5); a1.legend(fontsize=6.5, ncol=3, loc='upper right')
-        g6 = c[c.grau == 'G6']
+        g_esp = comum.graus_escala()[-3]; g6 = c[c.grau == g_esp]
         for k, nm, ls in esp:
             d = g6.assign(s=lambda x: 1e4 * (x['spread_' + k] + x.l_di)).groupby('T').s.median(); a2.plot(d.index, d.values, ls=ls, color=K, lw=1.1, label=nm)
         d = g6.assign(s=lambda x: 1e4 * x.l_di).groupby('T').s.median(); a2.plot(d.index, d.values, color=G2, lw=.8, ls=(0, (1, 1.5)), label='Só o prêmio de liquidez')
-        a2.set_title('Rating G6, por espécie', fontsize=8.5); a2.legend(fontsize=6.5, loc='upper right')
+        a2.set_title(f'Rating {g_esp}, por espécie', fontsize=8.5); a2.legend(fontsize=6.5, loc='upper right')
         for ax in (a1, a2): ax.set_xlabel('Prazo (anos)'); _eixos_br(ax.xaxis, ax.yaxis)
         a1.set_ylabel('Spread sobre o DI (pontos-base ao ano)')
         fig.tight_layout(pad=.3, w_pad=0.8); fig.savefig(f'{out}/fig/curvas_grau.pdf'); plt.close(fig)

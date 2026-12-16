@@ -16,7 +16,7 @@ COLUNAS = ['contrato', 'cnpj', 'saldo', 'taxa', 'indexador', 'sistema', 'periodi
 OPCIONAIS = ['edf_originacao', 'problematico']
 INDEXADORES, SISTEMAS = ('CDI', 'IPCA', 'PRE'), ('bullet', 'sac', 'price')
 ESPECIES = ('quirografaria', 'garantia_real', 'flutuante', 'subordinada')
-GRAUS = tuple(f'G{i}' for i in range(1, 10))
+GRAUS = tuple(pd.read_csv(os.path.join(os.path.dirname(AQUI), 'escala_mestra.csv')).grau)     # ratings da escala mestra
 
 def valida(C, data=None):
     """Confere o layout; devolve a carteira tipada ou levanta ValueError com todos os problemas."""
@@ -29,7 +29,7 @@ def valida(C, data=None):
     regras = {'contrato repetido ou vazio': C.contrato.isna() | C.contrato.duplicated(), 'cnpj sem 14 dígitos': C.cnpj.str.len() != 14, 'saldo não positivo': ~(C.saldo > 0),
               'taxa fora de [-10, 100] % a.a.': ~C.taxa.between(-10, 100), f'indexador fora de {INDEXADORES}': ~C.indexador.isin(INDEXADORES), f'sistema fora de {SISTEMAS}': ~C.sistema.isin(SISTEMAS),
               'periodicidade_meses não positiva': ~(C.periodicidade_meses >= 1), 'vencimento inválido': C.vencimento.isna(), f'garantia fora de {ESPECIES}': ~C.garantia.isin(ESPECIES),
-              'data_originacao inválida': C.data_originacao.isna(), f'grau_originacao fora de G1..G9': ~C.grau_originacao.isin(GRAUS)}
+              'data_originacao inválida': C.data_originacao.isna(), f'grau_originacao fora de {GRAUS[0]}..{GRAUS[-1]}': ~C.grau_originacao.isin(GRAUS)}
     if data is not None: regras['vencido na data-base'] = C.vencimento <= pd.Timestamp(data)
     for nome, m in regras.items():
         if m.any(): E.append(f'{nome}: linhas {list(np.flatnonzero(m.values)[:5] + 2)} ({int(m.sum())})')
@@ -89,8 +89,8 @@ def ecl(t, saldo_antes, df, pd_acum, lgd, est, ead0, cenarios=CENARIOS):
 def gera_sintetica(E, data, n=200, semente=4966):
     """Base sintética com CNPJs do KMV (E: cnpj, grau). Só para teste e demonstração: nenhum contrato é real."""
     rng = np.random.default_rng(semente); data = pd.Timestamp(data); E = E[E.cnpj.notna()].reset_index(drop=True)
-    i = rng.choice(len(E), n, replace=True); g = [GRAUS.index(x) if x in GRAUS else 8 for x in E.grau.values[i]]
-    orig = [GRAUS[int(np.clip(k - rng.choice([-1, 0, 0, 0, 1, 2, 3, 4], p=[.1, .25, .2, .15, .12, .08, .06, .04]), 0, 8))] for k in g]
+    i = rng.choice(len(E), n, replace=True); g = [GRAUS.index(x) if x in GRAUS else len(GRAUS) - 1 for x in E.grau.values[i]]
+    orig = [GRAUS[int(np.clip(k - rng.choice([-1, 0, 0, 0, 1, 2, 3, 4], p=[.1, .25, .2, .15, .12, .08, .06, .04]), 0, len(GRAUS) - 1))] for k in g]
     idx = rng.choice(INDEXADORES, n, p=[.7, .2, .1])
     taxa = np.where(idx == 'PRE', rng.uniform(13, 19, n), np.where(idx == 'IPCA', rng.uniform(6, 10, n), rng.uniform(1, 5, n)))
     prazo = rng.integers(6, 85, n); idade = rng.integers(3, 48, n)

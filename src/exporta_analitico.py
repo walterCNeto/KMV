@@ -48,7 +48,7 @@ LEIA_ME = [
     ('Papeis', 'flag_alerta_snd', 'Verdadeiro para parcela não liquidada no SND sem as condições de default formal.'),
     ('Papeis', 'flag_desvio_emissor', 'Verdadeiro quando o desvio contra a curva do emissor supera o percentil 90 do erro do critério 3.'),
     ('Papeis', 'flag_6g', 'Verdadeiro para papel marcado pela curva genérica (só duration), sem rating nem setor do emissor.'), ('Papeis', 'flag_isento', 'Verdadeiro para papel incentivado (isento).'),
-    ('Companhias', 'grau', 'Rating (G1 a G9) pela faixa de EDF.'), ('Companhias', 'DD', 'Distância ao default do modelo de Merton/KMV, horizonte de um ano.'),
+    ('Companhias', 'grau', f'Rating ({migracao.carrega_escala().grau.iloc[0]} a {migracao.carrega_escala().grau.iloc[-1]}) pela faixa de EDF.'), ('Companhias', 'DD', 'Distância ao default do modelo de Merton/KMV, horizonte de um ano.'),
     ('Companhias', 'EDF', 'Frequência esperada de default, probabilidade de referência (calibragem empírica da DD), em fração.'),
     ('Companhias', 'PD_real / PD_neutra_ao_risco', 'Probabilidades do modelo de Merton sob a medida do mundo real e neutra ao risco, em fração.'),
     ('Companhias', 'variacao_EDF_pp', 'EDF atual menos a da rodada comparada (a anterior mais recente com EDF), em pontos percentuais.'),

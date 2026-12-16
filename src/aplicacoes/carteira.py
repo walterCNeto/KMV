@@ -150,7 +150,7 @@ def consolida(deb, cri, emp, K, curva, data, pos=None, fontes_flag=''):
         r['quantidade'] = q; r['ead'] = ead
         if r['livro'] == 'banking' and 'pd1_p' in r:
             i = K.raiz.get(cal_raiz(r['cnpj']))
-            fl = por_id[r['id']]; est = ec.estagio(r['grau'] if r['grau'] != 'D' else 'G9', None, r['pd1_p'], r['em_default'])
+            fl = por_id[r['id']]; est = ec.estagio(r['grau'] if r['grau'] != 'D' else ec.GRAUS[-1], None, r['pd1_p'], r['em_default'])
             if i is not None:
                 df = lambda t, r=r: preco.df_mercado(curva, r['indexador'], r['taxa_mercado'], t)
                 r.update(_ecl(fl, df, K.p(i), r['lgd'], est, ead))

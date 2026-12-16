@@ -368,7 +368,7 @@ else:
             ApLgdQuiro=LGD['quirografaria'], ApLgdGarReal=LGD['garantia_real'], ApLgdFlut=LGD['flutuante'], ApLgdSub=LGD['subordinada'],
             ApAlfa=CAL['alpha'], ApBeta=CAL['beta'], ApNPapEst=CAL['n_papeis'], ApNEmisEst=CAL['n_emissores'], ApRmseLog=CAL['metricas']['rmse_log'], ApRmseBps=CAL['metricas']['rmse_bps'],
             ApSpearCal=CAL['metricas']['spearman'], ApLiqDI=1e4 * Lt[('DI', 'todas')]['l'], ApNLiqDI=Lt[('DI', 'todas')]['n'],
-            ApNEmissCurv=int(CC.cnpj.nunique()), ApNEmissDef=int(e1[e1.grau == 'D'].cnpj.nunique()), ApNGraus=int(CC[CC.grau != 'D'].grau.nunique()), ApNVert=int(CC['T'].nunique()), ApVertMax=int(CC['T'].max()),
+            ApNEmissCurv=int(CC.cnpj.nunique()), ApNEmissDef=int(e1[e1.grau == 'D'].cnpj.nunique()), ApNGraus=int(CC[CC.grau != 'D'].grau.nunique()), ApGrauMin=comum.graus_escala()[0], ApGrauMax=comum.graus_escala()[-1], ApGrauEsp=comum.graus_escala()[-3], ApNVert=int(CC['T'].nunique()), ApVertMax=int(CC['T'].max()),
             ApNCtl=SUP[0], ApNForte=SUP[1], ApNModerado=SUP[2],
             ApCredBaixo=pc3(banda(gnum <= 4)), ApCredMedio=pc3(banda((gnum >= 5) & (gnum <= 7))), ApCredAlto=pc3(banda(gnum >= 8)), ApCredTotal=pc3(banda(gnum > 0)),
             ApCredPTotal=pc3(EST.credito_p_bps.mean() / EST.spread_mercado_bps.mean() * 100)).items(): put(k, v)
@@ -569,7 +569,7 @@ if _have_ap:
         e_ = V_.sort_values('d').iloc[0]; put('RlMelhorUm', esc(curto(e_.nome, 70))); put('RlMelhorUmD', pp(e_.d))
     # --- PD real e neutra ao risco, só o essencial
     for k, v in dict(RlMedPdRw=pl(A.PD_RW.median()), RlMedEdf=pl(A.EDF.median()), RlMediaEdf=pl(A.EDF.mean()), RlRazaoRnRw=(A.PD_RN / A.PD_RW).median(),
-                     RlNGrauAlto=int(A.grau.isin(['G8', 'G9']).sum()), RlPctGrauAlto=pc3(100 * A.grau.isin(['G8', 'G9']).mean()), RlNEdfBaixa=int((A.edf_dd_baixo.fillna(False).astype(bool)).sum())).items(): put(k, v)
+                     RlGrauAlto=rot_g[-2], RlNGrauAlto=int((A.grau == rot_g[-2]).sum()), RlPctGrauAlto=pc3(100 * (A.grau == rot_g[-2]).mean()), RlNEdfBaixa=int((A.edf_dd_baixo.fillna(False).astype(bool)).sum())).items(): put(k, v)
     # --- eventos de crédito dos últimos doze meses (até 20 linhas, os mais recentes)
     rot_ev = dict(TIPOS_EV); porcnpj = A.drop_duplicates('cnpj').set_index('cnpj'); todos = R.drop_duplicates('cnpj').set_index('cnpj')
     L = ['\\begin{tabular}{llllrr}', '\\toprule', 'Companhia & Ticker & Data & Tipo & EDF (\\%) & PD$_{RN}$ (\\%) \\\\', '\\midrule']

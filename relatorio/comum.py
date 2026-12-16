@@ -41,9 +41,14 @@ def rc():
 def carrega_params(hist, data):
     return json.load(open(os.path.join(hist, f'params_{data}.json')))
 
-def emissores_curvas(hist, data, graus=('G3', 'G6', 'G8')):
+def graus_escala():
+    """Ratings da escala mestra (src/escala_mestra.csv), do menor para o maior risco."""
+    return list(pd.read_csv(os.path.join(BASE, 'src', 'escala_mestra.csv')).grau)
+
+def emissores_curvas(hist, data, graus=None):
     """Um emissor por grau para a figura de curvas de crédito: entre as companhias do KMV (resultado analisada) com curva na data, a de maior número de debêntures
     com aquele grau (empate pelo ticker). Devolve lista de (ticker, cnpj, grau, número de debêntures)."""
+    graus = graus or graus_escala()[2::2]      # 3º, 5º e 7º ratings
     c = pd.read_parquet(os.path.join(hist, f'curvas_credito_{data}.parquet'))
     R = pd.read_csv(os.path.join(hist, f'resultado_{data}.csv'), dtype={'cnpj': str}); D = pd.read_csv(os.path.join(hist, f'debentures_spread_{data}.csv'), dtype={'cnpj_kmv': str})
     c = c[(c['T'] == 1.0) & c.cnpj.isin(R[R.status == 'analisada'].cnpj) & c.ticker.notna()].drop_duplicates('cnpj')

@@ -1,76 +1,76 @@
 {
- "data": "2026-12-11",
- "fonte_curva": "ETTJ ANBIMA de 11/12/2026",
+ "data": "2026-12-15",
+ "fonte_curva": "ETTJ ANBIMA de 15/12/2026",
  "flag_curva": "",
- "fonte_debentures": "ANBIMA mercado secundário de 11/12/2026 + SND",
+ "fonte_debentures": "ANBIMA mercado secundário de 15/12/2026 + SND",
  "forma": "q",
  "n_papeis": 399,
  "n_emissores": 110,
- "alpha": -0.8535851656419733,
- "beta": 0.8078439782336965,
+ "alpha": -1.0467207107474397,
+ "beta": 0.7268727105891448,
  "kappa": 0.0,
- "erro_log": 0.4861805368502341,
+ "erro_log": 0.5056685276626626,
  "l": [
   {
    "indexador": "DI",
    "faixa": "todas",
-   "l": 0.005613666082619378,
+   "l": 0.005933100727227035,
    "n": 378,
    "agregado": false
   },
   {
    "indexador": "DI",
    "faixa": "< 1",
-   "l": 0.004325663080174549,
+   "l": 0.004219110006672571,
    "n": 37,
    "agregado": false
   },
   {
    "indexador": "DI",
    "faixa": "1-3",
-   "l": 0.005422774627485515,
-   "n": 204,
+   "l": 0.005701932813432979,
+   "n": 202,
    "agregado": false
   },
   {
    "indexador": "DI",
    "faixa": "3-5",
-   "l": 0.0062888193546773484,
-   "n": 136,
+   "l": 0.006730412709213347,
+   "n": 138,
    "agregado": false
   },
   {
    "indexador": "DI",
    "faixa": "> 5",
-   "l": 0.005613666082619378,
+   "l": 0.005933100727227035,
    "n": 1,
    "agregado": true
   },
   {
    "indexador": "IPCA",
    "faixa": "todas",
-   "l": 0.0272455789211159,
+   "l": 0.029179859768957622,
    "n": 21,
    "agregado": false
   },
   {
    "indexador": "IPCA",
    "faixa": "1-3",
-   "l": 0.0272455789211159,
-   "n": 4,
+   "l": 0.029179859768957622,
+   "n": 3,
    "agregado": true
   },
   {
    "indexador": "IPCA",
    "faixa": "3-5",
-   "l": 0.027884984303140264,
-   "n": 16,
+   "l": 0.030623172593199164,
+   "n": 17,
    "agregado": false
   },
   {
    "indexador": "IPCA",
    "faixa": "> 5",
-   "l": 0.0272455789211159,
+   "l": 0.029179859768957622,
    "n": 1,
    "agregado": true
   }
@@ -79,56 +79,56 @@
   {
    "indexador": "IPCA",
    "faixa": "todas",
-   "l": 0.002934950290962792,
-   "n": 335,
+   "l": 0.0033661456879468658,
+   "n": 329,
    "agregado": false
   },
   {
    "indexador": "IPCA",
    "faixa": "< 1",
-   "l": 0.009040790339939094,
-   "n": 11,
+   "l": 0.007722780284968333,
+   "n": 8,
    "agregado": false
   },
   {
    "indexador": "IPCA",
    "faixa": "1-3",
-   "l": 0.002697112049772417,
-   "n": 60,
+   "l": 0.00243531065500334,
+   "n": 58,
    "agregado": false
   },
   {
    "indexador": "IPCA",
    "faixa": "3-5",
-   "l": 0.001756166923867706,
+   "l": 0.0020173464157200375,
    "n": 81,
    "agregado": false
   },
   {
    "indexador": "IPCA",
    "faixa": "> 5",
-   "l": 0.003367240524378853,
-   "n": 183,
+   "l": 0.004337860377323613,
+   "n": 182,
    "agregado": false
   },
   {
    "indexador": "PRE",
    "faixa": "todas",
-   "l": 0.0008918059714193035,
+   "l": 0.00093798498817929,
    "n": 16,
    "agregado": false
   },
   {
    "indexador": "PRE",
    "faixa": "1-3",
-   "l": 0.0006986286290853084,
+   "l": 0.0007542732841227672,
    "n": 6,
    "agregado": false
   },
   {
    "indexador": "PRE",
    "faixa": "3-5",
-   "l": 0.0009427791144235712,
+   "l": 0.0009899576223153747,
    "n": 10,
    "agregado": false
   }
@@ -137,20 +137,20 @@
  "metricas": {
   "n": 399,
   "emissores": 110,
-  "rmse_log": 0.4908203722030509,
-  "rmse_bps": 120.12339634486914,
-  "erro_abs_medio_bps": 62.372022586355314,
-  "spearman": 0.6929474343879879,
-  "spearman_entre": 0.7075761332642067,
-  "spearman_dentro": 0.4648653003941851
+  "rmse_log": 0.5105922310498605,
+  "rmse_bps": 126.42043947640025,
+  "erro_abs_medio_bps": 65.42965205048412,
+  "spearman": 0.679919150228226,
+  "spearman_entre": 0.7067466131686315,
+  "spearman_dentro": 0.45988187120930246
  },
  "porte": {
-  "gamma": -0.26009488699211114,
-  "media_lnE": 23.070347581843247
+  "gamma": -0.2729945629189373,
+  "media_lnE": 23.069237229232694
  },
  "comparacao_kappa": {
   "kappa": 0.0,
-  "erro_log": 0.7124765282629533,
+  "erro_log": 0.7516860676748991,
   "no_limite": true
  }
 }

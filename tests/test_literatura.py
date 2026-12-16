@@ -47,9 +47,9 @@ def test_adaptadores_smoke():
 
 # ------------------------------------------------------------------ escala mestra e migração
 def test_escala_mestra():
-    e = mg.carrega_escala(); assert len(e) == 9 and list(mg.rotulos(e))[-1] == 'D'
+    e = mg.carrega_escala(); assert len(e) == 7 and list(mg.rotulos(e))[-1] == 'D'
     g = mg.edf_para_grau([0.0005, 0.001, 0.0019, 0.0999, 0.10, 0.18, np.nan], e)
-    assert list(g[:6]) == ['G1', 'G2', 'G2', 'G9', 'G9', 'G9'] and g[6] is None
+    assert list(g[:6]) == ['G1', 'G2', 'G2', 'G7', 'G7', 'G7'] and g[6] is None
     assert (e.pd_ref > e.edf_min).all() and (e.pd_ref < e.edf_max).all()
 
 def _painel_sintetico():

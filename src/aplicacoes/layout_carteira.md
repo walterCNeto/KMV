@@ -14,7 +14,7 @@ CSV com cabeçalho, separador vírgula, UTF-8, decimal com ponto, datas AAAA-MM-
 | `vencimento` | data do último pagamento |
 | `garantia` | `quirografaria`, `garantia_real`, `flutuante` ou `subordinada` (define a LGD de `lgd.csv`) |
 | `data_originacao` | data da contratação |
-| `grau_originacao` | grau da escala mestra na originação (`G1` a `G9`) |
+| `grau_originacao` | grau da escala mestra na originação (`G1` ao último rating de `src/escala_mestra.csv`) |
 | `edf_originacao` | opcional: EDF de 1 ano na originação |
 | `problematico` | opcional: 1 = ativo problemático (estágio 3) |
 

@@ -1,4 +1,4 @@
-"""Migração de EDF por escala mestra (cap. 3 de Löffler & Posch, via literatura.py). Escala de 9 graus por EDF (src/escala_mestra.csv: cortes editáveis e PD por grau; grau g tem
+"""Migração de EDF por escala mestra (cap. 3 de Löffler & Posch, via literatura.py). Escala de graus por EDF (src/escala_mestra.csv: cortes editáveis e PD por grau; grau g tem
 edf_min <= EDF < edf_max). A EDF (modelo A da calibragem DD→EDF) só atribui o grau, em duas versões: pontual (EDF do trimestre) e suavizada (média das EDFs estimadas nos últimos
 4 trimestres, o corrente inclusive).
 

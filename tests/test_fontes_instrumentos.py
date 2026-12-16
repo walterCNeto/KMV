@@ -106,7 +106,7 @@ def test_moderado_sem_kmv_piora_um_grau():
 # ------------------------------------------------------------------ ECL
 def test_estagios():
     assert ecl.estagio('G3', 'G3', 0.003) == 1 and ecl.estagio('G5', 'G3', 0.01) == 1 and ecl.estagio('G6', 'G3', 0.015) == 2
-    assert ecl.estagio('G9', 'G9', 0.07) == 2 and ecl.estagio('G3', 'G3', 0.003, em_default=True) == 3 and ecl.estagio('G3', 'G3', 0.003, problematico=True) == 3
+    assert ecl.estagio('G7', 'G7', 0.07) == 2 and ecl.estagio('G3', 'G3', 0.003, em_default=True) == 3 and ecl.estagio('G3', 'G3', 0.003, problematico=True) == 3
 
 def test_ecl_12m_vida_e_cenarios():
     h, lgd = 0.04, 0.6; t = np.arange(1, 6.0); saldo = np.full(5, 100.0); df = lambda x: 1.1 ** -x; p = lambda x: -np.expm1(-h * x)

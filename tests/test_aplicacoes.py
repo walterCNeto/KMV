@@ -14,7 +14,7 @@ def _emissores():
     """Do muito seguro (DD alto) ao V < DP, com deriva positiva e negativa de (μ − σ²/2)."""
     E = pd.DataFrame(dict(cnpj=['11.111.111/0001-11', '22.222.222/0001-22', '33.333.333/0001-33', '44.444.444/0001-44', '55.555.555/0001-55'], empresa=list('ABCDE'), ticker=list('ABCDE'),
                           setor='x', EDF=[0.0006, 0.004, 0.02, 0.09, 0.18], V=[1000, 300, 150, 110, 80], DP=100.0, mu=[0.135, 0.14, 0.15, 0.145, 0.14], sigma=[0.15, 0.25, 0.35, 0.60, 0.30]))
-    E['grau'] = E['grau_edf'] = ['G1', 'G3', 'G7', 'G9', 'G9']; E['em_default'] = False
+    E['grau'] = E['grau_edf'] = ['G1', 'G3', 'G6', 'G7', 'G7']; E['em_default'] = False
     return E
 
 def _grid(): return np.unique(np.concatenate([T, np.linspace(0.02, 12, 300)]))
@@ -48,16 +48,16 @@ def test_ancoragem_migracao():
     M = cv.cpd_migracao(Gs, ['A', 'B', 'C', 'D'], ['A', 'C', 'D'], T)
     assert M[0, list(T).index(1)] == pytest.approx(0.0005, rel=1e-6) and (M[2] == 1).all() and (np.diff(M, axis=1) >= -1e-12).all()
 
-ROT = [f'G{i}' for i in range(1, 10)] + ['D']
+ROT = [f'G{i}' for i in range(1, 8)] + ['D']
 
 def _gerador():
-    """9 graus com PD de 1 ano crescente, ancorado: G1 e G2 quase sem salto direto ao default."""
-    G = np.zeros((10, 10))
-    for i in range(9):
+    """7 graus com PD de 1 ano crescente, ancorado: G1 e G2 quase sem salto direto ao default."""
+    G = np.zeros((8, 8))
+    for i in range(7):
         if i: G[i, i - 1] = 0.3
-        if i < 8: G[i, i + 1] = 0.3
-    G[:9, 9] = [0, 0, 1e-4, 3e-4, 1e-3, 2e-3, 5e-3, 2e-2, 0.1]; np.fill_diagonal(G, -G.sum(axis=1))
-    return cv.gerador_ancorado(G, [0.0005, 0.001, 0.003, 0.007, 0.012, 0.018, 0.03, 0.09, 0.12])
+        if i < 6: G[i, i + 1] = 0.3
+    G[:7, 7] = [0, 0, 1e-4, 1e-3, 2e-3, 5e-3, 0.1]; np.fill_diagonal(G, -G.sum(axis=1))
+    return cv.gerador_ancorado(G, [0.0005, 0.001, 0.003, 0.009, 0.018, 0.03, 0.12])
 
 def test_hibrida_ancorada_na_edf_e_crescente():
     E = _emissores(); Gs = _gerador(); g = np.unique(np.concatenate([[1.0], np.linspace(1 / 252, 30, 400)]))

@@ -209,7 +209,7 @@ Opcionais: `razao_social`, `setor`, `limite_nao_utilizado`, `ccf`, `lgd`, `tipo_
 - `interna` (padrão): o modelo aprovado do banco (`pd_interna_12m`) prevalece. O estágio automático vem só de atraso, evento formal (ou falência), reestruturação e SICR pela PD interna; o SICR de mercado é **sinal de acompanhamento** e não muda o estágio. Sem PD interna, a ECL usa a EDF.
 - `mercado` (para quem não tem modelo próprio, como uma asset): a EDF/curva do KMV prevalece; a PD interna é a alternativa.
 
-Nos dois modos, sem as duas: mediana da EDF do setor × grau (`rating_interno` G1..G9; mínimo de 3 pares) ou do grau; por último, mediana da EDF da amostra com a flag **PD de último recurso** (listada no topo da aba; não gera SICR). A saída traz `pd_usada`, `pd_alternativa` e as duas fontes. A PD interna tem só 12 meses: a curva lifetime dela é de hazard constante.
+Nos dois modos, sem as duas: mediana da EDF do setor × grau (`rating_interno` da escala mestra; mínimo de 3 pares) ou do grau; por último, mediana da EDF da amostra com a flag **PD de último recurso** (listada no topo da aba; não gera SICR). A saída traz `pd_usada`, `pd_alternativa` e as duas fontes. A PD interna tem só 12 meses: a curva lifetime dela é de hazard constante.
 
 **SICR na mesma série** (`pd.serie_sicr`): a PD na originação e a atual vêm sempre da mesma fonte.
 - `EDF KMV`: originação no painel trimestral na `data_contratacao` (até 200 dias antes; no grupo, a da controladora, sem a penalidade de grau, que é de nível); atual na rodada da data-base.

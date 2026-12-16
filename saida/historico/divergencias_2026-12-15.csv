@@ -1,0 +1,28 @@
+tipo,cnpj,ticker,setor,altman_zem,zona_altman_zem,PD_RN,EDF,liquidez,vies_escore
+balanço_distress,33.200.049/0001-47,HOOT4,Hospedagem e Turismo,3.3980903487519396,distress,0.008957517762650411,0.020682395586335393,líquido,
+balanço_distress,28.594.234/0001-23,AURE3,Energia Elétrica,4.037027104917476,distress,0.008296376328208482,0.02037283141864158,líquido,setor de utilidade/energia
+balanço_distress,09.114.805/0001-30,OPCT3,Petróleo e Gás,4.142850953984701,distress,0.0014793013366768554,0.014961122112133093,líquido,setor de utilidade/energia
+balanço_distress,82.640.558/0001-04,CTKA4,Têxtil e Vestuário,3.293100122158248,distress,0.0007139735904404267,0.013314458922737835,ilíquido,
+balanço_distress,59.105.999/0001-86,WHRL4,"Máquinas, Equipamentos, Veículos e Peças",3.332872250330191,distress,2.040510326299965e-05,0.008132123510911495,líquido,
+balanço_distress,03.303.999/0001-36,DTCY3,Telecomunicações,-72.83229667047807,distress,5.303627523064721e-15,0.00113240337374355,ilíquido,balanço atípico (|Z″-EM| > 20)
+mercado_vê_risco,96.418.264/0218-02,LJQQ3,Comércio (Atacado e Varejo),4.955320302168355,cinzenta,0.6438128718504743,0.08581314033925105,líquido,
+mercado_vê_risco,07.415.333/0001-20,SIMH3,Serviços Transporte e Logística,4.380829825409925,cinzenta,0.6329423578275896,0.0845803297636314,líquido,
+mercado_vê_risco,05.197.443/0001-38,HAPV3,Serviços Médicos,5.892512365413507,segura,0.44765212364291507,0.06669443078965433,líquido,
+mercado_vê_risco,13.217.485/0001-11,SBFG3,Comércio (Atacado e Varejo),5.7853463619285135,cinzenta,0.4249848751406775,0.06476731920988925,líquido,
+mercado_vê_risco,12.420.164/0001-57,VVEO3,Comércio (Atacado e Varejo),5.176020718261672,cinzenta,0.42085912210706056,0.06442013855774774,líquido,
+mercado_vê_risco,49.263.189/0001-02,HBOR3,"Construção Civil, Mat. Constr. e Decoração",6.163913081917046,segura,0.39576630762739584,0.062328891570934054,líquido,
+mercado_vê_risco,23.373.000/0001-32,VAMO3,Serviços Transporte e Logística,4.893800196192615,cinzenta,0.3888335657365777,0.06175654666198527,líquido,
+mercado_vê_risco,04.149.454/0001-80,ECOR3,Serviços Transporte e Logística,4.777077545330902,cinzenta,0.38713615826223535,0.061616728773182174,líquido,
+mercado_vê_risco,52.548.435/0001-79,JSLG3,Serviços Transporte e Logística,4.618949260666957,cinzenta,0.3399578277498181,0.05776861488045832,líquido,
+mercado_vê_risco,47.960.950/0001-21,MGLU3,Comércio (Atacado e Varejo),4.293929422374753,cinzenta,0.3233128348015051,0.05642212330397769,líquido,
+mercado_vê_risco,14.785.152/0001-51,HBRE3,"Construção Civil, Mat. Constr. e Decoração",5.144885650126623,cinzenta,0.3224510372997109,0.05635247476320213,líquido,
+mercado_vê_risco,52.017.473/0001-03,AZTE3,Petróleo e Gás,14.053184800095584,segura,0.3113056126314823,0.055451932289844214,líquido,
+mercado_vê_risco,09.288.252/0001-32,ANIM3,Educação,5.033565083569739,cinzenta,0.30596125188704937,0.0550200897571562,líquido,
+mercado_vê_risco,00.242.184/0001-04,ARML3,Serviços Transporte e Logística,5.403038374002887,cinzenta,0.25218660233450974,0.05064902393260151,líquido,
+mercado_vê_risco,08.402.943/0001-52,RIAA3,Têxtil e Vestuário,6.699228953907374,segura,0.25179717741705776,0.05061704172695179,líquido,
+mercado_vê_risco,06.626.253/0001-51,PGMN3,Comércio (Atacado e Varejo),6.444115699826754,segura,0.2439767582738943,0.049973224582039184,líquido,
+mercado_vê_risco,35.654.688/0001-08,AMOB3,Serviços Transporte e Logística,4.448837535295897,cinzenta,0.2427745393558038,0.04987397365567416,líquido,
+mercado_vê_risco,50.746.577/0001-15,CSAN3,"Agricultura (Açúcar, Álcool e Cana)",4.1554759365098475,cinzenta,0.23319500319647324,0.04908016048205904,líquido,
+mercado_vê_risco,00.336.701/0001-04,TELB4,Telecomunicações,6.222124533201605,segura,0.22296279716053402,0.048225712207548864,líquido,
+mercado_vê_risco,24.230.275/0001-80,PLPL3,"Construção Civil, Mat. Constr. e Decoração",9.021194962820761,segura,0.2171845176918903,0.04773976421825739,líquido,
+mercado_vê_risco,08.343.492/0001-20,MRVE3,"Construção Civil, Mat. Constr. e Decoração",5.434205509787761,cinzenta,0.20170737998552551,0.04642383016600961,líquido,
