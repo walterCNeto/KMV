@@ -25,7 +25,7 @@ def intervalos(F):
     F = F.copy()
     for c in ('referencia', 'inicio', 'fim'): F[c] = pd.to_datetime(F[c], errors='coerce')
     F['ticker'] = F.ticker.fillna('?')
-    ult = F.sort_values('referencia').drop_duplicates(['cnpj', 'ticker'], keep='last').set_index(['cnpj', 'ticker'])
+    ult = F.sort_values(['referencia', 'fim'], kind='mergesort', na_position='last').drop_duplicates(['cnpj', 'ticker'], keep='last').set_index(['cnpj', 'ticker'])      # empate na mesma FCA: vence o registro em aberto, depois o fim mais tardio
     ini = F.groupby(['cnpj', 'ticker']).inicio.min()
     out = pd.DataFrame({'inicio': ini, 'fim': ult.fim.where(ult.fim.notna(), ult.referencia + pd.Timedelta(days=365))}).reset_index()
     out['inicio'] = out.inicio.fillna(pd.Timestamp('1900-01-01'))
