@@ -591,3 +591,27 @@ def test_distribuicao_separa_o_universo_b3_sem_cadastro():
     assert mr.distribuicao_b3_sem_cadastro(M).set_index('tipo').papéis.to_dict() == {'CRI/CRA': 2}
     L = mc.resumo_laudos(M.assign(degrau=['2', '', ''], dias_extra=0, volume_extra=0.0, nivel_cpc46_com_intragrupo=[2, np.nan, np.nan], default_origem=''), pd.DataFrame(columns=['tipo', 'volume', 'pct_intragrupo']))
     assert 'Universo B3 sem cadastro completo (informativo, fora destas contagens): 2' in str(L)
+
+# ------------------------------------------------------------------ teto de resgate (callable)
+def _alvo_marca(**kw):
+    return dict(dict(papel='X', indexador='PRE', duration=3.0, pu_par=1000.0, pu_anbima=1050.0, taxa_indicativa=10.0, spread_ind=-150.0, classe='tributado', grupo='PRE', faixa_papeis='1',
+                     faixa_valor='sem ações'), **kw)
+
+def test_callable_limita_o_pu_ao_par_mais_premio():
+    F = fluxo('PRE', c=0.13); T = _tabela()
+    livre = mc.marca(_alvo_marca(), F, curva(), None, T, REF)
+    assert livre['pu'] == 1050 and not livre['teto_resgate']
+    r = mc.marca(_alvo_marca(resgate_antecipado=True), F, curva(), None, T, REF)
+    assert r['teto_resgate'] and r['pu'] == 1000 and r['pu_sem_teto'] == 1050 and r['pct_par'] == pytest.approx(100) and r['pu_max'] <= 1000
+    assert mc.pu_de_taxa(F, curva(), 'PRE', r['taxa_pct']) == pytest.approx(1000.0, abs=1e-6)      # taxa e spread são os do PU limitado
+    r = mc.marca(_alvo_marca(resgate_antecipado=True, premio_resgate=2.0), F, curva(), None, T, REF)
+    assert r['teto_resgate'] and r['pu'] == pytest.approx(1020.0)
+    r = mc.marca(_alvo_marca(resgate_antecipado=True, premio_resgate=10.0), F, curva(), None, T, REF)
+    assert not r['teto_resgate'] and r['pu'] == 1050      # abaixo do PU de resgate: nada muda
+    assert not mc.marca(_alvo_marca(resgate_antecipado=np.nan), F, curva(), None, T, REF)['teto_resgate']
+
+def test_premio_de_resgate_do_snd():
+    cols = ['Codigo do Ativo', 'Empresa', 'CNPJ', 'Situacao', 'Garantia/Especie', 'Deb. Incent. (Lei 12.431)', 'Juros Criterio Novo - Taxa', 'Resgate Antecipado', 'Premio Criterio Novo - Taxa']
+    txt = '\t'.join(cols) + '\n' + '\t'.join(['AAAA11', 'x', '1', 'Registrado', 'Real', 'N', '2', 'S', '1,5'])
+    s = db.le_snd(txt).iloc[0]
+    assert s.premio_resgate == 1.5 and s.resgate_antecipado

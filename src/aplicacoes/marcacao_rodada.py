@@ -63,6 +63,8 @@ def papeis_debentures(d, Rd, snd, agenda, data, dia, curva, cdi, ipca, lgd):
         r = dict(papel=x.papel, tipo='debênture', emissor=x.emissor, cnpj=x.cnpj_emissor, indexador=x.indexador, incentivada=bool(x.incentivada), especie=esp, lgd=lgd[esp], vencimento=x.vencimento,
                  taxa_indicativa=x.taxa_indicativa, pu_anbima=x.pu, duration=x.duration_anos, pu_par=np.nan, evento=ev.get(x.papel, ''), flags=[], taxa_emissao=np.nan, falta_cadastro=False,
                  especie_snd=x.especie if isinstance(x.especie, str) else '')      # sem o preenchimento de `especie`: só herda recuperação quem tem espécie no SND
+        s = S.loc[x.papel] if x.papel in S.index else {}      # resgate antecipado facultativo e prêmio do cadastro do SND (teto do PU)
+        r.update(resgate_antecipado=bool(s.get('resgate_antecipado', False)), premio_resgate=_num(s.get('premio_resgate')))
         try:
             inst, F = _linha_deb(x, S, A, data, dia, curva, cdi, ipca)
             r['pu_par'] = inst['saldo'] * inst['acumulado']; fluxos[x.papel] = F
@@ -383,7 +385,7 @@ COLUNAS = ['data', 'papel', 'tipo', 'emissor', 'cnpj', 'indexador', 'classe', 'v
            'dias_com_negocio', 'volume_janela', 'dias_extra', 'volume_extra', 'pct_intragrupo', 'celula_curva', 'n_celula', 'sem_vna',
            'n_comparaveis', 'n_emissor', 'dispersao_bps', 'spread_bps', 'filtro_2b', 'premio_isencao_bps', 'premio_nivel', 'default_origem', 'default_evento', 'alerta_snd', 'alerta_snd_evento', 'aviso_6g', 'emissao_implicita', 'emissao_cadastro', 'dif_emissao_pp', 'flag_emissao',
            'desvio_emissor_bps', 'p90_emissor_bps', 'flag_desvio_emissor', 'taxa_pct', 'taxa_pct_di', 'taxa_di_mais', 'pu', 'pu_par', 'pct_par', 'p90_bps', 'pu_min', 'pu_max', 'faixa_pu',
-           'pu_modelo', 'dif_modelo_pu', 'dif_modelo_bps', 'faixa_papeis', 'faixa_valor', 'flags']
+           'pu_modelo', 'dif_modelo_pu', 'dif_modelo_bps', 'teto_resgate', 'pu_sem_teto', 'faixa_papeis', 'faixa_valor', 'flags']
 
 def marca_todos(P, fluxos, N, T, data, curva, **par):
     G = {k: g for k, g in N.groupby('papel')}; linhas = []
@@ -394,7 +396,7 @@ def marca_todos(P, fluxos, N, T, data, curva, **par):
         r['flags'] = '; '.join(flags); linhas.append(r)
     out = pd.DataFrame(linhas).reindex(columns=COLUNAS)
     for c in ('nivel_cpc46', 'nivel_cpc46_com_intragrupo'): out[c] = out[c].astype('Int64')
-    out['sem_vna'] = out.sem_vna == True
+    out['sem_vna'] = out.sem_vna == True; out['teto_resgate'] = out.teto_resgate == True
     return out
 
 def mudancas_premio(M0, M, limite=0.5):

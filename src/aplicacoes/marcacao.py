@@ -344,6 +344,30 @@ def desvio_emissor(spread_bps, s_emissor, T, classe):
     dev = float(spread_bps - s_emissor)
     return dev, p90, bool(np.isfinite(p90) and abs(dev) > p90)
 
+# ------------------------------------------------------------------ teto de resgate (callable)
+def teto_resgate(alvo):
+    """PU de resgate do papel com resgate antecipado facultativo no SND: PU par x (1 + prêmio do cadastro, em %); sem prêmio, o PU par. nan para os demais ou sem PU par."""
+    par_ = alvo.get('pu_par', np.nan); premio = alvo.get('premio_resgate', np.nan)
+    if alvo.get('resgate_antecipado') != True or not par_ > 0: return np.nan      # == True: a coluna ausente vem como nan
+    return par_ * (1 + (premio / 100 if premio is not None and np.isfinite(premio) and premio > 0 else 0.0))
+
+def aplica_teto(alvo, r, F, curva):
+    """PU = mín(PU marcado, PU de resgate). Quando o teto vale, a taxa, o spread, o % do par e a faixa passam a ser os do PU limitado; pu_sem_teto guarda o PU do critério."""
+    teto = teto_resgate(alvo)
+    if not np.isfinite(teto) or not np.isfinite(r['pu']): return r
+    for k in ('pu_min', 'pu_max'):
+        if np.isfinite(r[k]): r[k] = min(r[k], teto)
+    if np.isfinite(r['pu_min']): r['faixa_pu'] = (r['pu_max'] - r['pu_min']) / 2
+    if r['pu'] <= teto * (1 + 1e-9): return r
+    r.update(teto_resgate=True, pu_sem_teto=r['pu'], pu=teto, pct_par=100 * teto / alvo['pu_par'])
+    if np.isfinite(r['dif_modelo_pu']): r['dif_modelo_pu'] = teto - r['pu_modelo']
+    if F is not None and len(F):
+        idx, dur = alvo['indexador'], alvo['duration']
+        r.update(spread_bps=spread_de_pu(F, curva, idx, teto, dur), taxa_pct=taxa_de_pu(F, curva, idx, teto), taxa_pct_di=pct_di_de_pu(F, curva, idx, teto), taxa_di_mais=di_mais_de_pu(F, curva, idx, teto))
+        r['emissao_implicita'] = emissao_implicita(idx, r['taxa_pct'], r['pct_par'], dur, curva)
+        r['dif_emissao_pp'], r['flag_emissao'] = diverge_emissao(idx, r['emissao_implicita'], r['emissao_cadastro'])
+    return r
+
 # ------------------------------------------------------------------ hierarquia
 def mercado_ativo(dias, volume, n=N_DIAS, min_volume=None):
     return dias >= MIN_DIAS_NEG * n - 1e-9 and volume >= (MIN_VOLUME if min_volume is None else min_volume)
@@ -445,7 +469,7 @@ def marca(alvo, F, curva, negocios, T, data, **par):
     pu_neg = r.pop('pu_negocios')
     r.update(pu=np.nan, taxa_pct=np.nan, taxa_pct_di=np.nan, taxa_di_mais=np.nan, pct_par=np.nan, pu_min=np.nan, pu_max=np.nan, faixa_pu=np.nan, pu_modelo=np.nan,
              dif_modelo_pu=np.nan, dif_modelo_bps=np.nan, emissao_implicita=np.nan, emissao_cadastro=alvo.get('taxa_emissao', np.nan), dif_emissao_pp=np.nan, flag_emissao=False,
-             desvio_emissor_bps=np.nan, p90_emissor_bps=np.nan, flag_desvio_emissor=False)
+             desvio_emissor_bps=np.nan, p90_emissor_bps=np.nan, flag_desvio_emissor=False, teto_resgate=False, pu_sem_teto=np.nan)
     par_ = alvo.get('pu_par', np.nan)
     pct = lambda pu: 100 * pu / par_ if par_ > 0 else np.nan
     if r['degrau'] == 'D': r.update(pu=pu_neg, pct_par=pct(pu_neg)); return r
@@ -453,7 +477,7 @@ def marca(alvo, F, curva, negocios, T, data, **par):
     anbima = r['degrau'] == '2' and np.isfinite(alvo.get('pu_anbima', np.nan))
     ind = r['degrau'] == '2' and np.isfinite(alvo.get('taxa_indicativa', np.nan))
     if F is None or not len(F):
-        if anbima: r.update(pu=alvo['pu_anbima'], pct_par=pct(alvo['pu_anbima']), taxa_pct=alvo['taxa_indicativa'] if ind else np.nan)
+        if anbima: r.update(pu=alvo['pu_anbima'], pct_par=pct(alvo['pu_anbima']), taxa_pct=alvo['taxa_indicativa'] if ind else np.nan); aplica_teto(alvo, r, F, curva)
         else: r.update(degrau='', nivel_cpc46=None, nivel_cpc46_com_intragrupo=None, metodo=SEM_MARCACAO + 'sem fluxo de caixa', spread_bps=np.nan, p90_bps=np.nan)
         return r
     r['pu'] = pu = alvo['pu_anbima'] if anbima else pu_de_spread(F, curva, idx, r['spread_bps'], dur)
@@ -470,7 +494,7 @@ def marca(alvo, F, curva, negocios, T, data, **par):
         r['pu_modelo'] = pm = pu_de_spread(F, curva, idx, alvo['s_modelo'], dur)
         r['dif_modelo_pu'] = pu - pm
         if np.isfinite(r['spread_bps']): r['dif_modelo_bps'] = r['spread_bps'] - alvo['s_modelo']
-    return r
+    return aplica_teto(alvo, r, F, curva)
 
 def spread_modelo_emissor(S, cnpj, indexador, T, incentivada, C, lgd, lnE=None):
     """Spread de modelo (bps) para um papel sem cadastro: CPD implícita do emissor (curvas_credito_<data>.parquet) no prazo T e ℓ da calibragem, com o porte se houver."""
@@ -536,6 +560,8 @@ def resumo_laudos(M, intragrupo, backtest_1b=None, excecoes=None, premios=None, 
     L += ['', f'Default (critério D): {len(D)} papéis. Regra: RJ/RE ajuizada ou vencimento antecipado declarado (IPE da CVM) ou juros/amortização "NÃO LIQUIDADO" (SND); preço e spread nunca classificam.',
           '  origem: ' + (', '.join(f'{k} {v}' for k, v in D.default_origem.value_counts().items()) or 'nenhum')]
     L += [f'  {x.papel}: {x.default_evento}' for x in D.sort_values('papel').itertuples()]
+    if 'teto_resgate' in M:
+        L += ['', f'teto_resgate: {int((M.teto_resgate == True).sum())} papéis com resgate antecipado facultativo no SND tiveram o PU limitado ao PU de resgate (PU par + prêmio do cadastro; sem prêmio, PU par).']
     if 'alerta_snd' in M:
         A = M[M.alerta_snd == True]
         L += ['', f'alerta_snd: {len(A)} papéis com juros/amortização "NÃO LIQUIDADO" no SND, sem IPE, que não viram D: vencido há menos de {DU_MIN_SND} dias úteis ou sem confirmação de preço (negócios próprios na janela com PU abaixo de {100 * PU_MIN_CONFIRMA:.0f}% do par). Revisão manual; ficam no critério normal.']
@@ -571,6 +597,7 @@ def laudo(x, backtest_1b=None):
          f'  PU {v("pu")} · % do PU par {v("pct_par")} · faixa de incerteza ±{v("p90_bps", 1)} bps (PU {v("pu_min")} a {v("pu_max")}) · dispersão {v("dispersao_bps", 1)} bps',
          f'  preço de modelo {v("pu_modelo")} · diferença {v("dif_modelo_pu")} em PU ({v("dif_modelo_bps", 1)} bps de spread)']
     if isinstance(x.get('default_evento'), str) and x['default_evento']: L.append(f'  default (D) por: {x["default_evento"]}')
+    if x.get('teto_resgate') == True: L.append(f'  teto_resgate: resgate antecipado facultativo (SND); PU {v("pu")} limitado ao PU de resgate (PU do critério {v("pu_sem_teto")})')
     if x.get('degrau') == '6g': L.append(f'  AVISO 6g: {AVISO_6G}')
     if x.get('alerta_snd') == True: L.append(f'  ALERTA SND: {x.get("alerta_snd_evento")}')
     if x.get('degrau') == '2b' and isinstance(x.get('filtro_2b'), str) and x['filtro_2b']: L.append(f'  filtro do 2b (±{FILTRO_BP:g} bps) contra: {x["filtro_2b"]}')

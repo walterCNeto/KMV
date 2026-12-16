@@ -70,6 +70,7 @@ def le_snd(texto):
     col = lambda c: d[c] if c in d else pd.Series('', index=d.index)
     out['amortizacao'] = np.where(col('Tipo de Amortizacao').fillna('-').isin(['-', '']), 'bullet', 'amortiza')
     out['resgate_antecipado'] = col('Resgate Antecipado').fillna('').str.upper().eq('S')
+    out['premio_resgate'] = col('Premio Criterio Novo - Taxa').map(numero)      # % sobre o PU par; nan ou 0 = sem prêmio
     # campos do fluxo de caixa (preco.py); ausentes em arquivos reduzidos
     data_ = lambda c: pd.to_datetime(col(c).where(col(c).astype(str).str.len() == 10), format='%d/%m/%Y', errors='coerce')
     vn = d.loc[:, [c for c in d.columns if c.startswith('Valor Nominal Atual')]]
