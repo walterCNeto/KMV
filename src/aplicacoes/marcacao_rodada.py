@@ -471,27 +471,27 @@ def roda(base, hist, data, d, Rd, snd, agenda, dias, cri, N, E, r, lgd, z, C, po
 def relatorio(o, p, tab, carteira_ids=None):
     """Seções do relatório: backtest da hierarquia, exemplos e distribuição por degrau e nível CPC 46."""
     BR, M, B = o['resumo'], o['marcacao'], o['backtest']
-    p('\n== 12. Backtest da hierarquia (leave-one-out a partir do degrau 3; |erro| em bps de spread) ==')
+    p('\n== 12. Backtest da hierarquia (leave-one-out a partir do critério 3; |erro| em bps de spread) ==')
     for cls in BR.classe.unique():
-        p(f'{cls}: {int((B.classe == cls).sum())} papéis; degraus {B[B.classe == cls].degrau.value_counts().sort_index().to_dict()}')
+        p(f'{cls}: {int((B.classe == cls).sum())} papéis; critérios {B[B.classe == cls].degrau.value_counts().sort_index().to_dict()}')
         for amostra in BR.amostra.unique():
             p(f'  amostra: {amostra}'); tab(BR[(BR.classe == cls) & (BR.amostra == amostra) & (BR.corte == 'total')][['metodo', 'n', 'mediana_abs_bp', 'p90_abs_bp']])
         for corte in ('degrau', 'papéis do emissor', 'valor de mercado'):
             p(f'  por {corte} (cobertura própria):'); tab(BR[(BR.classe == cls) & (BR.amostra == 'cobertura própria') & (BR.corte == corte)][['faixa', 'metodo', 'n', 'mediana_abs_bp', 'p90_abs_bp']])
     p('\n== 13. Marcação a mercado ==')
     conv = o['negocios'].dropna(subset=['spread_bps']); p(f'{int((M.metodo != mc.FALTA_CADASTRO).sum())} papéis no universo marcável (ANBIMA/SND); negócios convertidos em spread: {len(conv)} linhas de {conv.papel.nunique()} papéis')
-    T = o['tolerancias']; p('p90 do |erro| por método (todas as faixas; degraus 1 e 2 contra a indicativa e os negócios):')
+    T = o['tolerancias']; p('p90 do |erro| por método (todas as faixas; critérios 1 e 2 contra a indicativa e os negócios):')
     tab(T[(T.faixa_papeis == 'todas') & (T.faixa_valor == 'todas')])
     p('Preço intragrupo × extragrupo × indicativa (|erro| em bps de spread):'); tab(o['intragrupo'])
     p('Fração intragrupo do volume na janela, por tipo:'); tab(o['intragrupo_tipo'])
     p(f'Exceções: {len(o["excecoes"])} CRI/CRA sem indexador, por volume na janela:'); tab(o['excecoes'])
-    p('Distribuição por degrau e nível CPC 46 (universo marcável ANBIMA/SND):'); tab(distribuicao(M))
+    p('Distribuição por critério e nível CPC 46 (universo marcável ANBIMA/SND):'); tab(distribuicao(M))
     p('Universo B3 sem cadastro completo (informativo, fora do quadro e das coberturas):'); tab(distribuicao_b3_sem_cadastro(M))
-    D = M[M.degrau == 'D']; p(f'Degrau D ({len(D)} papéis; origem {D.default_origem.value_counts().to_dict()}):'); tab(D[['papel', 'emissor', 'default_origem', 'default_evento', 'pct_par']])
-    p('Prêmio de isenção (mediana isento − tributado, bps; degraus 1 a 3):'); tab(o['premios'])
-    mp = o['mudancas_premio']; p(f'Isentos nos degraus 5 e 6 com prêmio: {len(mp)}; PU alterado em mais de 0,5 p.p. do par: {int((mp.dif_pct_par.abs() > 0.5).sum())}; em mais de 2 p.p.: {int((mp.dif_pct_par.abs() > 2).sum())}')
+    D = M[M.degrau == 'D']; p(f'Critério D ({len(D)} papéis; origem {D.default_origem.value_counts().to_dict()}):'); tab(D[['papel', 'emissor', 'default_origem', 'default_evento', 'pct_par']])
+    p('Prêmio de isenção (mediana isento − tributado, bps; critérios 1 a 3):'); tab(o['premios'])
+    mp = o['mudancas_premio']; p(f'Isentos nos critérios 5 e 6 com prêmio: {len(mp)}; PU alterado em mais de 0,5 p.p. do par: {int((mp.dif_pct_par.abs() > 0.5).sum())}; em mais de 2 p.p.: {int((mp.dif_pct_par.abs() > 2).sum())}')
     f = M[M.flag_desvio_emissor == True]; e = M[M.flag_emissao == True]
-    p(f'Desvio do emissor acima do p90 do degrau 3: {len(f)} papéis; emissão implícita divergente do cadastro: {len(e)} de {int(M.emissao_implicita.notna().sum())}')
+    p(f'Desvio do emissor acima do p90 do critério 3: {len(f)} papéis; emissão implícita divergente do cadastro: {len(e)} de {int(M.emissao_implicita.notna().sum())}')
     if carteira_ids is not None:
         c = M[M.papel.isin(carteira_ids)]
         p(f'Carteira consolidada ({len(c)} títulos):'); tab(distribuicao(c))

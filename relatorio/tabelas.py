@@ -430,12 +430,12 @@ else:
             ('3', 'Mesmo emissor', 'Outros papéis do emissor, interpolados na duration', '2'),
             ('4', 'Comparáveis e modelo', 'Pesos pelo inverso do erro quadrático do backtest', '3'),
             ('5', 'Modelo', 'PD implícita de mercado e prêmio de liquidez', '3'),
-            ('6', 'Curva de spread por rating, setor e duration', 'Mediana da célula, calibrada nos degraus 1 a 3', '3'),
+            ('6', 'Curva de spread por rating, setor e duration', 'Mediana da célula, calibrada nos critérios 1 a 3', '3'),
             ('6g', 'Curva genérica, só duration', 'Mesma curva sem rating nem setor', '3'),
             ('D', 'Papel em default formal', 'PU dos negócios do papel, do mesmo emissor ou recuperação padrão', '3')]
-    L = ['\\begin{tabular}{lp{4.4cm}p{5.0cm}p{2.9cm}}', '\\toprule', 'Degrau & Fonte do preço & Forma & Nível CPC 46 \\\\', '\\midrule']
+    L = ['\\begin{tabular}{lp{4.4cm}p{5.0cm}p{2.9cm}}', '\\toprule', 'Critério & Fonte do preço & Forma & Nível CPC 46 \\\\', '\\midrule']
     L += [f'{a_} & {b_} & {c_} & {d_} \\\\' for a_, b_, c_, d_ in DEGR]; L += ['\\bottomrule', '\\end{tabular}']; escreve('tab_degraus', L)
-    L = ['\\begin{tabular}{p{6.2cm}rrrrr}', '\\toprule', 'Degrau & Nível 1 & Nível 2 & Nível 3 & Sem nível & Total \\\\', '\\midrule']
+    L = ['\\begin{tabular}{p{6.2cm}rrrrr}', '\\toprule', 'Critério & Nível 1 & Nível 2 & Nível 3 & Sem nível & Total \\\\', '\\midrule']
     for r_ in DG.itertuples():
         if r_.degrau == 'total': L.append('\\midrule')
         nm_ = 'Total' if r_.degrau == 'total' else esc(r_.degrau).replace('sem marcação: ', 'Sem marcação, ')
@@ -461,8 +461,8 @@ else:
     # backtest da hierarquia por classe
     BH = _apl('backtest_hierarquia_resumo'); BH = BH[(BH.amostra == 'cobertura própria') & (BH.corte == 'total')]
     bh = lambda cl, mt: BH[(BH.classe == cl) & (BH.metodo == mt)].iloc[0]
-    ROT_BH = [('(a) mesmo emissor', 'Mesmo emissor (degrau 3)'), ('(b) comparáveis com filtro', 'Comparáveis com filtro'), ('(c) modelo', 'Modelo'), ('(4) combinação b + c', 'Combinação b + c (degrau 4)'),
-              ('(6) curva de spread', 'Curva de spread (degrau 6)'), ('hierarquia a partir do degrau 3', 'Hierarquia, degraus 3 a 6')]
+    ROT_BH = [('(a) mesmo emissor', 'Mesmo emissor (critério 3)'), ('(b) comparáveis com filtro', 'Comparáveis com filtro'), ('(c) modelo', 'Modelo'), ('(4) combinação b + c', 'Combinação b + c (critério 4)'),
+              ('(6) curva de spread', 'Curva de spread (critério 6)'), ('hierarquia a partir do degrau 3', 'Hierarquia, critérios 3 a 6')]
     L = ['\\begin{tabular}{lrrrrrr}', '\\toprule', ' & \\multicolumn{3}{c}{Tributados} & \\multicolumn{3}{c}{Isentos} \\\\', '\\cmidrule(lr){2-4}\\cmidrule(lr){5-7}',
          'Método & $n$ & Mediana (bp) & P90 (bp) & $n$ & Mediana (bp) & P90 (bp) \\\\', '\\midrule']
     for mt, nm_ in ROT_BH:
@@ -487,11 +487,11 @@ else:
                      ApExDif=ex.dif_emissao_pp, ApExDesvio=ex.desvio_emissor_bps, ApExPNoventa=ex.p90_emissor_bps).items(): put(k, v)
     L = ['\\begin{tabular}{lr}', '\\toprule', 'Grandeza & Valor \\\\', '\\midrule',
          f'Papel (emissor) & {esc(ex.papel)} ({esc(ex.emissor)}) \\\\',
-         f'Indexador, duration (anos) & {esc(ex.indexador)}, {n3(ex.duration)} \\\\', f'Papéis do emissor na curva (degrau 3) & {int(ex.n_emissor)} \\\\',
+         f'Indexador, duration (anos) & {esc(ex.indexador)}, {n3(ex.duration)} \\\\', f'Papéis do emissor na curva (critério 3) & {int(ex.n_emissor)} \\\\',
          f'Spread marcado (bp) & {n3(ex.spread_bps)} \\\\', f'Taxa de mercado ({un_ex}) & {n3(ex.taxa_pct)} \\\\', f'PU em \\% do PU par & {n3(ex.pct_par)} \\\\',
          f'Emissão implícita ({un_ex}) & {n3(ex.emissao_implicita)} \\\\', f'Taxa de emissão do cadastro ({un_ex}) & {n3(ex.emissao_cadastro)} \\\\',
          f'Diferença (p.p.) & {m3(ex.dif_emissao_pp).replace("{,}", ",")} \\\\', f'Desvio contra a curva do emissor (bp) & {m3(ex.desvio_emissor_bps).replace("{,}", ",")} \\\\',
-         f'P90 do erro do degrau 3 na classe (bp) & {n3(ex.p90_emissor_bps)} \\\\', '\\bottomrule', '\\end{tabular}']
+         f'P90 do erro do critério 3 na classe (bp) & {n3(ex.p90_emissor_bps)} \\\\', '\\bottomrule', '\\end{tabular}']
     escreve('tab_exemplo_cri', L)
 
     # PLA
@@ -599,7 +599,7 @@ if _have_ap:
     L += ['\\bottomrule', '\\end{tabular}']; escreve('tab_rl_alerta', L)
     # --- maiores desvios contra a curva do emissor
     DV_ = M0[M0.desvio_emissor_bps.notna()].assign(ad=lambda d_: d_.desvio_emissor_bps.abs()).sort_values('ad', ascending=False).head(20)
-    L = ['\\begin{tabular}{llllrrr}', '\\toprule', 'Papel & Emissor & Degrau & Classe & Spread (bp) & Desvio (bp) & P90 (bp) \\\\', '\\midrule']
+    L = ['\\begin{tabular}{llllrrr}', '\\toprule', 'Papel & Emissor & Critério & Classe & Spread (bp) & Desvio (bp) & P90 (bp) \\\\', '\\midrule']
     L += [f"{esc(e_.papel)} & {esc(curto(e_.emissor, 26))} & {e_.degrau} & {e_.classe} & {m3(e_.spread_bps).replace('{,}', ',')} & {m3(e_.desvio_emissor_bps).replace('{,}', ',')} & {n3(e_.p90_emissor_bps)} \\\\" for e_ in DV_.itertuples()]
     L += ['\\bottomrule', '\\end{tabular}']; escreve('tab_rl_desvios', L)
     for k, v in dict(RlMaiorDesvio=DV_.desvio_emissor_bps.iloc[0], RlMaiorDesvioPapel=esc(DV_.papel.iloc[0]), RlNDesvioTres=int(((M0.degrau == '3') & M0.flag_desvio_emissor.astype(bool)).sum())).items(): put(k, v)

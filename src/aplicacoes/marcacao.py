@@ -531,24 +531,24 @@ def resumo_laudos(M, intragrupo, backtest_1b=None, excecoes=None, premios=None, 
     L.append(f'  Sensibilidade do nível 1 ao volume mínimo (extragrupo), papéis no nível 1: {s}.')
     L.append(f'  Universo marcável (ANBIMA/SND): {len(M)} papéis, {int(M.metodo.str.startswith(SEM_MARCACAO).sum())} sem marcação. Universo B3 sem cadastro completo (informativo, fora destas contagens): {n_b3} papéis.')
     G = M[M.degrau == '6g']
-    if len(G): L += ['', f'Degrau 6g (curva genérica, só duration): {len(G)} papéis. {AVISO_6G}.'] + [f'  {x.papel}: spread {x.spread_bps:.0f} bps (célula {x.celula_curva}, {int(x.n_celula)} papéis)' for x in G.sort_values('papel').head(30).itertuples()] + ([f'  ... e mais {len(G) - 30}'] if len(G) > 30 else [])
+    if len(G): L += ['', f'Critério 6g (curva genérica, só duration): {len(G)} papéis. {AVISO_6G}.'] + [f'  {x.papel}: spread {x.spread_bps:.0f} bps (célula {x.celula_curva}, {int(x.n_celula)} papéis)' for x in G.sort_values('papel').head(30).itertuples()] + ([f'  ... e mais {len(G) - 30}'] if len(G) > 30 else [])
     D = M[M.degrau == 'D']
-    L += ['', f'Default (degrau D): {len(D)} papéis. Regra: RJ/RE ajuizada ou vencimento antecipado declarado (IPE da CVM) ou juros/amortização "NÃO LIQUIDADO" (SND); preço e spread nunca classificam.',
+    L += ['', f'Default (critério D): {len(D)} papéis. Regra: RJ/RE ajuizada ou vencimento antecipado declarado (IPE da CVM) ou juros/amortização "NÃO LIQUIDADO" (SND); preço e spread nunca classificam.',
           '  origem: ' + (', '.join(f'{k} {v}' for k, v in D.default_origem.value_counts().items()) or 'nenhum')]
     L += [f'  {x.papel}: {x.default_evento}' for x in D.sort_values('papel').itertuples()]
     if 'alerta_snd' in M:
         A = M[M.alerta_snd == True]
-        L += ['', f'alerta_snd: {len(A)} papéis com juros/amortização "NÃO LIQUIDADO" no SND, sem IPE, que não viram D: vencido há menos de {DU_MIN_SND} dias úteis ou sem confirmação de preço (negócios próprios na janela com PU abaixo de {100 * PU_MIN_CONFIRMA:.0f}% do par). Revisão manual; ficam no degrau normal.']
-        L += [f'  {x.papel}: {x.alerta_snd_evento} · degrau {x.degrau or "-"}' for x in A.sort_values('papel').itertuples()]
+        L += ['', f'alerta_snd: {len(A)} papéis com juros/amortização "NÃO LIQUIDADO" no SND, sem IPE, que não viram D: vencido há menos de {DU_MIN_SND} dias úteis ou sem confirmação de preço (negócios próprios na janela com PU abaixo de {100 * PU_MIN_CONFIRMA:.0f}% do par). Revisão manual; ficam no critério normal.']
+        L += [f'  {x.papel}: {x.alerta_snd_evento} · critério {x.degrau or "-"}' for x in A.sort_values('papel').itertuples()]
     if 'flag_desvio_emissor' in M:
         f = M[M.flag_desvio_emissor == True]; c = M[M.desvio_emissor_bps.notna()]
-        L += ['', f'Controle por emissor (spread marcado − curva do emissor na duration; flag se |desvio| > p90 do degrau 3 da classe): {len(f)} de {len(c)} papéis com desvio calculado acima do p90.']
-        L += [f'  {x.papel}: desvio {x.desvio_emissor_bps:+.1f} bps (p90 {x.p90_emissor_bps:.1f}), degrau {x.degrau}' for x in f.reindex(f.desvio_emissor_bps.abs().sort_values(ascending=False).index).head(15).itertuples()]
+        L += ['', f'Controle por emissor (spread marcado − curva do emissor na duration; flag se |desvio| > p90 do critério 3 da classe): {len(f)} de {len(c)} papéis com desvio calculado acima do p90.']
+        L += [f'  {x.papel}: desvio {x.desvio_emissor_bps:+.1f} bps (p90 {x.p90_emissor_bps:.1f}), critério {x.degrau}' for x in f.reindex(f.desvio_emissor_bps.abs().sort_values(ascending=False).index).head(15).itertuples()]
         e = M[M.flag_emissao == True]; n = M.emissao_implicita.notna().sum()
         L += ['', f'Consistência taxa × PU (emissão implícita × cadastro; limite 0,5 p.p. no %DI e 25 bps nos demais): {len(e)} de {n} papéis divergentes.']
         L += [f'  {x.papel} ({x.indexador}): implícita {x.emissao_implicita:.3f} × cadastro {x.emissao_cadastro:.3f} ({x.dif_emissao_pp:+.3f} p.p.)' for x in e.reindex(e.dif_emissao_pp.abs().sort_values(ascending=False).index).head(15).itertuples()]
     if premios is not None and len(premios):
-        L += ['', 'Prêmio de isenção (mediana de isento − tributado, bps; degraus 1 a 3), aplicado aos isentos dos degraus 5 e 6 sobre a base tributada:', premios.round(1).to_string(index=False)]
+        L += ['', 'Prêmio de isenção (mediana de isento − tributado, bps; critérios 1 a 3), aplicado aos isentos dos critérios 5 e 6 sobre a base tributada:', premios.round(1).to_string(index=False)]
         if mudancas_premio is not None: L.append(f'  Papéis com PU alterado em mais de 0,5 p.p. do par pelo prêmio: {mudancas_premio}.')
     if excecoes is not None and len(excecoes):
         L += ['', f'Sem marcação: falta cadastro: {len(excecoes)} papéis (preencher em src/aplicacoes/cadastro_manual_cri_cra.csv: indexador, taxa_emissao, vencimento e pu_par ou vna), por volume negociado nos últimos {janela_excecoes} dias úteis:']
@@ -564,7 +564,7 @@ def laudo(x, backtest_1b=None):
         return f'{y:.{c}f}' if isinstance(y, (float, np.floating)) else str(y)
     L = [f'{x["papel"]} ({x["tipo"]}) · {v("emissor")} · data-base {x["data"]}',
          f'  indexador {v("indexador")} · vencimento {v("vencimento")} · duration {v("duration")} anos · {"isento (Lei 12.431 / CRI/CRA)" if x["classe"] == "isento" else "tributado"}',
-         f'  degrau {v("metodo")} · nível CPC 46: {v("nivel_cpc46")} · pesos: comparáveis {v("peso_comparaveis")}, modelo {v("peso_modelo")}',
+         f'  critério {v("metodo")} · nível CPC 46: {v("nivel_cpc46")} · pesos: comparáveis {v("peso_comparaveis")}, modelo {v("peso_modelo")}',
          f'  negócios na janela {v("n_negocios")} em {v("dias_com_negocio")} dia(s), volume R$ {v("volume_janela", 2)} (extragrupo: {v("dias_extra")} dia(s), R$ {v("volume_extra", 2)}) · comparáveis {v("n_comparaveis")} · papéis do emissor {v("n_emissor")}'
          + (f' · célula da curva: {x["celula_curva"]} ({x["n_celula"]} papéis)' if x.get('degrau') in ('6', '6g') else ''),
          f'  taxa de marcação {v("taxa_pct")}% na forma do papel · {v("taxa_pct_di")}% do DI · DI + {v("taxa_di_mais")}% · spread equivalente {v("spread_bps", 1)} bps',
@@ -577,7 +577,7 @@ def laudo(x, backtest_1b=None):
     if pd.notna(x.get('premio_isencao_bps')): L.append(f'  prêmio de isenção {x["premio_isencao_bps"]:+.1f} bps ({x.get("premio_nivel")}) sobre a base tributada')
     if pd.notna(x.get('emissao_implicita')):
         L.append(f'  emissão implícita {v("emissao_implicita")} × cadastro {v("emissao_cadastro")} ({v("dif_emissao_pp")} p.p.)' + (' · DIVERGENTE' if x.get('flag_emissao') == True else ''))
-    if pd.notna(x.get('desvio_emissor_bps')): L.append(f'  desvio da curva do emissor {v("desvio_emissor_bps", 1)} bps (p90 do degrau 3: {v("p90_emissor_bps", 1)})' + (' · ACIMA DO P90' if x.get('flag_desvio_emissor') == True else ''))
+    if pd.notna(x.get('desvio_emissor_bps')): L.append(f'  desvio da curva do emissor {v("desvio_emissor_bps", 1)} bps (p90 do critério 3: {v("p90_emissor_bps", 1)})' + (' · ACIMA DO P90' if x.get('flag_desvio_emissor') == True else ''))
     if isinstance(x.get('flags'), str) and x['flags']: L.append(f'  observações: {x["flags"]}')
     t = justificativa_ordem(backtest_1b, x['classe']) if x.get('degrau') in ('1', '2', '2b') else ''
     if t: L.append(f'  ordem extragrupo → indicativa → intragrupo pelo backtest 1b, mediana/p90 em bps · {t}')
@@ -589,7 +589,7 @@ def laudo(x, backtest_1b=None):
         L.append(f'  contando os negócios intragrupo no preço e no mercado ativo, o nível seria {antes}')
     fr = x.get('pct_intragrupo')
     L.append('  Limitações:')
-    L.append('  - negócios entre empresas do mesmo grupo (classificação INTRAGRUPO da B3) não entram no degrau 1 nem no mercado ativo; o boletim não identifica as partes'
+    L.append('  - negócios entre empresas do mesmo grupo (classificação INTRAGRUPO da B3) não entram no critério 1 nem no mercado ativo; o boletim não identifica as partes'
              + (f' (INTRAGRUPO: {fr:.1f}% do volume do papel na janela)' if fr is not None and pd.notna(fr) else ''))
     L.append(f'  - {LIMITACAO_B3}')
     if x.get('sem_vna') == True: L.append('  - CRI/CRA sem VNA público: o PU é indicativo (calculado sobre nominal de 1.000)')

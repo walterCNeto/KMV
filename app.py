@@ -62,7 +62,9 @@ def mostra(df, rotulos=None, **kw):
     st.dataframe(d2.style.format(fm, na_rep='–'), column_config=cfg, **kw)
 
 def graf(fig, **kw):
-    """Plotly pt-BR: separadores ',.' (decimal vírgula, milhar ponto)."""
+    """Plotly pt-BR: separadores ',.' (decimal vírgula, milhar ponto). Legenda horizontal vai para baixo do título do eixo x, sem encavalar."""
+    if fig.layout.legend.orientation == 'h':
+        fig.update_layout(legend=dict(yanchor='top', y=-0.3, xanchor='left', x=0, font=dict(size=11)), margin=dict(b=140))
     st.plotly_chart(fig.update_layout(separators=',.'), width='stretch', **kw)
 
 PCT2 = dict(tickformat='.2%', hoverformat='.2%')
@@ -193,7 +195,7 @@ def calculadora_marcacao():
                      ('PU', nv(m['pu']), ''), ('% do PU par', nv(m['pct_par']), '')])
             if not m['degrau']: st.info(m['metodo'][0].upper() + m['metodo'][1:] + '.')
             if m['aviso']: st.warning(m['aviso'])
-            cartoes([('Degrau / método', m['metodo'], f'nível CPC 46: {m["nivel_cpc46"] or "–"}'), ('Faixa de incerteza (p90)', f'±{nv(m["p90_bps"], 1)} bps · ±{nv(m["faixa_pu"])} PU', f'PU {nv(m["pu_min"])} a {nv(m["pu_max"])}'),
+            cartoes([('Critério / método', m['metodo'], f'nível CPC 46: {m["nivel_cpc46"] or "–"}'), ('Faixa de incerteza (p90)', f'±{nv(m["p90_bps"], 1)} bps · ±{nv(m["faixa_pu"])} PU', f'PU {nv(m["pu_min"])} a {nv(m["pu_max"])}'),
                      ('Spread equivalente (bps)', nv(m['spread_bps'], 1), ''), ('Diferença contra o modelo', f'{nv(m["dif_modelo_pu"])} PU · {nv(m["dif_modelo_bps"], 1)} bps', f'preço de modelo {nv(m["pu_modelo"])}')])
             pesos_ = '' if not np.isfinite(m['peso_comparaveis']) else f' Pesos: comparáveis {nv(m["peso_comparaveis"])}, modelo {nv(m["peso_modelo"])}.'
             st.caption(f'Negócios usados na janela: {m["n_negocios"]}. Comparáveis: {m["n_comparaveis"]}. Outros papéis do emissor: {m["n_emissor"]}. Dispersão: {nv(m["dispersao_bps"], 1)} bps.{pesos_}')
@@ -207,8 +209,8 @@ def calculadora_marcacao():
                      ('Spread equivalente (bps)', nv(ci['spread_bps'], 1), f'critério: {nv(ci["spread_criterio_bps"], 1)} bps · diferença {nv(ci["dif_criterio_bps"], 1)} bps'),
                      ('Emissão implícita', nv(ci['emissao_implicita'], 3), f'cadastro {nv(ci["emissao_cadastro"], 3)} · ' + ('DIVERGENTE' if ci['flag_emissao'] else 'compatível' if np.isfinite(ci['dif_emissao_pp']) else 'sem cadastro')),
                      ('Curva do emissor na duration', f'{nv(ci["curva_emissor_bps"], 1)} bps', f'taxa equivalente {nv(ci["curva_emissor_taxa_pct"], 3)}%'),
-                     ('Desvio da curva do emissor', f'{nv(ci["desvio_emissor_bps"], 1)} bps', 'ACIMA DO P90 do degrau 3' if ci['flag_desvio_emissor'] else f'p90 do degrau 3: {nv(ci["p90_emissor_bps"], 1)} bps'),
-                     ('Degrau que o critério daria', ci['metodo'], f'nível CPC 46: {ci["nivel_cpc46"] if ci["nivel_cpc46"] else "–"}')], por_linha=3)
+                     ('Desvio da curva do emissor', f'{nv(ci["desvio_emissor_bps"], 1)} bps', 'ACIMA DO P90 do critério 3' if ci['flag_desvio_emissor'] else f'p90 do critério 3: {nv(ci["p90_emissor_bps"], 1)} bps'),
+                     ('Critério resultante da calculadora', ci['metodo'], f'nível CPC 46: {ci["nivel_cpc46"] if ci["nivel_cpc46"] else "–"}')], por_linha=3)
             e_, c2_ = marc_mod.conjunto_comparaveis(U, alvo)
             fig = go.Figure()
             for nome, x, cor in (('comparáveis (filtro de qualidade)', c2_, C_CZ), ('mesmo emissor', e_, C_AZ)):
@@ -344,7 +346,7 @@ with tabs[0]:
             ('2. Monitoramento e alerta precoce', 'Piora da EDF, eventos IPE/SND e choque sistêmico antes do atraso.'),
             ('3. Concessão, limites e rating', 'Referência externa diária para rating interno e revisão de limites.'),
             ('4. Precificação e RAROC', 'Spread por espécie de garantia e prêmio de liquidez.'),
-            ('5. Marcação a mercado', 'Debêntures, CRI e CRA com degraus, níveis CPC 46, controles e PLA.'),
+            ('5. Marcação a mercado', 'Debêntures, CRI e CRA com critérios de precificação, níveis CPC 46, controles e PLA.'),
             ('6. Validação e capital', 'Benchmark de PD interna, backtest com eventos reais, insumo de estresse.'),
         ]
         for linha in (usos[:3], usos[3:]):
@@ -531,7 +533,7 @@ with tabs[4]:
                                    'Wilson 95%': [f'{fmt.pct(a)} a {fmt.pct(b)}' for a, b in zip(dec.wilson_inf, dec.wilson_sup)]}), hide_index=True, width='stretch')
 
     # ------------------------------------------------------------ migração por escala mestra (src/migracao.py; cap. 3 de Löffler & Posch)
-    st.subheader('Migração por escala mestra')
+    st.subheader('Migração por escala de rating')
     MC, MH, MP, MK = (os.path.join(HIST, f) for f in ('migracao_edf_cohort.csv', 'migracao_edf_hazard.csv', 'pd_acumulada_migracao.csv', 'migracao_edf_comparacao.csv'))
     if not all(os.path.exists(f) for f in (MC, MH, MP, MK)): st.info('Ainda não há matrizes de migração. Rode `python src/migracao.py`.')
     else:
@@ -552,12 +554,12 @@ with tabs[4]:
                                    'PD do rating': mk.pd_grau.map(fmt.pct), 'Wilson 95%': [f'{fmt.pct(a)} a {fmt.pct(b)}' for a, b in zip(mk.pd_grau_inf, mk.pd_grau_sup)],
                                    'PD cohort 1a': mk.pd_cohort_1a.map(fmt.pct), 'PD hazard 1a': mk.pd_hazard_1a.map(fmt.pct),
                                    'Diagonal cohort': mk.diag_cohort.map(fmt.pct), 'Diagonal hazard': mk.diag_hazard.map(fmt.pct)}), hide_index=True, width='stretch')
+        mat = st.radio('Matriz da curva', ['cohort', 'hazard'], horizontal=True, key='mig_matriz')
         pa_ = pd.read_csv(MP); pa_ = pa_[pa_.versao == ver]; fp = go.Figure()
         for gr in pa_.grau.unique():
             d_ = pa_[pa_.grau == gr]
-            fp.add_scatter(x=d_.horizonte, y=d_.pd_cohort, mode='lines', name=f'{gr} cohort', legendgroup=gr, hovertemplate=f'{gr} cohort<br>%{{x}} anos: %{{y:.2%}}<extra></extra>')
-            fp.add_scatter(x=d_.horizonte, y=d_.pd_hazard, mode='lines', name=f'{gr} hazard', legendgroup=gr, line=dict(dash='dash'), hovertemplate=f'{gr} hazard<br>%{{x}} anos: %{{y:.2%}}<extra></extra>')
-        graf(fp.update_layout(title='PD acumulada por rating, com PD de 1 ano = PD do rating (potência da matriz anual)', xaxis_title='Horizonte (anos)', yaxis=dict(title='PD acumulada', tickformat='.0%'), legend=dict(orientation='h', y=-0.3)))
+            fp.add_scatter(x=d_.horizonte, y=d_['pd_' + mat], mode='lines', name=gr, hovertemplate=f'{gr} ({mat})<br>%{{x}} anos: %{{y:.2%}}<extra></extra>')
+        graf(fp.update_layout(title=f'PD acumulada por rating ({mat}), com PD de 1 ano = PD do rating', xaxis_title='Horizonte (anos)', yaxis=dict(title='PD acumulada', tickformat='.0%'), legend=dict(orientation='v', x=1.02, y=1, title='Rating')))
 
 # ---------------------------------------------------------------- 6. tratamento e exclusões
 with tabs[5]:
@@ -864,7 +866,7 @@ with tabs[10]:
                               'mediana_abs_residuo_bp': 'Resíduo mediano (bp do PU)'}), ['Empates (%)', 'Spearman', 'KS', 'Resíduo mediano (bp do PU)']), hide_index=True, width='stretch')
         BH = le('backtest_hierarquia_resumo')
         if BH is not None:
-            st.markdown('**Backtest da hierarquia de marcação** (a partir do degrau 3; erro em bps de spread)')
+            st.markdown('**Backtest da hierarquia de marcação** (a partir do critério 3; erro em bps de spread)')
             c_ = st.columns(3)
             cl = c_[0].selectbox('Tratamento', list(BH.classe.unique()), index=list(BH.classe.unique()).index('tributado'), key='bh_classe')
             co = c_[1].selectbox('Corte', list(BH.corte.unique()), key='bh_corte'); am = c_[2].selectbox('Amostra', list(BH.amostra.unique()), key='bh_amostra')
