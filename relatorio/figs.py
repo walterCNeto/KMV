@@ -86,7 +86,7 @@ def painel_dd(ax, t_obs, V_obs, V0, D, s, mu, pd_lbl, dd, t0, esc, horizonte=365
     ax.set_ylim(0, ytop * 1.05 / f); ax.set_ylabel(f'Valor dos ativos ({un})')
     if estilo == 'app': _eixos_br(ax.yaxis)
     ax.set_xlim((t_obs[0] if len(t_obs) > 1 else t0 - np.timedelta64(120, 'D')), T1 + np.timedelta64(int(w * 1.75) + 10, 'D'))
-    ax.xaxis.set_major_locator(mdates.MonthLocator(bymonth=[1, 4, 7, 10]))
+    ax.xaxis.set_major_locator(mdates.MonthLocator(bymonth=[1, 7]))
     ax.xaxis.set_major_formatter(mdates.DateFormatter('%m/%y'))
     ax.text(t0, ax.get_ylim()[1], 'hoje', ha='center', va='bottom', fontsize=7)
     ax.text(T1, ax.get_ylim()[1], 'horizonte $T$', ha='center', va='bottom', fontsize=7)
@@ -108,8 +108,9 @@ def painel_payoff(ax, V0, D, s, mu, esc, estilo='relatorio'):
     pdf = lognorm.pdf(x, sT, scale=np.exp(mT)); pdf = pdf / max(pdf.max(), 1e-300) * ytop * 0.28
     ax.plot(x / f, pdf / f, color=G1, lw=.6)
     mm = x <= D; ax.fill_between(x[mm] / f, 0, pdf[mm] / f, color=G1, alpha=.6, lw=0)
-    ax.text(xmax * .98 / f, (xmax - D) * .98 / f, 'Acionista', fontsize=7.5, ha='right', va='bottom')
-    ax.text(xmax * .98 / f, D * 1.02 / f, 'Credor', fontsize=7.5, ha='right', va='bottom', color=G1)
+    xa_ = D + 0.62 * (xmax - D)
+    ax.annotate('Acionista', (xa_ / f, (xa_ - D) / f), xytext=(-4, 2), textcoords='offset points', fontsize=7.5, ha='right', va='bottom')
+    ax.annotate('Credor', (D / f, D / f), xytext=(6, 4), textcoords='offset points', fontsize=7.5, ha='left', va='bottom', color=G1)
     ax.plot([V0 / f], [0], marker='^', ms=5, color=K, clip_on=False)
     ax.annotate('$V_0$', (V0 / f, 0), xytext=(0, 6), textcoords='offset points', fontsize=7.5, ha='center')
     ax.text(D / f, ytop * 0.97 / f, ' DP', fontsize=7.5, va='top')
@@ -125,12 +126,12 @@ def ficha_fig(e, S, P, data, r, medida='RW', estilo='relatorio'):
     t0 = np.datetime64(data); esc = escala(max(e.V, e.DP))
     mu, dd, pdv, nome = (e.m_CAPM, e.DD_RW, e.PD_RW, 'RW') if medida == 'RW' else (r, e.DD, e.PD_RN, 'RN')
     with plt.rc_context(comum.rc()):
-        fig, (a1, a2) = plt.subplots(1, 2, figsize=(7.0, 2.95), gridspec_kw={'width_ratios': [2.15, 1]})
+        fig, (a1, a2) = plt.subplots(1, 2, figsize=(8.6, 3.5) if estilo == 'app' else (7.0, 2.95), gridspec_kw={'width_ratios': [2.15, 1]})
         pd_lbl = formato.pd_igual('PD' if estilo == 'app' else f'PD$_{{{nome}}}$', pdv)
         painel_dd(a1, t, Vs, e.V, e.DP, e.sigma_V, mu, pd_lbl, dd, t0, esc, legenda='fig', estilo=estilo)
         painel_payoff(a2, e.V, e.DP, e.sigma_V, mu, esc, estilo=estilo)
         if rec and len(Vs) > 1: a1.text(0.99, 0.02, 'trajetória reconstruída', transform=a1.transAxes, ha='right', fontsize=6.5, style='italic')
-        fig.tight_layout(pad=0.3, w_pad=1.0, rect=(0, 0, 1, 0.91))
+        fig.tight_layout(pad=0.4, w_pad=2.0, rect=(0, 0, 1, 0.9))
     return fig, rec
 
 def teoricas(out):
