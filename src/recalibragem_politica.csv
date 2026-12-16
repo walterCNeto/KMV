@@ -1,0 +1,13 @@
+parametro,valor,descricao
+auc_minima,0.70,AUC mínima (janela fora da amostra e sanidade da promoção)
+auc_queda_maxima,0.05,Queda máxima de AUC na janela em relação à AUC da calibragem vigente
+auc_tolerancia_melhora,0.005,Perda de AUC tolerada para dizer que a candidata melhora fora do tempo (o Brier precisa cair)
+jeffreys_nivel,0.95,Nível do intervalo de Jeffreys do teste de calibragem
+graus_reprovados_maximo,1,Ratings reprovados tolerados no teste de calibragem (o total reprovado sempre reprova)
+psi_atencao,0.10,PSI do DD: atenção
+psi_critico,0.25,PSI do DD: mudança relevante de população (informativo; não entra na decisão)
+wald_b_critico,1.96,|Δb|/EP da vigente acima disso é mudança significativa
+defaults_novos_minimo,10,Defaults novos desde a última calibragem; abaixo disso a recomendação é MANTER
+materialidade_mudanca_rating,0.10,Fração de companhias da última rodada que mudam de rating
+materialidade_edf_mediana,0.20,Variação relativa da EDF mediana da última rodada
+materialidade_provisao,0.05,Variação relativa da provisão da base simulada

@@ -14,6 +14,10 @@ git add src/aplicacoes/calibragem_spread.json src/aplicacoes/tolerancias_marcaca
 C:\Users\Lenovo\anaconda3\envs\capitalrm\python.exe src\provisao\painel_mensal.py >> saida\run.log 2>&1
 if errorlevel 1 echo %date% %time% AVISO: painel_mensal.py falhou; a rodada segue sem atualizar kmv_mensal.parquet >> saida\run.log
 git add saida/historico >> saida\run.log 2>&1
+rem candidata de recalibragem na primeira rodada apos 15/01, 15/04, 15/07 e 15/10 (so gera; promover e manual); falha nao interrompe a rodada
+C:\Users\Lenovo\anaconda3\envs\capitalrm\python.exe src\recalibragem.py candidata --se-devida >> saida\run.log 2>&1
+if errorlevel 1 echo %date% %time% AVISO: recalibragem.py falhou; a rodada segue sem candidata nova >> saida\run.log
+if exist saida\recalibragem git add saida/recalibragem >> saida\run.log 2>&1
 if exist saida\historico\kmv_mensal.parquet git add saida/historico/kmv_mensal.parquet >> saida\run.log 2>&1
 if exist saida\relatorio\KMV_B3_relatorio.pdf git add saida/relatorio/KMV_B3_relatorio.pdf >> saida\run.log 2>&1
 git commit -m "KMV: rodada automatica" >> saida\run.log 2>&1

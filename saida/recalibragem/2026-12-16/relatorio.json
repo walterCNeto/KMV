@@ -1,0 +1,595 @@
+{
+ "data_candidata": "2026-12-16",
+ "data_base_eventos": "2026-12-15",
+ "recomendacao": "MANTER",
+ "componentes": {
+  "edf": {
+   "bloco": "pd",
+   "recomendacao": "MANTER",
+   "sanidade": [],
+   "arquivos": {
+    "edf_calibragem.json": "56b77e8f1abbf557",
+    "edf_calibragem.txt": "44523fec37f150c4",
+    "edf_calibragem_curva.csv": "62e781d4f0b905be",
+    "edf_calibragem_isotonica.csv": "4fe9dd527b37faf7",
+    "edf_calibragem_decis_A.csv": "08e7450169b27a88",
+    "edf_calibragem_decis_B.csv": "004787dc93d7084d",
+    "kmv_painel.parquet": "ea1b8db901f07422"
+   }
+  },
+  "escala_rating": {
+   "bloco": "pd",
+   "recomendacao": "MANTER",
+   "sanidade": [],
+   "arquivos": {
+    "escala_mestra.csv": "62c3eb9985d81fe6",
+    "migracao_edf_cohort.csv": "d2be2b6c2e368d02",
+    "migracao_edf_hazard.csv": "00d2e12ea9a154ac",
+    "migracao_edf_suav_cohort.csv": "7b4b64506b5012b2",
+    "migracao_edf_suav_hazard.csv": "0d67bc12d58a8075",
+    "pd_acumulada_migracao.csv": "7263b0820e0743fb",
+    "migracao_edf_comparacao.csv": "9cec69f85e3cd73e"
+   }
+  }
+ },
+ "politica": {
+  "auc_minima": 0.7,
+  "auc_queda_maxima": 0.05,
+  "auc_tolerancia_melhora": 0.005,
+  "jeffreys_nivel": 0.95,
+  "graus_reprovados_maximo": 1.0,
+  "psi_atencao": 0.1,
+  "psi_critico": 0.25,
+  "wald_b_critico": 1.96,
+  "defaults_novos_minimo": 10.0,
+  "materialidade_mudanca_rating": 0.1,
+  "materialidade_edf_mediana": 0.2,
+  "materialidade_provisao": 0.05
+ },
+ "blocos": {
+  "pd": {
+   "recomendacao": "MANTER",
+   "motivo": "0 defaults novos desde a última calibragem, abaixo do mínimo de 10",
+   "criterios": [
+    {
+     "criterio": "vigente: calibragem total (binomial, Jeffreys)",
+     "valor": null,
+     "limiar": "sem dados",
+     "resultado": "sem dados"
+    },
+    {
+     "criterio": "vigente: ratings reprovados (binomial, Jeffreys)",
+     "valor": null,
+     "limiar": "<= 1",
+     "resultado": "sem dados"
+    },
+    {
+     "criterio": "vigente: AUC na janela",
+     "valor": null,
+     "limiar": ">= 0.70 e queda <= 0.05 contra 0.831 (>= 0.781)",
+     "resultado": "sem dados"
+    },
+    {
+     "criterio": "candidata: calibragem total (binomial, Jeffreys)",
+     "valor": null,
+     "limiar": "sem dados",
+     "resultado": "sem dados"
+    },
+    {
+     "criterio": "candidata: ratings reprovados (binomial, Jeffreys)",
+     "valor": null,
+     "limiar": "<= 1",
+     "resultado": "sem dados"
+    },
+    {
+     "criterio": "candidata: AUC na janela",
+     "valor": null,
+     "limiar": ">= 0.70 e queda <= 0.05 contra 0.831 (>= 0.781)",
+     "resultado": "sem dados"
+    },
+    {
+     "criterio": "PSI do DD (janela × desenvolvimento) [informativo]",
+     "valor": 0.0423846573492,
+     "limiar": "atenção > 0.10; relevante > 0.25",
+     "resultado": "passou"
+    },
+    {
+     "criterio": "candidata melhora fora do tempo (Brier menor, AUC não pior)",
+     "valor": null,
+     "limiar": "ΔBrier < 0 e ΔAUC >= -0.005",
+     "resultado": "sem dados"
+    },
+    {
+     "criterio": "mudança significativa: |Δb|/EP",
+     "valor": 0.076238868877263,
+     "limiar": "> 1.96",
+     "resultado": "não"
+    },
+    {
+     "criterio": "materialidade: companhias que mudam de rating",
+     "valor": 0.0,
+     "limiar": "|valor| > 10%",
+     "resultado": "não"
+    },
+    {
+     "criterio": "materialidade: Δ relativo da EDF mediana",
+     "valor": -0.004140273365778,
+     "limiar": "|valor| > 20%",
+     "resultado": "não"
+    },
+    {
+     "criterio": "materialidade: Δ provisão da base simulada",
+     "valor": -0.000861428255092,
+     "limiar": "|valor| > 5%",
+     "resultado": "não"
+    },
+    {
+     "criterio": "defaults novos desde a última calibragem",
+     "valor": 0.0,
+     "limiar": ">= 10",
+     "resultado": "falhou"
+    }
+   ],
+   "resumo": [
+    {
+     "indicador": "data da estimação",
+     "vigente": "2026-12-09",
+     "candidata": "2026-12-16"
+    },
+    {
+     "indicador": "período do painel",
+     "vigente": "2011-03-31 a 2025-09-30",
+     "candidata": "2011-03-31 a 2025-09-30"
+    },
+    {
+     "indicador": "observações",
+     "vigente": 9328,
+     "candidata": 9342
+    },
+    {
+     "indicador": "observações com default em 12 meses",
+     "vigente": 173,
+     "candidata": 173
+    },
+    {
+     "indicador": "companhias",
+     "vigente": 252,
+     "candidata": 252
+    },
+    {
+     "indicador": "companhias com default",
+     "vigente": 41,
+     "candidata": 41
+    },
+    {
+     "indicador": "a",
+     "vigente": -2.56686428717605,
+     "candidata": -2.582541004175287
+    },
+    {
+     "indicador": "erro-padrão de a",
+     "vigente": 0.174468864460647,
+     "candidata": 0.174375690646764
+    },
+    {
+     "indicador": "b",
+     "vigente": -0.545208013298498,
+     "candidata": -0.540258348260491
+    },
+    {
+     "indicador": "erro-padrão de b",
+     "vigente": 0.064923117445193,
+     "candidata": 0.064165840645374
+    },
+    {
+     "indicador": "AUC dentro do tempo",
+     "vigente": 0.830631102748743,
+     "candidata": 0.829546908816274
+    },
+    {
+     "indicador": "Brier dentro do tempo",
+     "vigente": 0.017700896306614,
+     "candidata": 0.017685798134862
+    },
+    {
+     "indicador": "AUC fora do tempo (treino até 2019)",
+     "vigente": 0.799650192739198,
+     "candidata": 0.79748691483918
+    },
+    {
+     "indicador": "Brier fora do tempo (treino até 2019)",
+     "vigente": 0.018603547803242,
+     "candidata": 0.018615697898589
+    },
+    {
+     "indicador": "observações na janela posterior ao painel vigente",
+     "vigente": 0,
+     "candidata": 0
+    },
+    {
+     "indicador": "AUC na janela",
+     "vigente": null,
+     "candidata": null
+    },
+    {
+     "indicador": "Brier na janela",
+     "vigente": null,
+     "candidata": null
+    },
+    {
+     "indicador": "EDF mediana (rodada 2026-12-15)",
+     "vigente": 0.021316440312443,
+     "candidata": 0.021228184422364
+    },
+    {
+     "indicador": "provisão da base simulada (R$)",
+     "vigente": 50651770.68325615,
+     "candidata": 50608137.816819176
+    },
+    {
+     "indicador": "PD por rating estritamente crescente",
+     "vigente": "sim",
+     "candidata": "sim"
+    }
+   ],
+   "avisos": [
+    "A candidata usa a janela posterior na própria estimação: o desempenho dela nessa janela é dentro da amostra e tende a favorecê-la.",
+    "O binomial supõe observações independentes; trimestres da mesma companhia com janelas sobrepostas não são, e o teste reprova com mais facilidade do que o nível indica.",
+    "A provisão simulada usa hazard constante na EDF (sem as curvas de crédito gravadas) nos dois lados: mede o efeito da calibragem DD→EDF, não o da matriz de migração."
+   ],
+   "extras": {
+    "companhias_ultima_rodada": 255,
+    "companhias_mudam_rating": 0,
+    "defaults_novos": 0,
+    "psi": 0.04238465734919972,
+    "data_ultima_rodada": "2026-12-15"
+   },
+   "PD_por_rating": [
+    {
+     "grau": "G1",
+     "pd_vigente": 0.0005,
+     "pd_candidata": 0.0005,
+     "pd_suav_vigente": 0.0005,
+     "pd_suav_candidata": 0.0005
+    },
+    {
+     "grau": "G2",
+     "pd_vigente": 0.000962,
+     "pd_candidata": 0.000972,
+     "pd_suav_vigente": 0.000968,
+     "pd_suav_candidata": 0.000962
+    },
+    {
+     "grau": "G3",
+     "pd_vigente": 0.002896,
+     "pd_candidata": 0.001923,
+     "pd_suav_vigente": 0.004673,
+     "pd_suav_candidata": 0.00469
+    },
+    {
+     "grau": "G4",
+     "pd_vigente": 0.007755,
+     "pd_candidata": 0.00807,
+     "pd_suav_vigente": 0.007468,
+     "pd_suav_candidata": 0.007415
+    },
+    {
+     "grau": "G5",
+     "pd_vigente": 0.01092,
+     "pd_candidata": 0.010853,
+     "pd_suav_vigente": 0.007752,
+     "pd_suav_candidata": 0.007675
+    },
+    {
+     "grau": "G6",
+     "pd_vigente": 0.015907,
+     "pd_candidata": 0.015748,
+     "pd_suav_vigente": 0.020619,
+     "pd_suav_candidata": 0.021189
+    },
+    {
+     "grau": "G7",
+     "pd_vigente": 0.093621,
+     "pd_candidata": 0.094088,
+     "pd_suav_vigente": 0.092083,
+     "pd_suav_candidata": 0.091775
+    }
+   ],
+   "Decis": [
+    {
+     "decil": 1,
+     "n": 935,
+     "defaults": 0,
+     "EDF_media": 0.000586674732062,
+     "taxa_observada": 0.0,
+     "wilson_inf": 0.0,
+     "wilson_sup": 0.004091701367634,
+     "versao": "vigente",
+     "amostra": "painel da candidata"
+    },
+    {
+     "decil": 2,
+     "n": 934,
+     "defaults": 0,
+     "EDF_media": 0.001552185597931,
+     "taxa_observada": 0.0,
+     "wilson_inf": 0.0,
+     "wilson_sup": 0.004096064260028,
+     "versao": "vigente",
+     "amostra": "painel da candidata"
+    },
+    {
+     "decil": 3,
+     "n": 934,
+     "defaults": 4,
+     "EDF_media": 0.003139273719103,
+     "taxa_observada": 0.004282655246253,
+     "wilson_inf": 0.001666663378941,
+     "wilson_sup": 0.010959627311407,
+     "versao": "vigente",
+     "amostra": "painel da candidata"
+    },
+    {
+     "decil": 4,
+     "n": 934,
+     "defaults": 8,
+     "EDF_media": 0.005179645433394,
+     "taxa_observada": 0.008565310492505,
+     "wilson_inf": 0.004346443718555,
+     "wilson_sup": 0.016810073402114,
+     "versao": "vigente",
+     "amostra": "painel da candidata"
+    },
+    {
+     "decil": 5,
+     "n": 934,
+     "defaults": 7,
+     "EDF_media": 0.007705111475402,
+     "taxa_observada": 0.007494646680942,
+     "wilson_inf": 0.003635066581182,
+     "wilson_sup": 0.015388893931908,
+     "versao": "vigente",
+     "amostra": "painel da candidata"
+    },
+    {
+     "decil": 6,
+     "n": 934,
+     "defaults": 9,
+     "EDF_media": 0.011170011737245,
+     "taxa_observada": 0.009635974304069,
+     "wilson_inf": 0.005077683298436,
+     "wilson_sup": 0.018211390429814,
+     "versao": "vigente",
+     "amostra": "painel da candidata"
+    },
+    {
+     "decil": 7,
+     "n": 934,
+     "defaults": 8,
+     "EDF_media": 0.015738204929402,
+     "taxa_observada": 0.008565310492505,
+     "wilson_inf": 0.004346443718555,
+     "wilson_sup": 0.016810073402114,
+     "versao": "vigente",
+     "amostra": "painel da candidata"
+    },
+    {
+     "decil": 8,
+     "n": 934,
+     "defaults": 9,
+     "EDF_media": 0.022285749405228,
+     "taxa_observada": 0.009635974304069,
+     "wilson_inf": 0.005077683298436,
+     "wilson_sup": 0.018211390429814,
+     "versao": "vigente",
+     "amostra": "painel da candidata"
+    },
+    {
+     "decil": 9,
+     "n": 934,
+     "defaults": 32,
+     "EDF_media": 0.0328055285013,
+     "taxa_observada": 0.034261241970021,
+     "wilson_inf": 0.024372012059472,
+     "wilson_sup": 0.047965863643124,
+     "versao": "vigente",
+     "amostra": "painel da candidata"
+    },
+    {
+     "decil": 10,
+     "n": 935,
+     "defaults": 96,
+     "EDF_media": 0.086679641576585,
+     "taxa_observada": 0.102673796791444,
+     "wilson_inf": 0.084815717924513,
+     "wilson_sup": 0.123783355996506,
+     "versao": "vigente",
+     "amostra": "painel da candidata"
+    },
+    {
+     "decil": 1,
+     "n": 935,
+     "defaults": 0,
+     "EDF_media": 0.000594736104767,
+     "taxa_observada": 0.0,
+     "wilson_inf": 0.0,
+     "wilson_sup": 0.004091701367634,
+     "versao": "candidata",
+     "amostra": "painel da candidata"
+    },
+    {
+     "decil": 2,
+     "n": 934,
+     "defaults": 0,
+     "EDF_media": 0.001582617856798,
+     "taxa_observada": 0.0,
+     "wilson_inf": 0.0,
+     "wilson_sup": 0.004096064260028,
+     "versao": "candidata",
+     "amostra": "painel da candidata"
+    },
+    {
+     "decil": 3,
+     "n": 934,
+     "defaults": 4,
+     "EDF_media": 0.003180796054079,
+     "taxa_observada": 0.004282655246253,
+     "wilson_inf": 0.001666663378941,
+     "wilson_sup": 0.010959627311407,
+     "versao": "candidata",
+     "amostra": "painel da candidata"
+    },
+    {
+     "decil": 4,
+     "n": 934,
+     "defaults": 8,
+     "EDF_media": 0.00522460945526,
+     "taxa_observada": 0.008565310492505,
+     "wilson_inf": 0.004346443718555,
+     "wilson_sup": 0.016810073402114,
+     "versao": "candidata",
+     "amostra": "painel da candidata"
+    },
+    {
+     "decil": 5,
+     "n": 934,
+     "defaults": 7,
+     "EDF_media": 0.007743990183977,
+     "taxa_observada": 0.007494646680942,
+     "wilson_inf": 0.003635066581182,
+     "wilson_sup": 0.015388893931908,
+     "versao": "candidata",
+     "amostra": "painel da candidata"
+    },
+    {
+     "decil": 6,
+     "n": 934,
+     "defaults": 9,
+     "EDF_media": 0.011188523674444,
+     "taxa_observada": 0.009635974304069,
+     "wilson_inf": 0.005077683298436,
+     "wilson_sup": 0.018211390429814,
+     "versao": "candidata",
+     "amostra": "painel da candidata"
+    },
+    {
+     "decil": 7,
+     "n": 934,
+     "defaults": 8,
+     "EDF_media": 0.015715367167569,
+     "taxa_observada": 0.008565310492505,
+     "wilson_inf": 0.004346443718555,
+     "wilson_sup": 0.016810073402114,
+     "versao": "candidata",
+     "amostra": "painel da candidata"
+    },
+    {
+     "decil": 8,
+     "n": 934,
+     "defaults": 9,
+     "EDF_media": 0.022183601929076,
+     "taxa_observada": 0.009635974304069,
+     "wilson_inf": 0.005077683298436,
+     "wilson_sup": 0.018211390429814,
+     "versao": "candidata",
+     "amostra": "painel da candidata"
+    },
+    {
+     "decil": 9,
+     "n": 934,
+     "defaults": 32,
+     "EDF_media": 0.032542258408813,
+     "taxa_observada": 0.034261241970021,
+     "wilson_inf": 0.024372012059472,
+     "wilson_sup": 0.047965863643124,
+     "versao": "candidata",
+     "amostra": "painel da candidata"
+    },
+    {
+     "decil": 10,
+     "n": 935,
+     "defaults": 96,
+     "EDF_media": 0.085255994721392,
+     "taxa_observada": 0.102673796791444,
+     "wilson_inf": 0.084815717924513,
+     "wilson_sup": 0.123783355996506,
+     "versao": "candidata",
+     "amostra": "painel da candidata"
+    }
+   ],
+   "Migracao_rating": [
+    {
+     "vigente": "G1",
+     "G1": 8,
+     "G2": 0,
+     "G3": 0,
+     "G4": 0,
+     "G5": 0,
+     "G6": 0,
+     "G7": 0
+    },
+    {
+     "vigente": "G2",
+     "G1": 0,
+     "G2": 6,
+     "G3": 0,
+     "G4": 0,
+     "G5": 0,
+     "G6": 0,
+     "G7": 0
+    },
+    {
+     "vigente": "G3",
+     "G1": 0,
+     "G2": 0,
+     "G3": 10,
+     "G4": 0,
+     "G5": 0,
+     "G6": 0,
+     "G7": 0
+    },
+    {
+     "vigente": "G4",
+     "G1": 0,
+     "G2": 0,
+     "G3": 0,
+     "G4": 70,
+     "G5": 0,
+     "G6": 0,
+     "G7": 0
+    },
+    {
+     "vigente": "G5",
+     "G1": 0,
+     "G2": 0,
+     "G3": 0,
+     "G4": 0,
+     "G5": 26,
+     "G6": 0,
+     "G7": 0
+    },
+    {
+     "vigente": "G6",
+     "G1": 0,
+     "G2": 0,
+     "G3": 0,
+     "G4": 0,
+     "G5": 0,
+     "G6": 49,
+     "G7": 0
+    },
+    {
+     "vigente": "G7",
+     "G1": 0,
+     "G2": 0,
+     "G3": 0,
+     "G4": 0,
+     "G5": 0,
+     "G6": 0,
+     "G7": 86
+    }
+   ],
+   "Binomial": []
+  }
+ }
+}

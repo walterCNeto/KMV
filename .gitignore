@@ -2,6 +2,7 @@ raw/
 work/
 saida/*
 !saida/historico/
+!saida/recalibragem/
 !saida/relatorio/
 saida/relatorio/*
 !saida/relatorio/KMV_B3_relatorio.pdf
