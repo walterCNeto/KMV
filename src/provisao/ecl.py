@@ -144,7 +144,7 @@ def calcula(ops, base, P=None, passo=PASSO_MESES):
         sem_id = not op.cnpj; grupo = r.casamento == 'grupo'
         if sem_id: flags.append('sem identificação do tomador')
         if r.casamento == 'raiz': flags.append(f'casado pela raiz do CNPJ com {nome(r.cnpj_kmv)}')
-        if grupo: flags.append(f'suporte de grupo: a EDF da controladora {nome(r.cnpj_kmv)} é referência, não é PD do tomador ' + ('(PD usada)' if r.fonte_pd.startswith(pdm.FONTE_SUPORTE) else '(PD alternativa)') + ('; suporte moderado: 1 grau pior que a controladora' if r.suporte == 'moderado' else ''))
+        if grupo: flags.append(f'suporte de grupo: a EDF da controladora {nome(r.cnpj_kmv)} é referência, não é PD do tomador ' + ('(PD usada)' if r.fonte_pd.startswith(pdm.FONTE_SUPORTE) else '(PD alternativa)') + ('; suporte moderado: 1 rating pior que a controladora' if r.suporte == 'moderado' else ''))
         if E.evento_controladora.iloc[k]: flags.append(f'controladora com {E.evento_controladora.iloc[k]}')
         if not falido and op.cnpj and op.cnpj[:8] in cita: flags.append('fato relevante cita falência: conferir se foi decretada e, se sim, informar falencia = 1')
         if E.sinal_mercado.iloc[k]: flags.append('SICR sinalizado pelo mercado (acompanhamento; não muda o estágio)')

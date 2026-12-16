@@ -15,7 +15,7 @@ COLUNAS = [
     ('id_operacao', 'texto', True, 'Identificador único da operação', 'sem repetição'),
     ('cnpj', 'texto', True, 'CNPJ do tomador (pontuação é ignorada); a coluna é obrigatória, o valor pode ficar vazio (gera aviso: sem identificação do tomador)', '14 dígitos ou vazio'),
     ('razao_social', 'texto', False, 'Razão social do tomador', ''),
-    ('setor', 'texto', False, 'Setor do tomador (usado na PD de empresas sem ações: mediana da EDF do setor × grau)', 'mesmos nomes de setor da CVM/KMV'),
+    ('setor', 'texto', False, 'Setor do tomador (usado na PD de empresas sem ações: mediana da EDF do setor × rating)', 'mesmos nomes de setor da CVM/KMV'),
     ('modalidade', 'texto', True, 'Modalidade da operação', ' | '.join(MODALIDADES)),
     ('data_contratacao', 'data', True, 'Data de contratação', 'AAAA-MM-DD'),
     ('data_vencimento', 'data', True, 'Data de vencimento final', 'AAAA-MM-DD, posterior à contratação'),

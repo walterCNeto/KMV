@@ -530,7 +530,7 @@ if _have_ap:
     pp = lambda x_: m3(100 * x_)                       # variação de probabilidade em pontos percentuais
 
     # --- EDF por grau e por setor
-    L = ['\\begin{tabular}{lrrrrrr}', '\\toprule', 'Grau & EDF de (\\%) & EDF até (\\%) & $n$ & Parte (\\%) & DD mediano & PD$_{RW}$ mediana (\\%) \\\\', '\\midrule']
+    L = ['\\begin{tabular}{lrrrrrr}', '\\toprule', 'Rating & EDF de (\\%) & EDF até (\\%) & $n$ & Parte (\\%) & DD mediano & PD$_{RW}$ mediana (\\%) \\\\', '\\midrule']
     for r_ in esc_g.itertuples():
         x_ = A[A.grau == r_.grau]
         L.append(f'{r_.grau} & {pl(r_.edf_min)[:-2]} & {pl(r_.edf_max)[:-2]} & {len(x_)} & {m3(100 * len(x_) / len(A))} & {n3(x_.DD.median())} & {pl(x_.PD_RW.median())[:-2]} \\\\')
@@ -540,7 +540,7 @@ if _have_ap:
     L += [f'{esc(s_)} & {int(e_.n)} & {pl(e_.edf)[:-2]} & {pl(e_.rn)[:-2]} & {n3(e_.dd)} \\\\' for s_, e_ in gset.iterrows()]
     L += ['\\bottomrule', '\\end{tabular}']; escreve('tab_rl_setores', L)
     T20 = A.sort_values(['EDF', 'PD_RN'], ascending=False).head(20)
-    L = ['\\begin{tabular}{rllrrrrr}', '\\toprule', '\\# & Companhia & Ticker & Grau & DD & EDF (\\%) & PD$_{RW}$ (\\%) & PD$_{RN}$ (\\%) \\\\', '\\midrule']
+    L = ['\\begin{tabular}{rllrrrrr}', '\\toprule', '\\# & Companhia & Ticker & Rating & DD & EDF (\\%) & PD$_{RW}$ (\\%) & PD$_{RN}$ (\\%) \\\\', '\\midrule']
     L += [f'{i_} & {esc(curto(e_.nome))} & {e_.ticker} & {e_.grau} & {n3(e_.DD)} & {pl(e_.EDF)[:-2]} & {pl(e_.PD_RW)[:-2]} & {pl(e_.PD_RN)[:-2]} \\\\' for i_, e_ in enumerate(T20.itertuples(), 1)]
     L += ['\\bottomrule', '\\end{tabular}']; escreve('tab_rl_top20', L)
 
@@ -560,7 +560,7 @@ if _have_ap:
                          RlNGrauPior=int((V_.grau.map(rot_g.index) > V_.grau_ref.map(rot_g.index)).sum()), RlNGrauMelhor=int((V_.grau.map(rot_g.index) < V_.grau_ref.map(rot_g.index)).sum()),
                          RlMedDelta=pp(V_.d.median())).items(): put(k, v)
         def tab_var(nome_, x_):
-            L = ['\\begin{tabular}{llrrrl}', '\\toprule', 'Companhia & Ticker & EDF anterior (\\%) & EDF atual (\\%) & Variação (p.p.) & Grau \\\\', '\\midrule']
+            L = ['\\begin{tabular}{llrrrl}', '\\toprule', 'Companhia & Ticker & EDF anterior (\\%) & EDF atual (\\%) & Variação (p.p.) & Rating \\\\', '\\midrule']
             L += [f'{esc(curto(e_.nome, 30))} & {e_.ticker} & {pl(e_.edf_ref)[:-2]} & {pl(e_.EDF)[:-2]} & {pp(e_.d)} & {e_.grau_ref}$\\to${e_.grau} \\\\' for e_ in x_.itertuples()]
             L += ['\\bottomrule', '\\end{tabular}']; escreve(nome_, L)
         P_ = V_.sort_values('d', ascending=False).head(10); tab_var('tab_rl_pioras', P_); tab_var('tab_rl_melhoras', V_.sort_values('d').head(10))
@@ -582,7 +582,7 @@ if _have_ap:
     L += ['\\bottomrule', '\\end{tabular}']; escreve('tab_rl_eventos', L)
     # --- curvas por grau (companhias do KMV, spread de crédito mais prêmio de liquidez do DI, quirografária)
     CK = CC[CC.cnpj.isin(A.cnpj) & (CC.grau != 'D')].copy(); CK['s'] = 1e4 * (CK.spread_quirografaria + CK.l_di)
-    L = ['\\begin{tabular}{lrrrrr}', '\\toprule', 'Grau & Emissores & $\\PD_P$ em 1 ano (\\%) & Spread 1 ano (bp) & Spread 3 anos (bp) & Spread 5 anos (bp) \\\\', '\\midrule']
+    L = ['\\begin{tabular}{lrrrrr}', '\\toprule', 'Rating & Emissores & $\\PD_P$ em 1 ano (\\%) & Spread 1 ano (bp) & Spread 3 anos (bp) & Spread 5 anos (bp) \\\\', '\\midrule']
     for g_ in rot_g[:-1]:
         x_ = CK[CK.grau == g_]
         if not len(x_): continue

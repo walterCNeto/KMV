@@ -288,7 +288,7 @@ def test_suporte_de_grupo_moderado_piora_um_grau():
     b.suporte = {sub: 'forte'}; f = pdm.pd_referencia(o, b).pd_usada.iloc[0]
     b.suporte = {sub: 'moderado'}; R = ecl.calcula(o, b, P); esc = migracao.carrega_escala()
     g = migracao.edf_para_grau(np.array([0.012]), esc)[0]; alvo = float(esc.pd_ref.iloc[list(esc.grau).index(g) + 1])
-    assert f == pytest.approx(0.012) and R.pd_usada.iloc[0] == pytest.approx(alvo) and alvo > f and '1 grau pior' in R.fonte_pd.iloc[0] and 'PD usada' in R.alertas.iloc[0]
+    assert f == pytest.approx(0.012) and R.pd_usada.iloc[0] == pytest.approx(alvo) and alvo > f and '1 rating pior' in R.fonte_pd.iloc[0] and 'PD usada' in R.alertas.iloc[0]
     b.curvas = {sub: pdm.curva_de_pd12(0.033)}                                        # curva de crédito do emissor (já penalizada) tem precedência
     assert pdm.pd_referencia(o, b).pd_usada.iloc[0] == pytest.approx(0.033)
 

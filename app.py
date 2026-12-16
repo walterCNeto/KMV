@@ -229,7 +229,7 @@ def calculadora_marcacao():
             graf(fig.update_layout(title='Spread × duration', xaxis_title='duration (anos)', yaxis_title='spread sobre a curva do indexador (bps)', legend=dict(orientation='h', y=-0.25)))
             if len(c2_) or len(e_):
                 x = pd.concat([e_.assign(grupo_=' mesmo emissor'), c2_.assign(grupo_=' comparável')])
-                st.dataframe(x[['grupo_', 'papel', 'emissor', 'grau', 'duration', 'spread_ind']].rename(columns={'grupo_': 'Uso', 'papel': 'Papel', 'emissor': 'Emissor', 'grau': 'Grau',
+                st.dataframe(x[['grupo_', 'papel', 'emissor', 'grau', 'duration', 'spread_ind']].rename(columns={'grupo_': 'Uso', 'papel': 'Papel', 'emissor': 'Emissor', 'grau': 'Rating',
                              'duration': 'Duration', 'spread_ind': 'Spread (bps)'}).style.format({'Duration': '{:.3f}', 'Spread (bps)': '{:.3f}'}, decimal=',', thousands='.'), hide_index=True, width='stretch', height=220)
             if len(neg):
                 st.dataframe(neg.sort_values('data', ascending=False)[['data', 'quantidade', 'pu_medio', 'n_negocios', 'volume', 'classe', 'spread_bps']].rename(columns={'data': 'Data', 'quantidade': 'Quantidade',
@@ -535,9 +535,9 @@ with tabs[4]:
     MC, MH, MP, MK = (os.path.join(HIST, f) for f in ('migracao_edf_cohort.csv', 'migracao_edf_hazard.csv', 'pd_acumulada_migracao.csv', 'migracao_edf_comparacao.csv'))
     if not all(os.path.exists(f) for f in (MC, MH, MP, MK)): st.info('Ainda não há matrizes de migração. Rode `python src/migracao.py`.')
     else:
-        st.caption('Escala de 9 graus por EDF (cortes em src/escala_mestra.csv; G1 = menor risco), default absorvente. A EDF só atribui o grau: pontual (do trimestre) ou suavizada (média de 4 trimestres). '
+        st.caption('Escala de 9 ratings por EDF (cortes em src/escala_mestra.csv; G1 = menor risco), default absorvente. A EDF só atribui o rating: pontual (do trimestre) ou suavizada (média de 4 trimestres). '
                    'Cohort: contagem anual de origem e destino; hazard: gerador de tempo contínuo e P(1) = exp(Q). Censura à direita: depois do último trimestre listado a companhia sai do cálculo.')
-        ver = st.radio('EDF que atribui o grau', ['pontual', 'suavizada'], horizontal=True)
+        ver = st.radio('EDF que atribui o rating', ['pontual', 'suavizada'], horizontal=True)
         if ver == 'suavizada': MC, MH = (os.path.join(HIST, f) for f in ('migracao_edf_suav_cohort.csv', 'migracao_edf_suav_hazard.csv'))
         mc, mh = pd.read_csv(MC).set_index('grau'), pd.read_csv(MH).set_index('grau')
         h1, h2 = st.columns(2)
@@ -546,10 +546,10 @@ with tabs[4]:
                 fm = px.imshow(M.values, x=list(M.columns), y=list(M.index), color_continuous_scale='Blues', zmin=0, zmax=1, aspect='auto', title=f'Migração anual: {nome}', text_auto='.0%')
                 graf(fm.update_xaxes(title='Destino', side='bottom').update_yaxes(title='Origem', autorange='reversed').update_layout(coloraxis_showscale=False))
         mk = pd.read_csv(MK); mk = mk[mk.versao == ver]
-        st.markdown('**PD do grau × taxa observada × EDF média**')
-        st.caption('PD do grau: taxa observada em 12 meses tornada monotônica (pool de graus adjacentes), com intervalo de Wilson do grupo; grau sem default recebe máx(Pluto-Tasche a 50%, 0,05%). As colunas 1a são as das matrizes, antes de usar a PD do grau.')
-        st.dataframe(pd.DataFrame({'Grau': mk.grau, 'n': mk.n_obs.astype(int), 'Defaults 12m': mk.defaults_12m.astype(int), 'EDF média': mk.edf_media.map(fmt.pct), 'Taxa observada': mk.taxa_observada.map(fmt.pct),
-                                   'PD do grau': mk.pd_grau.map(fmt.pct), 'Wilson 95%': [f'{fmt.pct(a)} a {fmt.pct(b)}' for a, b in zip(mk.pd_grau_inf, mk.pd_grau_sup)],
+        st.markdown('**PD do rating × taxa observada × EDF média**')
+        st.caption('PD do rating: taxa observada em 12 meses tornada monotônica (pool de ratings adjacentes), com intervalo de Wilson do grupo; rating sem default recebe máx(Pluto-Tasche a 50%, 0,05%). As colunas 1a são as das matrizes, antes de usar a PD do rating.')
+        st.dataframe(pd.DataFrame({'Rating': mk.grau, 'n': mk.n_obs.astype(int), 'Defaults 12m': mk.defaults_12m.astype(int), 'EDF média': mk.edf_media.map(fmt.pct), 'Taxa observada': mk.taxa_observada.map(fmt.pct),
+                                   'PD do rating': mk.pd_grau.map(fmt.pct), 'Wilson 95%': [f'{fmt.pct(a)} a {fmt.pct(b)}' for a, b in zip(mk.pd_grau_inf, mk.pd_grau_sup)],
                                    'PD cohort 1a': mk.pd_cohort_1a.map(fmt.pct), 'PD hazard 1a': mk.pd_hazard_1a.map(fmt.pct),
                                    'Diagonal cohort': mk.diag_cohort.map(fmt.pct), 'Diagonal hazard': mk.diag_hazard.map(fmt.pct)}), hide_index=True, width='stretch')
         pa_ = pd.read_csv(MP); pa_ = pa_[pa_.versao == ver]; fp = go.Figure()
@@ -557,7 +557,7 @@ with tabs[4]:
             d_ = pa_[pa_.grau == gr]
             fp.add_scatter(x=d_.horizonte, y=d_.pd_cohort, mode='lines', name=f'{gr} cohort', legendgroup=gr, hovertemplate=f'{gr} cohort<br>%{{x}} anos: %{{y:.2%}}<extra></extra>')
             fp.add_scatter(x=d_.horizonte, y=d_.pd_hazard, mode='lines', name=f'{gr} hazard', legendgroup=gr, line=dict(dash='dash'), hovertemplate=f'{gr} hazard<br>%{{x}} anos: %{{y:.2%}}<extra></extra>')
-        graf(fp.update_layout(title='PD acumulada por grau, com PD de 1 ano = PD do grau (potência da matriz anual)', xaxis_title='Horizonte (anos)', yaxis=dict(title='PD acumulada', tickformat='.0%'), legend=dict(orientation='h', y=-0.3)))
+        graf(fp.update_layout(title='PD acumulada por rating, com PD de 1 ano = PD do rating (potência da matriz anual)', xaxis_title='Horizonte (anos)', yaxis=dict(title='PD acumulada', tickformat='.0%'), legend=dict(orientation='h', y=-0.3)))
 
 # ---------------------------------------------------------------- 6. tratamento e exclusões
 with tabs[5]:
@@ -704,7 +704,7 @@ with tabs[8]:
         SN = carrega_opc('sinal_emissor', dc + '.csv')
         if SN is not None:
             st.markdown('**Sinal por emissor** (resíduo médio mercado − modelo; gap = PD implícita de mercado − P do modelo, 1 ano)')
-            st.dataframe(pd.DataFrame({'Ticker': SN.ticker, 'Empresa': SN.empresa, 'Grau': SN.grau, 'Papéis': SN.papeis, 'Resíduo médio (bps)': SN.residuo_medio_bps, 'PD P (%)': SN.pd1_p_pct,
+            st.dataframe(pd.DataFrame({'Ticker': SN.ticker, 'Empresa': SN.empresa, 'Rating': SN.grau, 'Papéis': SN.papeis, 'Resíduo médio (bps)': SN.residuo_medio_bps, 'PD P (%)': SN.pd1_p_pct,
                                        'PD implícita (%)': SN.pd1_implicita_pct, 'Gap (p.p.)': SN.gap_pd_pp}).style.format({'Resíduo médio (bps)': '{:+.0f}', 'PD P (%)': '{:.2f}', 'PD implícita (%)': '{:.2f}',
                                        'Gap (p.p.)': '{:+.2f}'}, decimal=',', thousands='.', na_rep=''), hide_index=True, width='stretch', height=280)
         nomes = CC.drop_duplicates('cnpj').sort_values('empresa'); rot_ = {c: f'{e} ({t})' for c, e, t in zip(nomes.cnpj, nomes.empresa, nomes.ticker)}
@@ -712,10 +712,10 @@ with tabs[8]:
         cnpj = st.selectbox('Emissor', list(rot_), index=list(rot_).index(com_deb.index[0]) if len(com_deb) and com_deb.index[0] in rot_ else 0, format_func=rot_.get, key='cc_emissor')
         g = CC[CC.cnpj == cnpj].sort_values('T'); db_ = DB[(DB.cnpj_kmv == cnpj) & DB.spread_mercado_bps.notna()]
         aviso = '; '.join(sorted({x for f in g['flags'] for x in f.split('; ') if x}))
-        st.write(f'Grau **{g.grau.iloc[0]}**' + (f' · {aviso}' if aviso else ''))
+        st.write(f'Rating **{g.grau.iloc[0]}**' + (f' · {aviso}' if aviso else ''))
         if g.suporte.iloc[0] != 'nenhum':
             st.info(f'Este emissor usa suporte de grupo **{g.suporte.iloc[0]}** de {g.ticker_ctl.iloc[0]}: a P efetiva ' +
-                    ('é a curva do controlador.' if g.suporte.iloc[0] == 'forte' else 'é a média, em probit, entre a do emissor e a do controlador (sem KMV próprio: a do controlador piorada em 1 grau).'))
+                    ('é a curva do controlador.' if g.suporte.iloc[0] == 'forte' else 'é a média, em probit, entre a do emissor e a do controlador (sem KMV próprio: a do controlador piorada em 1 nível de rating).'))
         c1, c2 = st.columns(2)
         with c1:
             f1 = go.Figure()
@@ -744,7 +744,7 @@ with tabs[8]:
         h_ = st.columns(5)
         T0 = h_[0].selectbox('Prazo (anos)', sorted(CC['T'].unique()), index=sorted(CC['T'].unique()).index(3.0), key='gap_t')
         G_ = CC[CC['T'] == T0]
-        gs_ = h_[1].multiselect('Setor', sorted(G_.setor.dropna().unique()), key='gap_setor'); gg_ = h_[2].multiselect('Grau do emissor', sorted(G_.grau.unique()), key='gap_grau')
+        gs_ = h_[1].multiselect('Setor', sorted(G_.setor.dropna().unique()), key='gap_setor'); gg_ = h_[2].multiselect('Rating do emissor', sorted(G_.grau.unique()), key='gap_grau')
         gsup = h_[3].multiselect('Suporte de grupo', sorted(G_.suporte.unique()), key='gap_suporte'); so_deb = h_[4].checkbox('Só com debênture', value=True, key='gap_deb')
         for col, sel in (('setor', gs_), ('grau', gg_), ('suporte', gsup)):
             if sel: G_ = G_[G_[col].isin(sel)]
@@ -752,20 +752,20 @@ with tabs[8]:
         G_ = G_.join(n_, on='cnpj')
         if so_deb: G_ = G_[G_.papeis.notna()]
         G_ = G_.sort_values('gap_pq_bps')
-        st.dataframe(pd.DataFrame({'Ticker': G_.ticker, 'Empresa': G_.empresa, 'Grau': G_.grau, 'Suporte': G_.suporte, 'PD P': G_.cpd_p_efetiva.map(fmt.pct), 'PD implícita': G_.cpd_q.map(fmt.pct),
+        st.dataframe(pd.DataFrame({'Ticker': G_.ticker, 'Empresa': G_.empresa, 'Rating': G_.grau, 'Suporte': G_.suporte, 'PD P': G_.cpd_p_efetiva.map(fmt.pct), 'PD implícita': G_.cpd_q.map(fmt.pct),
                                    'Gap Q − P (bps)': G_.gap_pq_bps, 'Papéis': G_.papeis, 'Resíduo médio (bps)': G_.residuo})
                      .style.format({'Gap Q − P (bps)': '{:+.0f}', 'Papéis': '{:.0f}', 'Resíduo médio (bps)': '{:+.0f}'}, decimal=',', thousands='.', na_rep=''), hide_index=True, width='stretch')
         st.markdown('**Rico e barato** (resíduo = spread de mercado − spread do modelo; positivo = barato)')
         T_ = DB[DB.residuo_bps.notna()]
         f_ = st.columns(5)
-        setor_ = f_[0].multiselect('Setor do emissor', sorted(T_.setor.dropna().unique()), key='cc_setor'); grau_ = f_[1].multiselect('Grau', sorted(T_.grau.dropna().unique()), key='cc_grau')
+        setor_ = f_[0].multiselect('Setor do emissor', sorted(T_.setor.dropna().unique()), key='cc_setor'); grau_ = f_[1].multiselect('Rating', sorted(T_.grau.dropna().unique()), key='cc_grau')
         esp_ = f_[2].multiselect('Espécie', sorted(T_.especie.dropna().unique()), key='cc_especie'); idx_ = f_[3].multiselect('Indexador', sorted(T_.indexador.dropna().unique()), key='cc_idx')
         inc_ = f_[4].selectbox('Incentivadas', ['excluir', 'somente', 'incluir'], key='cc_inc')
         for col, sel in (('setor', setor_), ('grau', grau_), ('especie', esp_), ('indexador', idx_)):
             if sel: T_ = T_[T_[col].isin(sel)]
         if inc_ != 'incluir': T_ = T_[T_.incentivada == (inc_ == 'somente')]
         T_ = T_.sort_values('residuo_bps', ascending=False)
-        st.dataframe(pd.DataFrame({'Papel': T_.papel, 'Ticker': T_.ticker, 'Grau': T_.grau, 'Espécie': T_.especie, 'Indexador': T_.indexador, 'Duration (anos)': T_.duration_anos,
+        st.dataframe(pd.DataFrame({'Papel': T_.papel, 'Ticker': T_.ticker, 'Rating': T_.grau, 'Espécie': T_.especie, 'Indexador': T_.indexador, 'Duration (anos)': T_.duration_anos,
                                    'Mercado (bps)': T_.spread_mercado_bps, 'ℓ (bps)': T_.l_bps, 'Crédito (bps)': T_.credito_bps, 'Modelo (bps)': T_.spread_modelo_bps, 'Resíduo (bps)': T_.residuo_bps, 'Observação': T_['flags'].fillna('')})
                      .style.format({'Duration (anos)': '{:.2f}', 'Mercado (bps)': '{:.0f}', 'ℓ (bps)': '{:.0f}', 'Crédito (bps)': '{:.0f}', 'Modelo (bps)': '{:.0f}', 'Resíduo (bps)': '{:+.0f}'}, decimal=',', thousands='.'), hide_index=True, width='stretch')
 
@@ -782,12 +782,12 @@ with tabs[9]:
         st.caption(f'Data-base {di}. Valores em R$; títulos com posição sintética de R$ 1 milhão ao PU par; empréstimos da base sintética. ECL (Res. CMN 4.966) só no banking book.')
         c_ = st.columns(4)
         tp = c_[0].multiselect('Tipo', sorted(I.tipo.unique()), key='in_tipo'); lv = c_[1].multiselect('Livro', sorted(I.livro.unique()), key='in_livro')
-        em = c_[2].multiselect('Emissor', sorted(I.emissor.dropna().unique()), key='in_emissor'); gr = c_[3].multiselect('Grau', sorted(I.grau.dropna().unique()), key='in_grau')
+        em = c_[2].multiselect('Emissor', sorted(I.emissor.dropna().unique()), key='in_emissor'); gr = c_[3].multiselect('Rating', sorted(I.grau.dropna().unique()), key='in_grau')
         V = I
         for col, sel in (('tipo', tp), ('livro', lv), ('emissor', em), ('grau', gr)):
             if sel: V = V[V[col].isin(sel)]
         cartoes([('Instrumentos', f'{len(V)}', ''), ('Valor de modelo', fmt.brl(V.valor_modelo.sum()), ''), ('ECL ponderada', fmt.brl(V.ecl.sum()), ''), ('CS01', fmt.brl(V.cs01.sum()), ''), ('JTD', fmt.brl(V.jtd.sum()), '')], por_linha=5)
-        cols = {'id': 'Instrumento', 'tipo': 'Tipo', 'livro': 'Livro', 'emissor': 'Emissor', 'grau': 'Grau', 'indexador': 'Indexador', 'duration': 'Duration', 'pu_mercado': 'PU ANBIMA', 'pu_modelo': 'Preço modelo',
+        cols = {'id': 'Instrumento', 'tipo': 'Tipo', 'livro': 'Livro', 'emissor': 'Emissor', 'grau': 'Rating', 'indexador': 'Indexador', 'duration': 'Duration', 'pu_mercado': 'PU ANBIMA', 'pu_modelo': 'Preço modelo',
                 'valor_modelo': 'Valor modelo', 'pd1_p': 'PD P', 'pd1_implicita': 'PD implícita', 'lgd': 'LGD', 'ead': 'EAD', 'estagio': 'Estágio', 'ecl': 'ECL', 'cs01': 'CS01', 'jtd': 'JTD', 'flags': 'Flags', 'fontes_contingencia': 'Fontes em contingência'}
         fm = {'Duration': '{:.2f}', 'PU ANBIMA': '{:,.2f}', 'Preço modelo': '{:,.2f}', 'Valor modelo': '{:,.0f}', 'PD P': '{:.2%}', 'PD implícita': '{:.2%}', 'LGD': '{:.0%}', 'EAD': '{:,.0f}', 'Estágio': '{:.0f}',
               'ECL': '{:,.0f}', 'CS01': '{:,.0f}', 'JTD': '{:,.0f}'}
@@ -926,7 +926,7 @@ with tabs[11]:
                 st.caption(f'PD de mercado da rodada de {datetime.datetime.strptime(dt_kmv, "%Y-%m-%d"):%d/%m/%Y}. {len(R)} operações; {int(R.cnpj[R.cnpj != ""].nunique())} tomadores identificados.')
                 UR = R[R.pd_ultimo_recurso]
                 if len(UR):
-                    st.error(f'**{len(UR)} operação(ões) com PD de último recurso** (sem PD interna, de mercado, de setor × grau ou de grau: usada a mediana da amostra).')
+                    st.error(f'**{len(UR)} operação(ões) com PD de último recurso** (sem PD interna, de mercado, de setor × rating ou de rating: usada a mediana da amostra).')
                     st.dataframe(UR[['id_operacao', 'razao_social', 'estagio', 'ead', 'pd_usada', 'provisao']].rename(columns={'id_operacao': 'Operação', 'razao_social': 'Razão social', 'estagio': 'Estágio', 'ead': 'EAD (R$)',
                                  'pd_usada': 'PD usada', 'provisao': 'Provisão (R$)'}).style.format({'EAD (R$)': '{:,.0f}', 'PD usada': '{:.2%}', 'Provisão (R$)': '{:,.0f}'}, decimal=',', thousands='.'), hide_index=True, width='stretch')
                 tot = RS[RS.estagio == 'Total'].iloc[0]; e = {k: RS[RS.estagio == str(k)].iloc[0] for k in (1, 2, 3)}

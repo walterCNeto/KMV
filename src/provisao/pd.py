@@ -16,7 +16,7 @@ MIN_PARES = 3          # pares mínimos para a mediana do setor × grau (e do se
 ARQUIVO_MENSAL = 'kmv_mensal.parquet'   # observações mensais (provisao/painel_mensal.py)
 TOLERANCIA_MENSAL = 20      # dias: idade máxima da observação em relação a data-base − k meses
 FONTE_KMV, FONTE_SUPORTE, FONTE_INTERNA, FONTE_SETGRAU, FONTE_GRAU, FONTE_NENHUMA = ('EDF KMV (curvas de crédito)', 'EDF da controladora (suporte de grupo)', 'PD interna (modelo do banco)',
-    'mediana EDF setor × grau', 'mediana EDF do grau', 'PD de último recurso (mediana da amostra)')
+    'mediana EDF setor × rating', 'mediana EDF do rating', 'PD de último recurso (mediana da amostra)')
 CASAMENTOS = ('exato', 'raiz', 'grupo', 'nenhum')
 PRIORIDADES = ('interna', 'mercado')
 
@@ -242,7 +242,7 @@ def pd_referencia(ops, base, prioridade='interna'):
         casamento, ck = K.casamento.iloc[k], K.cnpj_kmv.iloc[k]; op = []       # (pd, fonte, curva), na ordem de prioridade
         ped = inter[k]; sup = K.suporte.iloc[k]
         pm, cum_m = (pd_grupo(ck, K.emissor.iloc[k], sup, base) if casamento == 'grupo' else pd_mercado(ck, base)) if ck else (np.nan, None)
-        if ck: op.append((pm, FONTE_KMV if casamento != 'grupo' else FONTE_SUPORTE + (', 1 grau pior' if sup == 'moderado' else ''), cum_m))
+        if ck: op.append((pm, FONTE_KMV if casamento != 'grupo' else FONTE_SUPORTE + (', 1 rating pior' if sup == 'moderado' else ''), cum_m))
         if not np.isnan(ped): op.insert(0 if prioridade == 'interna' else len(op), (float(ped), FONTE_INTERNA, curva_de_pd12(ped)))
         if not op:
             g = rating[k] if c[k] and rating[k] in layout.GRAUS else ''; p, fonte = np.nan, ''
