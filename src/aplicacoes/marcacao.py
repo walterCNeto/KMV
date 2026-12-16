@@ -31,6 +31,7 @@ ORDENS_FONTES = ('negocios_primeiro', 'indicativa_primeiro')      # qual das fon
 TEXTO_ORDEM = {'negocios_primeiro': '(1) negócios extragrupo → (2) indicativa ANBIMA → (2b) negócios intragrupo', 'indicativa_primeiro': '(2) indicativa ANBIMA → (1) negócios extragrupo → (2b) negócios intragrupo'}
 EDF_IMINENCIA = 0.20        # EDF (PD de 12 meses) a partir da qual o papel fora de default é sinalizado
 RECUPERACOES = os.path.join(AQUI, 'recuperacoes_default.csv')
+RESGATES = os.path.join(AQUI, 'resgates_manual.csv')      # papel, pu_resgate, responsavel, data, justificativa: preço de recompra da escritura quando o SND não traz o prêmio
 CAMPOS_RECUPERACAO = ['papel', 'data', 'pu_recuperado', 'responsavel', 'justificativa']
 DURACOES = (2.0, 4.0, 7.0)  # limites das faixas de duration da curva (anos)
 CPR = 0.10                  # pré-pagamento anual dos lastros pulverizados
@@ -384,14 +385,28 @@ def desvio_emissor(spread_bps, s_emissor, T, classe):
 
 # ------------------------------------------------------------------ teto de resgate (callable)
 def teto_resgate(alvo):
-    """PU de resgate do papel com resgate antecipado facultativo no SND: PU par x (1 + prêmio do cadastro, em %); sem prêmio, o PU par. nan para os demais ou sem PU par."""
+    """PU de recompra conhecido do papel (Manual de MVJ 6.7.8): o PU de resgate informado em resgates_manual.csv ou, com resgate antecipado facultativo no SND e prêmio no cadastro, PU par x (1 + prêmio, em %).
+    Sem preço de recompra conhecido devolve nan e o PU não é limitado: o SND deixa o prêmio vazio mesmo quando a escritura o prevê, e o teto no PU par cortaria preços de mercado legítimos."""
+    manual = alvo.get('pu_resgate_manual', np.nan)
+    if manual is not None and np.isfinite(manual) and manual > 0: return float(manual)
     par_ = alvo.get('pu_par', np.nan); premio = alvo.get('premio_resgate', np.nan)
     if alvo.get('resgate_antecipado') != True or not par_ > 0: return np.nan      # == True: a coluna ausente vem como nan
-    return par_ * (1 + (premio / 100 if premio is not None and np.isfinite(premio) and premio > 0 else 0.0))
+    if not (premio is not None and np.isfinite(premio) and premio > 0): return np.nan
+    return par_ * (1 + premio / 100)
+
+def le_resgates(path=RESGATES):
+    """{papel: PU de recompra} registrados manualmente a partir da escritura. Registro sem responsável, data ou justificativa é erro."""
+    if not os.path.exists(path): return {}
+    x = pd.read_csv(path, dtype=str).dropna(how='all')
+    if not len(x): return {}
+    ruins = x[['papel', 'pu_resgate', 'responsavel', 'data', 'justificativa']].isna().any(axis=1)
+    if ruins.any(): raise ValueError(f'resgates_manual.csv incompleto (exige papel, pu_resgate, responsavel, data, justificativa): {", ".join(x.papel[ruins].fillna("?"))}')
+    return {p: float(str(v).replace(',', '.')) for p, v in zip(x.papel, x.pu_resgate)}
 
 def aplica_teto(alvo, r, F, curva):
     """PU = mín(PU marcado, PU de resgate). Quando o teto vale, a taxa, o spread, o % do par e a faixa passam a ser os do PU limitado; pu_sem_teto guarda o PU do critério."""
     teto = teto_resgate(alvo)
+    if alvo.get('resgate_antecipado') == True and not np.isfinite(teto): r['callable_sem_preco'] = True      # sinaliza; PU não muda
     if not np.isfinite(teto) or not np.isfinite(r['pu']): return r
     for k in ('pu_min', 'pu_max'):
         if np.isfinite(r[k]): r[k] = min(r[k], teto)
@@ -513,7 +528,7 @@ def marca(alvo, F, curva, negocios, T, data, **par):
     pu_neg = r.pop('pu_negocios')
     r.update(pu=np.nan, taxa_pct=np.nan, taxa_pct_di=np.nan, taxa_di_mais=np.nan, pct_par=np.nan, pu_min=np.nan, pu_max=np.nan, faixa_pu=np.nan, pu_modelo=np.nan,
              dif_modelo_pu=np.nan, dif_modelo_bps=np.nan, emissao_implicita=np.nan, emissao_cadastro=alvo.get('taxa_emissao', np.nan), dif_emissao_pp=np.nan, flag_emissao=False,
-             desvio_emissor_bps=np.nan, p90_emissor_bps=np.nan, flag_desvio_emissor=False, teto_resgate=False, pu_sem_teto=np.nan)
+             desvio_emissor_bps=np.nan, p90_emissor_bps=np.nan, flag_desvio_emissor=False, teto_resgate=False, pu_sem_teto=np.nan, callable_sem_preco=False)
     par_ = alvo.get('pu_par', np.nan)
     pct = lambda pu: 100 * pu / par_ if par_ > 0 else np.nan
     if r['degrau'] == 'D': r.update(pu=pu_neg, pct_par=pct(pu_neg)); return r
@@ -605,7 +620,8 @@ def resumo_laudos(M, intragrupo, backtest_1b=None, excecoes=None, premios=None, 
           '  origem: ' + (', '.join(f'{k} {v}' for k, v in D.default_origem.value_counts().items()) or 'nenhum')]
     L += [f'  {x.papel}: {x.default_evento}' for x in D.sort_values('papel').itertuples()]
     if 'teto_resgate' in M:
-        L += ['', f'teto_resgate: {int((M.teto_resgate == True).sum())} papéis com resgate antecipado facultativo no SND tiveram o PU limitado ao PU de resgate (PU par + prêmio do cadastro; sem prêmio, PU par).']
+        L += ['', f'teto_resgate: {int((M.teto_resgate == True).sum())} papéis com PU limitado ao PU de recompra conhecido (resgates_manual.csv ou prêmio do SND); '
+              f'{int((M.get("callable_sem_preco", pd.Series(dtype=bool)) == True).sum())} com resgate antecipado facultativo sem preço de recompra (PU não limitado, só sinalizado).']
     if 'iminencia_default' in M:
         I = M[M.iminencia_default == True]
         L += ['', f'iminencia_default: {len(I)} papéis fora de default com alerta_snd, RJ em estudo no IPE ou EDF >= {100 * EDF_IMINENCIA:.0f}%; fator sugerido = PD de 12 meses, para revisão (não muda o PU).']

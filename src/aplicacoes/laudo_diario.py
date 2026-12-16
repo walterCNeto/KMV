@@ -70,6 +70,7 @@ def _dados(x, a):
 def _alertas(x):
     a = []
     if x.teto_resgate: a.append(f'teto_resgate (PU do critério {x.pu_sem_teto:.6f})')
+    if getattr(x, 'callable_sem_preco', False) == True: a.append('callable sem preço de recompra: PU não limitado; informar em resgates_manual.csv')
     if x.iminencia_default: a.append(f'iminencia_default: {x.iminencia_motivo}; fator sugerido {"-" if pd.isna(x.fator_sugerido) else format(x.fator_sugerido, ".4f")}')
     if x.alerta_snd == True: a.append(f'alerta_snd: {x.alerta_snd_evento}')
     if x.flag_desvio_emissor == True: a.append('desvio do emissor acima do p90')

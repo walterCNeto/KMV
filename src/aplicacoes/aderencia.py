@@ -34,7 +34,9 @@ def quadro(hist, data):
           + f'primárias: {n("1", "2", "2b")} papéis (negócios B3 {n("1", "2b")}, indicativa ANBIMA {n("2")}); secundárias: {n("3", "4", "5", "6", "6g")} (emissor, comparáveis, modelo, curva)')
     t = sim('teto_resgate')
     if t is None: linha('Callable', 'não atende', 'rodada anterior à regra do teto de resgate')
-    else: linha('Callable', 'parcial', f'{int(t)} papéis com resgate antecipado facultativo no SND limitados ao PU de resgate. Parcial: o cadastro do SND não traz o prêmio de resgate da escritura dos papéis ativos; sem prêmio, o teto é o PU par')
+    else:
+        sp = sim('callable_sem_preco') or 0
+        linha('Callable', 'parcial', f'{int(t)} papéis com PU limitado ao PU de recompra conhecido (resgates_manual.csv ou prêmio do SND); {int(sp)} com resgate antecipado facultativo sem preço de recompra, só sinalizados. Parcial até o preço de recompra das escrituras ser cadastrado')
     im = sim('iminencia_default'); trat = par.get('tratamento_default')
     if im is None or not trat: linha('Default', 'não atende', 'rodada anterior ao parâmetro tratamento_default')
     else:

@@ -8,6 +8,9 @@ C:\Users\Lenovo\anaconda3\envs\capitalrm\python.exe run_all.py %RELATORIO% >> sa
 if errorlevel 2 goto falha
 if errorlevel 1 goto fim
 rem observacoes mensais do painel (persistencia do SICR); se falhar, a rodada segue e o log registra
+C:\Users\Lenovo\anaconda3\envs\capitalrm\python.exe run_aplicacoes.py >> saida\run.log 2>&1
+if errorlevel 1 echo %date% %time% AVISO: run_aplicacoes.py falhou; marcacao, laudo e instrumentos nao atualizados >> saida\run.log
+git add src/aplicacoes/calibragem_spread.json src/aplicacoes/tolerancias_marcacao.csv >> saida\run.log 2>&1
 C:\Users\Lenovo\anaconda3\envs\capitalrm\python.exe src\provisao\painel_mensal.py >> saida\run.log 2>&1
 if errorlevel 1 echo %date% %time% AVISO: painel_mensal.py falhou; a rodada segue sem atualizar kmv_mensal.parquet >> saida\run.log
 git add saida/historico >> saida\run.log 2>&1

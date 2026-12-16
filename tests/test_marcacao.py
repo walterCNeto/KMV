@@ -602,6 +602,8 @@ def test_callable_limita_o_pu_ao_par_mais_premio():
     livre = mc.marca(_alvo_marca(), F, curva(), None, T, REF)
     assert livre['pu'] == 1050 and not livre['teto_resgate']
     r = mc.marca(_alvo_marca(resgate_antecipado=True), F, curva(), None, T, REF)
+    assert not r['teto_resgate'] and r['callable_sem_preco'] and r['pu'] == 1050      # sem preço de recompra conhecido: só sinaliza
+    r = mc.marca(_alvo_marca(resgate_antecipado=True, pu_resgate_manual=1000.0), F, curva(), None, T, REF)
     assert r['teto_resgate'] and r['pu'] == 1000 and r['pu_sem_teto'] == 1050 and r['pct_par'] == pytest.approx(100) and r['pu_max'] <= 1000
     assert mc.pu_de_taxa(F, curva(), 'PRE', r['taxa_pct']) == pytest.approx(1000.0, abs=1e-6)      # taxa e spread são os do PU limitado
     r = mc.marca(_alvo_marca(resgate_antecipado=True, premio_resgate=2.0), F, curva(), None, T, REF)
@@ -663,7 +665,7 @@ def test_override_exige_trilha_e_o_laudo_diario_registra(tmp_path):
     f.write_text('papel,data,pu,responsavel,justificativa\nX,2026-12-11,990,walter,\n', encoding='utf-8')
     with pytest.raises(ValueError): ld.le_overrides('2026-12-11', str(f))
     F = fluxo('PRE', c=0.13); alvo = _alvo_marca(raiz='1', setor='x', grau='G1', tipo='debênture', emissor='E', vencimento='11/12/2030', flags=[], evento='', em_default=False, s_emissor=np.nan, s_comp=np.nan,
-                                                 s_modelo=np.nan, n_emissor=0, n_comp=0, resgate_antecipado=True)
+                                                 s_modelo=np.nan, n_emissor=0, n_comp=0, resgate_antecipado=True, pu_resgate_manual=1000.0)
     P = pd.DataFrame([dict(alvo, flags='')])
     M = mr.marca_todos(P.assign(flags=[[]]), {'X': F}, _neg([]).assign(papel=[]), _tabela(), '2026-12-11', curva()).assign(ordem_fontes='negocios_primeiro')
     M = ld.aplica_overrides(M, O, {'X': F}, curva())

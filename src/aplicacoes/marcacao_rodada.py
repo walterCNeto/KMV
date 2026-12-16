@@ -68,14 +68,14 @@ def _linha_deb(x, snd, A, data, dia, curva, cdi, ipca):
 
 def papeis_debentures(d, Rd, snd, agenda, data, dia, curva, cdi, ipca, lgd):
     S = snd.drop_duplicates('papel').set_index('papel'); A = {k: g for k, g in agenda.groupby('papel')}
-    ev = Rd.set_index('papel').evento.to_dict(); linhas, fluxos = [], {}
+    ev = Rd.set_index('papel').evento.to_dict(); linhas, fluxos = [], {}; RES = mc.le_resgates()
     for x in d.drop_duplicates('papel').itertuples():
         esp = x.especie if isinstance(x.especie, str) else 'quirografaria'
         r = dict(papel=x.papel, tipo='debênture', emissor=x.emissor, cnpj=x.cnpj_emissor, indexador=x.indexador, incentivada=bool(x.incentivada), especie=esp, lgd=lgd[esp], vencimento=x.vencimento,
                  taxa_indicativa=x.taxa_indicativa, pu_anbima=x.pu, duration=x.duration_anos, pu_par=np.nan, evento=ev.get(x.papel, ''), flags=[], taxa_emissao=np.nan, falta_cadastro=False,
                  especie_snd=x.especie if isinstance(x.especie, str) else '')      # sem o preenchimento de `especie`: só herda recuperação quem tem espécie no SND
         s = S.loc[x.papel] if x.papel in S.index else {}      # resgate antecipado facultativo e prêmio do cadastro do SND (teto do PU)
-        r.update(resgate_antecipado=bool(s.get('resgate_antecipado', False)), premio_resgate=_num(s.get('premio_resgate')))
+        r.update(resgate_antecipado=bool(s.get('resgate_antecipado', False)), premio_resgate=_num(s.get('premio_resgate')), pu_resgate_manual=RES.get(x.papel, np.nan))
         try:
             inst, F = _linha_deb(x, S, A, data, dia, curva, cdi, ipca)
             r['pu_par'] = inst['saldo'] * inst['acumulado']; fluxos[x.papel] = F
