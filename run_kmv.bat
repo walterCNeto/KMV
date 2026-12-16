@@ -3,12 +3,12 @@ cd /d "C:\Users\Lenovo\Desktop\Desktop\Mestrado FGV\KMV"
 git pull --rebase --autostash >> saida\run.log 2>&1
 rem o PDF do relatorio semanal so e gerado as sextas-feiras, para nao inflar o git diariamente
 set RELATORIO=
-for /f %%d in ('C:\Users\Lenovo\anaconda3\python.exe -c "import datetime; print(datetime.date.today().weekday())"') do if "%%d"=="4" set RELATORIO=--relatorio
-C:\Users\Lenovo\anaconda3\python.exe run_all.py %RELATORIO% >> saida\run.log 2>&1
+for /f %%d in ('C:\Users\Lenovo\anaconda3\envs\capitalrm\python.exe -c "import datetime; print(datetime.date.today().weekday())"') do if "%%d"=="4" set RELATORIO=--relatorio
+C:\Users\Lenovo\anaconda3\envs\capitalrm\python.exe run_all.py %RELATORIO% >> saida\run.log 2>&1
 if errorlevel 2 goto falha
 if errorlevel 1 goto fim
 rem observacoes mensais do painel (persistencia do SICR); se falhar, a rodada segue e o log registra
-C:\Users\Lenovo\anaconda3\python.exe src\provisao\painel_mensal.py >> saida\run.log 2>&1
+C:\Users\Lenovo\anaconda3\envs\capitalrm\python.exe src\provisao\painel_mensal.py >> saida\run.log 2>&1
 if errorlevel 1 echo %date% %time% AVISO: painel_mensal.py falhou; a rodada segue sem atualizar kmv_mensal.parquet >> saida\run.log
 git add saida/historico >> saida\run.log 2>&1
 if exist saida\historico\kmv_mensal.parquet git add saida/historico/kmv_mensal.parquet >> saida\run.log 2>&1
