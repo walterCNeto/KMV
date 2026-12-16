@@ -16,7 +16,7 @@ import exporta_analitico  # XLSX de resultados analíticos (src/exporta_analitic
 import fontes  # contingência das fontes externas (src/fontes.py)
 import matrizes as mz  # zonas e faixas das matrizes de PD por escore (src/matrizes.py)
 from provisao import layout as prov_layout, pd as prov_pd, ecl as prov_ecl, simulada as prov_sim  # provisão corporate (src/provisao/)
-from aplicacoes import consistencia as cons, curvas as cv, historico, juros, marcacao as marc_mod, marcacao_rodada as marc_rod  # marcação a mercado (aplicações)
+from aplicacoes import aderencia, consistencia as cons, curvas as cv, historico, juros, marcacao as marc_mod, marcacao_rodada as marc_rod  # marcação a mercado (aplicações)
 sys.path.insert(0, os.path.join(BASE, 'relatorio'))
 import matplotlib.pyplot as plt
 import figs  # figuras do relatório (relatorio/figs.py): fichas de Merton
@@ -835,6 +835,13 @@ with tabs[10]:
         SM = le('consistencia_semaforo')
         st.dataframe(pd.DataFrame({'': SM.semaforo.map(icone), 'Meta': SM.meta, 'Valor': SM.valor.map(lambda v: fmt.num(v, 3))}), hide_index=True, width='stretch')
         num3 = lambda T, cols: T.style.format({c: '{:.3f}' for c in cols if c in T}, decimal=',', thousands='.', na_rep='–')
+        st.markdown('**Aderência ao Manual de MVJ** (Safra, seções 6.7.8, 7 e 4.4)')
+        AD = aderencia.quadro(HIST, dp)
+        st.dataframe(pd.DataFrame({'': AD.status.map({'atende': '🟢', 'parcial': '🟡', 'não atende': '🔴'}), 'Item': AD['item'], 'Status': AD.status, 'Evidência': AD.evidencia}), hide_index=True, width='stretch',
+                     column_config={'Evidência': st.column_config.TextColumn(width='large')})
+        f_laudo = os.path.join(HIST, 'laudos', f'laudo_{dp}.xlsx')
+        if os.path.exists(f_laudo):
+            with open(f_laudo, 'rb') as fh: st.download_button('Baixar o laudo diário de marcação (XLSX)', fh.read(), f'laudo_{dp}.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', key='dl_laudo_mvj')
         st.markdown('**Títulos públicos** (erro por título, na data-base)')
         TP = le('consistencia_titulos'); h = TP[TP.data == dp]
         st.dataframe(num3(h[['titulo', 'vencimento', 'taxa', 'pu_anbima', 'pu_calculado', 'erro_pu', 'erro_bp', 'taxa_ettj', 'erro_ettj_bp']].rename(columns={'titulo': 'Título', 'vencimento': 'Vencimento', 'taxa': 'Taxa ANBIMA',
