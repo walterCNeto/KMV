@@ -142,6 +142,6 @@ def test_aba_de_sinais_de_alerta_com_a_base_simulada():
     aba = at.tabs[12]; assert not aba.error, [e.value for e in aba.error]
     assert any('BASE SIMULADA' in w.value for w in aba.warning) and _cartao(aba, 'Tomadores') == '120'
     for rotulo in ('Crítico', 'Alto', 'Moderado', 'Informativo', 'EAD em alerta', 'Na diagonal', 'Assimetria'): assert _cartao(aba, rotulo) != '–'
-    assert len(aba.dataframe) >= 1 and 'dl_al_res' in {getattr(b, 'key', None) for b in at.get('download_button')}
+    assert len(aba.dataframe) >= 1 and {'dl_al_res', 'dl_al_pdf'} <= {getattr(b, 'key', None) for b in at.get('download_button')}
     at.multiselect(key='al_sinal').select('S4').run(); assert not at.exception, at.exception
     at.multiselect(key='al_sev').set_value([]).run(); assert not at.exception, at.exception

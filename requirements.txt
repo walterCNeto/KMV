@@ -9,5 +9,6 @@ streamlit>=1.50
 plotly
 pytest
 matplotlib
+reportlab
 statsmodels>=0.14
 git+https://github.com/walterCNeto/Posch.git@v1.1.0

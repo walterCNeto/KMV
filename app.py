@@ -17,7 +17,7 @@ import fontes  # contingência das fontes externas (src/fontes.py)
 import recalibragem, recalibragem_app  # recalibragem periódica com aprovação (src/recalibragem.py)
 import matrizes as mz  # zonas e faixas das matrizes de PD por escore (src/matrizes.py)
 from provisao import layout as prov_layout, pd as prov_pd, ecl as prov_ecl, simulada as prov_sim  # provisão corporate (src/provisao/)
-from alertas import layout as al_layout, sinais as al_sinais, simulada as al_sim, xlsx as al_xlsx  # sinais de alerta (src/alertas/)
+from alertas import layout as al_layout, sinais as al_sinais, simulada as al_sim, xlsx as al_xlsx, metodo as al_metodo, relatorio_pdf as al_pdf  # sinais de alerta (src/alertas/)
 from aplicacoes import aderencia, consistencia as cons, curvas as cv, historico, juros, marcacao as marc_mod, marcacao_rodada as marc_rod  # marcação a mercado (aplicações)
 sys.path.insert(0, os.path.join(BASE, 'relatorio'))
 import matplotlib.pyplot as plt
@@ -1019,8 +1019,9 @@ with tabs[11]:
 def _al_base(dt): return al_sinais.carrega_base(HIST, dt)
 
 @st.cache_data(show_spinner='Avaliando os sinais…', max_entries=3)
-def _al_calcula(dados, dt):
-    """Calcula em memória (cache_data não grava em disco). dados: bytes do XLSX enviado, ou None para a base simulada."""
+def _al_calcula(dados, dt, envio=None):
+    """Calcula em memória (cache_data não grava em disco). dados: bytes do XLSX enviado, ou None para a base simulada.
+    envio: marca de cada nova simulação ou envio, para gerar um PDF novo (os filtros da aba reaproveitam o cache)."""
     B = _al_base(dt); par = al_layout.carrega_params(); tabela = al_layout.parametros_df(); avisos = []
     if dados is None:
         T, simulada, origem = al_sim.gera(B), True, al_xlsx.BASE_SIMULADA; avisos += T.attrs.get('avisos', [])
@@ -1037,7 +1038,10 @@ def _al_calcula(dados, dt):
     xlsx, erro = None, ''
     try: xlsx = al_xlsx.exporta(R, (C, P), resumo, tabela, origem, B.data, avisos)
     except Exception as e: erro = f'{type(e).__name__}: {e}'
-    return dict(R=R, C=C, P=P, resumo=resumo, par=par, avisos=avisos, simulada=simulada, data=B.data, xlsx=xlsx, erro_xlsx=erro)
+    pdf, erro_pdf, gerado = None, '', datetime.datetime.now()
+    try: pdf = al_pdf.gera(R, (C, P), resumo, par, origem, B.data, avisos, simulada, gerado=gerado)
+    except Exception as e: erro_pdf = f'{type(e).__name__}: {e}'
+    return dict(R=R, C=C, P=P, resumo=resumo, par=par, avisos=avisos, simulada=simulada, data=B.data, xlsx=xlsx, erro_xlsx=erro, pdf=pdf, erro_pdf=erro_pdf, gerado=gerado)
 
 ROT_AL = {'cnpj': 'CNPJ', 'razao_social': 'Razão social', 'casamento': 'Casamento', 'setor': 'Setor', 'rating_interno': 'Rating interno', 'pd_interna_12m': 'PD interna', 'rating_equivalente_interno': 'Equivalente interno',
           'edf': 'EDF', 'rating_mercado': 'Rating de mercado', 'gap_notches': 'Gap (graus)', 'gap_setor': 'Mediana do gap', 'gap_relativo': 'Gap relativo', 'razao_edf_pd': 'EDF / PD interna', 'razao_relativa': 'Razão relativa ao setor', 'edf_variacao_janela': 'EDF atual / início da janela',
@@ -1048,17 +1052,7 @@ ORDEM_AL = ['severidade', 'sinais', 'razao_social', 'ead_total', 'motivos', 'cnp
 FMT_AL = {'PD interna': '{:.2%}', 'EDF': '{:.2%}', 'PD implícita no spread': '{:.2%}', 'Gap (graus)': '{:+.0f}', 'Mediana do gap': '{:+.1f}', 'Gap relativo': '{:+.1f}', 'EDF / PD interna': '{:.2f}x', 'Razão relativa ao setor': '{:.2f}x', 'EDF atual / início da janela': '{:.2f}x',
           'Z″-EM atual': '{:.2f}', 'Z″-EM anterior': '{:.2f}', 'EAD (R$)': '{:,.0f}', 'EDF mediana do setor na janela': '{:+.0%}'}
 
-def _al_como_ler(par):
-    st.markdown(f"""**O alerta não muda a PD, abre revisão.** A régua comum são os cortes da escala mestra, que levam a EDF ao rating de mercado e a PD interna ao equivalente interno. O gap é a distância em graus entre os dois (positivo quando o mercado está pior). O gap relativo desconta a mediana do gap no setor dentro da carteira (ou na carteira toda, com menos de {prov_pd.MIN_PARES} tomadores casados no setor), o que retira o viés PIT × TTC e o choque sistêmico.
-
-- **S1 evento formal.** RJ, RE, falência, vencimento antecipado ou não liquidação no SND do tomador ou da sua raiz de CNPJ, sem default interno.
-- **S2 divergência de nível.** Mercado pior que a PD interna, com gap relativo de pelo menos {par['notches_divergencia']} graus ou razão EDF/PD interna {fmt.num(par['razao_divergencia'])}x acima da mediana do setor (a razão não satura no último grau), em {par['persistencia_meses']} observações mensais seguidas. Sem histórico, aparece como "{al_sinais.SEM_PERSISTENCIA}" e conta como moderado.
-- **S3 deterioração sem reação.** EDF de pelo menos {fmt.num(par['razao_edf'])}x a de {par['janela_deterioracao_meses']} meses antes, já descontado o movimento do setor, com alta de ao menos {fmt.pct(par['alta_edf_pp'])}, e rating sem revisão desde antes da janela ou mantido.
-- **S4 spread implícito.** A PD implícita nos papéis do emissor fica mais de {par['folga_spread_notches']} grau acima do equivalente interno.
-- **S5 fundamentos.** Queda de pelo menos {par['queda_escore_faixas']} zona no Z″-EM (segura, cinzenta, distress) entre os dois últimos balanços.
-- **S6 divergência inversa (informativo).** Mercado melhor que a PD interna, com gap relativo de {-par['notches_inversa']} ou menos ou razão relativa de 1/{fmt.num(par['razao_divergencia'])} ou menos, persistente.
-
-**Severidade.** Crítico com S1. Alto com S2 ou S3 junto de S4 ou S5. Moderado com qualquer um de S2 a S5 sem essa combinação. Informativo com apenas S6. Um S2 sem persistência verificável não eleva a severidade para alto.""")
+def _al_como_ler(par): st.markdown(al_metodo.markdown_app(par))   # texto em src/alertas/metodo.py, o mesmo do PDF
 
 with tabs[12]:
     st.subheader('Sinais de alerta: a PD interna está adequada ao que o mercado mostra?')
@@ -1068,12 +1062,12 @@ with tabs[12]:
         c_a, c_b, c_c = st.columns([1, 1, 2])
         c_a.download_button('Baixar layout (XLSX)', al_layout.template_xlsx(al_layout.parametros_df()), 'layout_sinais_de_alerta.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', key='dl_layout_al',
                             help='Abas Tomadores (10 linhas de exemplo), Dicionario e Parametros')
-        if c_b.button('Usar base simulada', key='al_usa_sim'): st.session_state['al_sim'] = True
-        up = c_c.file_uploader('Enviar o layout preenchido (XLSX)', type=['xlsx'], key='al_upload', on_change=lambda: st.session_state.update(al_sim=False))
+        if c_b.button('Usar base simulada', key='al_usa_sim'): st.session_state.update(al_sim=True, al_envio=datetime.datetime.now().isoformat())
+        up = c_c.file_uploader('Enviar o layout preenchido (XLSX)', type=['xlsx'], key='al_upload', on_change=lambda: st.session_state.update(al_sim=False, al_envio=datetime.datetime.now().isoformat()))
         dados = None if (st.session_state.get('al_sim') or up is None) else up.getvalue()
         if up is None and not st.session_state.get('al_sim'): st.info('Baixe o layout, preencha a aba Tomadores e envie o arquivo; ou use a base simulada para ver a ferramenta funcionando.')
         else:
-            try: A_ = _al_calcula(dados, datas[-1])
+            try: A_ = _al_calcula(dados, datas[-1], st.session_state.get('al_envio'))
             except ValueError as e: st.error(str(e).replace('$', '\\$')); A_ = None
             except Exception as e: st.error(f'Não foi possível avaliar os sinais ({type(e).__name__}: {e}).'); A_ = None
             if A_ is not None:
@@ -1109,5 +1103,8 @@ with tabs[12]:
                     graf(fig)
                     st.caption(f'{rs["tomadores"]} tomadores com rating de mercado. Os números são contagens; a cor é a fração da linha.')
                 with st.expander('Como ler os sinais'): _al_como_ler(par)
-                if A_['xlsx'] is not None: st.download_button('Baixar o resultado (XLSX)', A_['xlsx'], f'sinais_de_alerta_{A_["data"]}.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', key='dl_al_res')
-                else: st.warning(f'Planilha de resultado indisponível ({A_["erro_xlsx"]}).')
+                d_x, d_p = st.columns(2)
+                if A_['xlsx'] is not None: d_x.download_button('Baixar o resultado (XLSX)', A_['xlsx'], f'sinais_de_alerta_{A_["data"]}.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', key='dl_al_res')
+                else: d_x.warning(f'Planilha de resultado indisponível ({A_["erro_xlsx"]}).')
+                if A_['pdf'] is not None: d_p.download_button('Baixar relatório (PDF)', A_['pdf'], f'sinais_de_alerta_{A_["data"]}_{A_["gerado"]:%Y%m%d-%H%M}.pdf', 'application/pdf', key='dl_al_pdf')
+                else: d_p.warning(f'Relatório PDF indisponível ({A_["erro_pdf"]}).')

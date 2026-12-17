@@ -4,7 +4,7 @@ import numpy as np, pandas as pd, pytest
 
 BASE = os.path.join(os.path.dirname(__file__), '..'); HIST = os.path.join(BASE, 'saida', 'historico')
 sys.path.insert(0, os.path.join(BASE, 'src'))
-from alertas import layout, sinais, simulada, xlsx
+from alertas import layout, sinais, simulada, xlsx, metodo, relatorio_pdf
 
 DB = '2026-12-15'
 PD = dict(G1=0.0007, G2=0.0014, G3=0.0028, G4=0.0071, G5=0.0158, G6=0.0265, G7=0.0935)
@@ -185,8 +185,36 @@ def test_nada_gravado_em_disco():
     _VIGIA.update(ligado=True, escritas=[])
     try:
         R, av = sinais.avalia(T, B, PAR); C, P, r = sinais.concordancia(R); b = xlsx.exporta(R, (C, P), r, PAR, 'a' * 64, DB, av)
+        pdf = relatorio_pdf.gera(R, (C, P), r, PAR, 'a' * 64, DB, av, False)
     finally: _VIGIA['ligado'] = False
-    assert _VIGIA['escritas'] == []
+    assert _VIGIA['escritas'] == [] and pdf.startswith(b'%PDF')
     X = pd.read_excel(io.BytesIO(b), sheet_name=None)
     assert list(X) == ['Resumo', 'Alertas', 'Tomadores', 'Concordancia', 'Parametros'] and len(X['Tomadores']) == 4 and len(X['Alertas']) == 1
     assert 'a' * 64 in X['Resumo'].valor.astype(str).tolist()
+
+# ---------------------------------------------------------------- relatório PDF e texto do método
+def _pdf(base, tomadores, origem, simulada_):
+    R, av = sinais.avalia(tomadores, base, PAR); C, P, r = sinais.concordancia(R)
+    return relatorio_pdf.gera(R, (C, P), r, PAR, origem, base.data, av, simulada_)
+
+def _paginas(b):
+    pypdf = pytest.importorskip('pypdf')
+    return [p.extract_text() for p in pypdf.PdfReader(io.BytesIO(b)).pages]
+
+def test_pdf_da_base_simulada(real):
+    b = _pdf(real, layout.valida(simulada.gera(real), real.data)[0], xlsx.BASE_SIMULADA, True)
+    assert b.startswith(b'%PDF')
+    P = _paginas(b); texto = '\n'.join(P)
+    assert len(P) >= 5 and 'Apêndice A' in texto and 'Apêndice B' in texto
+    assert all(relatorio_pdf.RODAPE_SIMULADA in p for p in P)
+
+def test_pdf_da_base_enviada():
+    b = _pdf(mundo(PD['G4']), carteira(PD['G2']), 'a' * 64, False)
+    texto = '\n'.join(_paginas(b))
+    assert 'a' * 64 in texto and 'BASE SIMULADA' not in texto
+
+def test_metodo_reflete_os_parametros():
+    texto = lambda par: ' '.join(t for _, t in metodo.paragrafos(par))
+    assert '3,00x' in texto(PAR) and '4,00x' not in texto(PAR)
+    novo = dict(PAR, razao_divergencia=4.0)
+    assert '4,00x' in texto(novo) and '4,00x' in metodo.markdown_app(novo)

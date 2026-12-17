@@ -181,7 +181,7 @@ def avalia(tomadores, base, params):
                 sinais.append('S1'); motivos.append(f'S1 evento formal ({txt}) sem default interno')
         # S2 e S6
         if ck:
-            niveis = f'mercado {graus[int(mercado[i])]} contra interno {graus[int(equiv[i])]}, gap de {int(gap[i]):+d} menos a mediana de {_n(gap_setor[i], 1)} da carteira ou do setor, gap relativo de {_n(rel[i], 1)}; EDF/PD interna de {_n(rz[i])}x contra a mediana de {_n(np.exp(lr_setor[i]))}x, razão relativa de {_n(rrel[i])}x'
+            niveis = f'mercado {graus[int(mercado[i])]} contra interno {graus[int(equiv[i])]}, gap de {int(gap[i]):+d} menos a mediana de {_n(gap_setor[i])} da carteira ou do setor, gap relativo de {_n(rel[i])}; EDF/PD interna de {_n(rz[i])}x contra a mediana de {_n(np.exp(lr_setor[i]))}x, razão relativa de {_n(rrel[i])}x'
             hist = [(a[i], b[i], c_[i]) for a, b, c_ in passados]; verificavel = not any(np.isnan(h[2]) for h in hist)
             if acima(rel[i], rrel[i], lr[i]):
                 if not verificavel: sinais.append('S2'); s2_ok = False; motivos.append(f'{SEM_PERSISTENCIA} ({niveis})')
