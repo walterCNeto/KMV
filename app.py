@@ -1056,7 +1056,7 @@ def _al_como_ler(par): st.markdown(al_metodo.markdown_app(par))   # texto em src
 
 with tabs[12]:
     st.subheader('Sinais de alerta: a PD interna está adequada ao que o mercado mostra?')
-    st.caption('Ferramenta de apoio para carteiras de crédito PJ, uma linha por tomador. O alerta não muda a PD, abre revisão. O que você envia é processado em memória e não é gravado em disco.')
+    st.caption('Ferramenta de apoio para carteiras de crédito PJ, uma linha por tomador. O que você envia é processado em memória e não é gravado em disco.')
     if not datas: st.info('Sem rodada do KMV.')
     else:
         c_a, c_b, c_c = st.columns([1, 1, 2])

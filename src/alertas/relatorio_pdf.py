@@ -142,8 +142,7 @@ def _dispersao(X, rz):
 def _cabecalho(data_base, gerado, origem, simulada):
     db = f'{datetime.datetime.strptime(str(data_base), "%Y-%m-%d"):%d/%m/%Y}'
     return [_p('Risco de Crédito — Visão de Mercado', TIT), _p('Sinais de alerta da carteira de crédito PJ', SUB), _p(f'Data-base da rodada do KMV, {db}', META), _p(f'Gerado em {gerado:%d/%m/%Y} às {gerado:%H:%M}', META),
-            _p('Origem, BASE SIMULADA' if simulada else f'Origem, Base enviada, SHA-256 {origem}', META), Spacer(1, 4 * mm),
-            _p('O alerta não muda a PD, abre revisão. Ferramenta de apoio, que não substitui o modelo do banco.', TXT)]
+            _p('Origem, BASE SIMULADA' if simulada else f'Origem, Base enviada, SHA-256 {origem}', META), Spacer(1, 4 * mm)]
 
 def _resumo(R):
     n = len(R); ead = float(R.ead_total.sum()); sev = R.severidade.value_counts(); cas = R.casamento.value_counts()
@@ -229,8 +228,8 @@ _TEORIA = [
      'Nos modelos de forma reduzida, o spread de um título com risco de crédito é aproximadamente o produto da intensidade de default neutra ao risco pela perda dado o default (Duffie e Singleton, 1999). A probabilidade assim extraída embute o prêmio pelo risco e costuma superar em muito a frequência histórica (Hull, Predescu e White, 2005). Por isso o sinal S4 desconta do spread o prêmio ℓ, divide o restante pela perda dado o default e converte a probabilidade neutra ao risco Q na probabilidade real P = N((N⁻¹(Q) − α)/β), com α e β da calibragem vigente.'),
     ('Aumento significativo do risco de crédito e informação prospectiva',
      'A IFRS 9, na seção 5.5, adota a perda esperada e exige identificar o aumento significativo do risco de crédito desde o reconhecimento inicial (SICR), com informação razoável e sustentável, inclusive prospectiva. Entre os exemplos de informação relevante, o parágrafo B5.5.17 lista indicadores externos de mercado, como spreads de crédito e preços de ações do devedor. No Brasil, a Resolução CMN 4.966/2021 introduziu essa abordagem para as instituições financeiras, e a Resolução BCB 352/2023 detalhou procedimentos. Os sinais deste relatório são informação de mercado que pode apoiar essa avaliação, sem classificar o estágio por si.'),
-    ('O alerta como gatilho de revisão',
-     'O alerta não substitui o rating nem altera a PD. Funciona como um controle de segunda linha, que confronta o modelo interno com uma referência externa e seleciona os tomadores a revisar, com registro da conclusão. O BCBS (2005) trata a comparação com fontes externas (benchmarking) como um dos instrumentos de validação de sistemas internos de rating, ao lado dos testes com a própria experiência de default.'),
+    ('Comparação com referência externa',
+     'Os sinais funcionam como um controle de segunda linha, que confronta o modelo interno com uma referência externa e seleciona os tomadores a revisar, com registro da conclusão. O BCBS (2005) trata a comparação com fontes externas (benchmarking) como um dos instrumentos de validação de sistemas internos de rating, ao lado dos testes com a própria experiência de default.'),
 ]
 
 _REFERENCIAS = [

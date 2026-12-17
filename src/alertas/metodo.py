@@ -3,16 +3,15 @@ import formato as fmt
 from provisao import pd as pdm
 from . import sinais
 
-TITULOS_REGUA = ('Princípio', 'Régua comum', 'Gap e gap relativo')
+TITULOS_REGUA = ('Régua comum', 'Gap e gap relativo')
 TITULOS_SINAIS = ('S1 evento formal', 'S2 divergência de nível', 'S3 deterioração sem reação', 'S4 spread implícito', 'S5 fundamentos', 'S6 divergência inversa (informativo)')
 
 def paragrafos(par):
     """Lista de (título, texto), em texto puro, na ordem do relatório."""
     n, rz = fmt.num, par['razao_divergencia']
     s1, s2, s3, s4, s5, s6 = TITULOS_SINAIS
-    principio, regua, gap = TITULOS_REGUA
+    regua, gap = TITULOS_REGUA
     return [
-        (principio, 'O alerta não muda a PD, abre revisão.'),
         (regua, 'A régua comum são os cortes da escala de rating, que levam a EDF ao rating de mercado e a PD interna ao equivalente interno.'),
         (gap, f'O gap é a distância em notches entre os dois (positivo quando o mercado está pior). O gap relativo desconta a mediana do gap no setor dentro da carteira (ou na carteira toda, com menos de {pdm.MIN_PARES} tomadores casados no setor), o que retira o viés PIT × TTC e o choque sistêmico.'),
         ('Razão EDF/PD interna relativa ao setor', f'Ao lado dos notches, a razão EDF/PD interna de cada tomador é dividida pela mediana dessa razão no setor (calculada em log, com a mesma regra de mínimo de pares do gap). A medida é contínua e não satura no último rating da escala. Vale como divergência a razão relativa de {n(rz)}x ou mais (S2) ou de 1/{n(rz)} ou menos (S6), desde que a EDF esteja de fato acima (S2) ou abaixo (S6) da PD interna.'),
@@ -32,6 +31,6 @@ def paragrafos(par):
 def markdown_app(par):
     """Markdown do expander "Como ler os sinais" do app."""
     P = dict(paragrafos(par))
-    abre = f'**{P[TITULOS_REGUA[0]]}** ' + ' '.join(P[t] for t in TITULOS_REGUA[1:])
+    abre = ' '.join(P[t] for t in TITULOS_REGUA)
     lista = '\n'.join(f'- **{t}.** {P[t]}' for t in TITULOS_SINAIS)
     return f'{abre}\n\n{lista}\n\n**Severidade.** {P["Severidade"]}'
