@@ -23,7 +23,7 @@ def _res():
 
 def test_abas_e_filtro():
     at = _app()
-    assert len(at.tabs) == 12
+    assert len(at.tabs) == 13
     at.sidebar.multiselect(key='metodo').select('iterativo').run(); assert not at.exception
     at.sidebar.checkbox(key='exc_iliq').check().run(); assert not at.exception
     at.sidebar.radio(key='metrica').set_value('PD_RW').run(); assert not at.exception
@@ -133,3 +133,15 @@ def test_aba_de_provisao_com_a_base_simulada():
     for rotulo in ('PD de último recurso', 'Sem identificação do tomador', 'Suporte de grupo'): assert _cartao(aba, rotulo) != '–'
     assert 'dl_prov_res' in {getattr(b, 'key', None) for b in at.get('download_button')}
     at.selectbox(key='prov_fora_ordem').select('Piora na semana').run(); assert not at.exception, at.exception
+
+
+def test_aba_de_sinais_de_alerta_com_a_base_simulada():
+    """A aba existe depois da provisão e a base simulada renderiza com cartões, tabela, concordância e XLSX, sem exceção."""
+    at = _app(); assert any(s.value.startswith('Sinais de alerta') for s in at.tabs[12].subheader)
+    at.button(key='al_usa_sim').click().run(); assert not at.exception, at.exception
+    aba = at.tabs[12]; assert not aba.error, [e.value for e in aba.error]
+    assert any('BASE SIMULADA' in w.value for w in aba.warning) and _cartao(aba, 'Tomadores') == '120'
+    for rotulo in ('Crítico', 'Alto', 'Moderado', 'Informativo', 'EAD em alerta', 'Na diagonal', 'Assimetria'): assert _cartao(aba, rotulo) != '–'
+    assert len(aba.dataframe) >= 1 and 'dl_al_res' in {getattr(b, 'key', None) for b in at.get('download_button')}
+    at.multiselect(key='al_sinal').select('S4').run(); assert not at.exception, at.exception
+    at.multiselect(key='al_sev').set_value([]).run(); assert not at.exception, at.exception

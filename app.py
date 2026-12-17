@@ -1,5 +1,5 @@
 """App Streamlit de acompanhamento do Merton/KMV (B3). Lê somente saida/historico/. Uso: streamlit run app.py"""
-import glob, html, io, json, os, re, subprocess, sys, types, datetime
+import glob, hashlib, html, io, json, os, re, subprocess, sys, types, datetime
 import numpy as np, pandas as pd, plotly.graph_objects as go, plotly.express as px, streamlit as st
 from scipy.stats import norm, rankdata
 
@@ -17,6 +17,7 @@ import fontes  # contingência das fontes externas (src/fontes.py)
 import recalibragem, recalibragem_app  # recalibragem periódica com aprovação (src/recalibragem.py)
 import matrizes as mz  # zonas e faixas das matrizes de PD por escore (src/matrizes.py)
 from provisao import layout as prov_layout, pd as prov_pd, ecl as prov_ecl, simulada as prov_sim  # provisão corporate (src/provisao/)
+from alertas import layout as al_layout, sinais as al_sinais, simulada as al_sim, xlsx as al_xlsx  # sinais de alerta (src/alertas/)
 from aplicacoes import aderencia, consistencia as cons, curvas as cv, historico, juros, marcacao as marc_mod, marcacao_rodada as marc_rod  # marcação a mercado (aplicações)
 sys.path.insert(0, os.path.join(BASE, 'relatorio'))
 import matplotlib.pyplot as plt
@@ -332,7 +333,7 @@ def filtra(D):
 
 F = filtra(R); A = R[R.status == 'analisada']; FA = F[F.status == 'analisada']
 params = carrega_opc('params', data + '.json') or {}
-tabs = st.tabs(['Visão geral', 'Tabela', 'Empresa', 'Ranking', 'Consistência', 'Tratamento de preços e exclusões', 'Eventos de crédito', 'Escores e matrizes', 'Curvas de crédito', 'Instrumentos', 'Consistência de preços', 'Provisão (4.966)'])
+tabs = st.tabs(['Visão geral', 'Tabela', 'Empresa', 'Ranking', 'Consistência', 'Tratamento de preços e exclusões', 'Eventos de crédito', 'Escores e matrizes', 'Curvas de crédito', 'Instrumentos', 'Consistência de preços', 'Provisão (4.966)', 'Sinais de alerta'])
 
 # ---------------------------------------------------------------- 1. visão geral
 with tabs[0]:
@@ -1012,3 +1013,101 @@ with tabs[11]:
                     {'EDF 12m': '{:.2%}', 'EDF uma semana antes': '{:.2%}', 'Variação (p.p.)': '{:+.2f}'}, decimal=',', thousands='.', na_rep='–'), hide_index=True, width='stretch', height=320)
                 if X_['xlsx'] is not None: st.download_button('Baixar o resultado (XLSX)', X_['xlsx'], f'provisao_corporate_{dt_kmv}.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', key='dl_prov_res')
                 else: st.warning(f'Planilha de resultado indisponível ({X_["erro_xlsx"]}).')
+
+# ---------------------------------------------------------------- 13. sinais de alerta: PD interna × mercado (src/alertas/)
+@st.cache_resource(show_spinner=False)
+def _al_base(dt): return al_sinais.carrega_base(HIST, dt)
+
+@st.cache_data(show_spinner='Avaliando os sinais…', max_entries=3)
+def _al_calcula(dados, dt):
+    """Calcula em memória (cache_data não grava em disco). dados: bytes do XLSX enviado, ou None para a base simulada."""
+    B = _al_base(dt); par = al_layout.carrega_params(); tabela = al_layout.parametros_df(); avisos = []
+    if dados is None:
+        T, simulada, origem = al_sim.gera(B), True, al_xlsx.BASE_SIMULADA; avisos += T.attrs.get('avisos', [])
+    else:
+        X = pd.ExcelFile(io.BytesIO(dados)); simulada, origem = False, hashlib.sha256(dados).hexdigest()
+        if 'Tomadores' not in X.sheet_names: raise ValueError('o XLSX não tem a aba "Tomadores" (use o layout baixado aqui)')
+        T = pd.read_excel(X, sheet_name='Tomadores', dtype=object)
+        if 'Parametros' in X.sheet_names:
+            try:
+                env = pd.read_excel(X, sheet_name='Parametros', dtype=str); par = al_layout.carrega_params(env); tabela = env; avisos.append('Parâmetros lidos da aba Parametros do arquivo enviado.')
+            except Exception as e: avisos.append(f'Aba Parametros ignorada ({e}); usando os parâmetros padrão.')
+    T, av = al_layout.valida(T, B.data)
+    R, av2 = al_sinais.avalia(T, B, par); C, P, resumo = al_sinais.concordancia(R); avisos += av + av2
+    xlsx, erro = None, ''
+    try: xlsx = al_xlsx.exporta(R, (C, P), resumo, tabela, origem, B.data, avisos)
+    except Exception as e: erro = f'{type(e).__name__}: {e}'
+    return dict(R=R, C=C, P=P, resumo=resumo, par=par, avisos=avisos, simulada=simulada, data=B.data, xlsx=xlsx, erro_xlsx=erro)
+
+ROT_AL = {'cnpj': 'CNPJ', 'razao_social': 'Razão social', 'casamento': 'Casamento', 'setor': 'Setor', 'rating_interno': 'Rating interno', 'pd_interna_12m': 'PD interna', 'rating_equivalente_interno': 'Equivalente interno',
+          'edf': 'EDF', 'rating_mercado': 'Rating de mercado', 'gap_notches': 'Gap (graus)', 'gap_setor': 'Mediana do gap', 'gap_relativo': 'Gap relativo', 'edf_variacao_janela': 'EDF atual / início da janela',
+          'pd_implicita_spread': 'PD implícita no spread', 'escore_atual': 'Z″-EM atual', 'escore_anterior': 'Z″-EM anterior', 'sinais': 'Sinais', 'severidade': 'Severidade', 'motivos': 'Motivos', 'ead_total': 'EAD (R$)',
+          'contexto_setor': 'EDF mediana do setor na janela'}
+ORDEM_AL = ['severidade', 'sinais', 'razao_social', 'ead_total', 'motivos', 'cnpj', 'casamento', 'setor', 'rating_interno', 'pd_interna_12m', 'rating_equivalente_interno', 'edf', 'rating_mercado', 'gap_notches',
+            'gap_setor', 'gap_relativo', 'edf_variacao_janela', 'pd_implicita_spread', 'escore_atual', 'escore_anterior', 'contexto_setor']
+FMT_AL = {'PD interna': '{:.2%}', 'EDF': '{:.2%}', 'PD implícita no spread': '{:.2%}', 'Gap (graus)': '{:+.0f}', 'Mediana do gap': '{:+.1f}', 'Gap relativo': '{:+.1f}', 'EDF atual / início da janela': '{:.2f}x',
+          'Z″-EM atual': '{:.2f}', 'Z″-EM anterior': '{:.2f}', 'EAD (R$)': '{:,.0f}', 'EDF mediana do setor na janela': '{:+.0%}'}
+
+def _al_como_ler(par):
+    st.markdown(f"""**O alerta não muda a PD, abre revisão.** A régua comum são os cortes da escala mestra, que levam a EDF ao rating de mercado e a PD interna ao equivalente interno. O gap é a distância em graus entre os dois (positivo quando o mercado está pior). O gap relativo desconta a mediana do gap no setor dentro da carteira (ou na carteira toda, com menos de {prov_pd.MIN_PARES} tomadores casados no setor), o que retira o viés PIT × TTC e o choque sistêmico.
+
+- **S1 evento formal.** RJ, RE, falência, vencimento antecipado ou não liquidação no SND do tomador ou da sua raiz de CNPJ, sem default interno.
+- **S2 divergência de nível.** Gap relativo de pelo menos {par['notches_divergencia']} graus em {par['persistencia_meses']} observações mensais seguidas. Sem histórico, aparece como "{al_sinais.SEM_PERSISTENCIA}" e conta como moderado.
+- **S3 deterioração sem reação.** EDF de pelo menos {fmt.num(par['razao_edf'])}x a de {par['janela_deterioracao_meses']} meses antes, já descontado o movimento do setor, com alta de ao menos {fmt.pct(par['alta_edf_pp'])}, e rating sem revisão desde antes da janela ou mantido.
+- **S4 spread implícito.** A PD implícita nos papéis do emissor fica mais de {par['folga_spread_notches']} grau acima do equivalente interno.
+- **S5 fundamentos.** Queda de pelo menos {par['queda_escore_faixas']} zona no Z″-EM (segura, cinzenta, distress) entre os dois últimos balanços.
+- **S6 divergência inversa (informativo).** Gap relativo de {-par['notches_inversa']} ou menos, persistente.
+
+**Severidade.** Crítico com S1. Alto com S2 ou S3 junto de S4 ou S5. Moderado com qualquer um de S2 a S5 sem essa combinação. Informativo com apenas S6. Um S2 sem persistência verificável não eleva a severidade para alto.""")
+
+with tabs[12]:
+    st.subheader('Sinais de alerta: a PD interna está adequada ao que o mercado mostra?')
+    st.caption('Ferramenta de apoio para carteiras de crédito PJ, uma linha por tomador. O alerta não muda a PD, abre revisão. O que você envia é processado em memória e não é gravado em disco.')
+    if not datas: st.info('Sem rodada do KMV.')
+    else:
+        c_a, c_b, c_c = st.columns([1, 1, 2])
+        c_a.download_button('Baixar layout (XLSX)', al_layout.template_xlsx(al_layout.parametros_df()), 'layout_sinais_de_alerta.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', key='dl_layout_al',
+                            help='Abas Tomadores (10 linhas de exemplo), Dicionario e Parametros')
+        if c_b.button('Usar base simulada', key='al_usa_sim'): st.session_state['al_sim'] = True
+        up = c_c.file_uploader('Enviar o layout preenchido (XLSX)', type=['xlsx'], key='al_upload', on_change=lambda: st.session_state.update(al_sim=False))
+        dados = None if (st.session_state.get('al_sim') or up is None) else up.getvalue()
+        if up is None and not st.session_state.get('al_sim'): st.info('Baixe o layout, preencha a aba Tomadores e envie o arquivo; ou use a base simulada para ver a ferramenta funcionando.')
+        else:
+            try: A_ = _al_calcula(dados, datas[-1])
+            except ValueError as e: st.error(str(e).replace('$', '\\$')); A_ = None
+            except Exception as e: st.error(f'Não foi possível avaliar os sinais ({type(e).__name__}: {e}).'); A_ = None
+            if A_ is not None:
+                R, par = A_['R'], A_['par']
+                if A_['simulada']: st.warning('**BASE SIMULADA**: nenhum tomador é real. Mistura companhias reais da amostra do KMV (CNPJ exato, filiais e subsidiárias), empresas fictícias sem ações e tomadores sem CNPJ. PDs internas, ratings, datas e exposições são inventados, e alguns foram escolhidos para que cada sinal apareça. Os dados de mercado não são alterados.')
+                for a in A_['avisos']: st.caption(a.replace('$', '\\$'))
+                st.caption(f'Mercado da rodada de {datetime.datetime.strptime(A_["data"], "%Y-%m-%d"):%d/%m/%Y}.')
+                n_cas = R.casamento.value_counts(); n_sev = R.severidade.value_counts()
+                em_alerta = float(R[R.severidade.isin(['crítico', 'alto', 'moderado'])].ead_total.sum())
+                cartoes([('Tomadores', str(len(R)), 'linhas avaliadas'), ('Casados (exato · raiz · grupo · nenhum)', ' · '.join(str(int(n_cas.get(k, 0))) for k in prov_pd.CASAMENTOS), 'cruzamento com o KMV pelo CNPJ'),
+                         ('EAD em alerta', fmt.brl(em_alerta), 'crítico, alto e moderado: R$ ' + fmt.num(em_alerta))], 3)
+                cartoes([(s.capitalize(), str(int(n_sev.get(s, 0))), 'tomadores') for s in ('crítico', 'alto', 'moderado', 'informativo')])
+                st.markdown('**Alertas** (ordenados por severidade e EAD)')
+                f1, f2 = st.columns(2)
+                sev_f = f1.multiselect('Severidade', list(al_sinais.SEVERIDADES[:4]), default=list(al_sinais.SEVERIDADES[:4]), key='al_sev')
+                sin_f = f2.multiselect('Sinal (vazio mostra todos)', list(al_sinais.CODIGOS), format_func=lambda k: f'{k} {al_sinais.NOMES_SINAIS[k]}', key='al_sinal')
+                V = R[R.severidade.isin(sev_f)]
+                if sin_f: V = V[V.sinais.str.split(';').map(lambda x: bool(set(x) & set(sin_f)))]
+                if len(V) == 0: st.caption('Nenhum alerta com esses filtros.')
+                else:
+                    V = V[ORDEM_AL].replace('', np.nan).rename(columns=ROT_AL)
+                    st.dataframe(V.style.format(FMT_AL, decimal=',', thousands='.', na_rep='–'), hide_index=True, width='stretch', height=420,
+                                 column_config={'Motivos': st.column_config.TextColumn('Motivos', width='large', help='Selecione a célula para ver o texto completo')})
+                st.markdown('**Concordância entre o rating equivalente interno e o rating de mercado**')
+                rs, C_, P_ = A_['resumo'], A_['C'], A_['P']
+                if rs['tomadores'] == 0: st.info('Nenhum tomador tem rating de mercado.')
+                else:
+                    cartoes([('Na diagonal', fmt.pct(rs['diagonal']), 'mesmo grau'), ('A 2 graus ou mais', fmt.pct(rs['dois_ou_mais']), 'em qualquer direção'),
+                             ('Assimetria', fmt.pct(rs['assimetria']), f'mercado pior {fmt.pct(rs["mercado_pior"])} menos mercado melhor {fmt.pct(rs["mercado_melhor"])}')], 3)
+                    fig = go.Figure(go.Heatmap(z=P_.values, x=list(C_.columns), y=list(C_.index), colorscale='Blues', zmin=0, zmax=1, customdata=C_.values, texttemplate='%{customdata}',
+                                               hovertemplate='interno %{y}, mercado %{x}<br>%{customdata} tomador(es), %{z:.0%} da linha<extra></extra>', colorbar=dict(title='% da linha', tickformat='.0%')))
+                    fig.update_layout(xaxis=dict(title='Rating de mercado (EDF)', type='category'), yaxis=dict(title='Equivalente interno (PD do banco)', type='category', autorange='reversed'), height=420, margin=dict(t=20))
+                    graf(fig)
+                    st.caption(f'{rs["tomadores"]} tomadores com rating de mercado. Os números são contagens; a cor é a fração da linha.')
+                with st.expander('Como ler os sinais'): _al_como_ler(par)
+                if A_['xlsx'] is not None: st.download_button('Baixar o resultado (XLSX)', A_['xlsx'], f'sinais_de_alerta_{A_["data"]}.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', key='dl_al_res')
+                else: st.warning(f'Planilha de resultado indisponível ({A_["erro_xlsx"]}).')
