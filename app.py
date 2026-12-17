@@ -1080,9 +1080,13 @@ with tabs[12]:
                 cartoes([('Tomadores', str(len(R)), 'linhas avaliadas'), ('Casados (exato · raiz · grupo · nenhum)', ' · '.join(str(int(n_cas.get(k, 0))) for k in prov_pd.CASAMENTOS), 'cruzamento com o KMV pelo CNPJ'),
                          ('EAD em alerta', fmt.brl(em_alerta), 'crítico, alto e moderado: R$ ' + fmt.num(em_alerta))], 3)
                 cartoes([(s.capitalize(), str(int(n_sev.get(s, 0))), 'tomadores') for s in ('crítico', 'alto', 'moderado', 'informativo')])
+                rs0 = A_['resumo']
+                cartoes([('Sem alerta (avaliados)', str(int(n_sev.get('sem alerta', 0))), 'com rating de mercado e sem sinal'),
+                         ('Não avaliados pelo mercado', str(int(n_sev.get('não avaliado', 0))), 'sem rating de mercado; só S1 e S5 podem ser testados'),
+                         ('Cobertura do mercado', fmt.pct(rs0['cobertura']), f'dos tomadores; {fmt.pct(rs0["cobertura_ead"])} da EAD')], 3)
                 st.markdown('**Alertas** (ordenados por severidade e EAD)')
                 f1, f2 = st.columns(2)
-                sev_f = f1.multiselect('Severidade', list(al_sinais.SEVERIDADES[:4]), default=list(al_sinais.SEVERIDADES[:4]), key='al_sev')
+                sev_f = f1.multiselect('Severidade', list(al_sinais.SEVERIDADES), default=list(al_sinais.SEVERIDADES[:4]), key='al_sev')
                 sin_f = f2.multiselect('Sinal (vazio mostra todos)', list(al_sinais.CODIGOS), format_func=lambda k: f'{k} {al_sinais.NOMES_SINAIS[k]}', key='al_sinal')
                 V = R[R.severidade.isin(sev_f)]
                 if sin_f: V = V[V.sinais.str.split(';').map(lambda x: bool(set(x) & set(sin_f)))]
@@ -1097,11 +1101,18 @@ with tabs[12]:
                 else:
                     cartoes([('Na diagonal', fmt.pct(rs['diagonal']), 'mesmo rating'), ('A 2 notches ou mais', fmt.pct(rs['dois_ou_mais']), 'em qualquer direção'),
                              ('Assimetria', fmt.pct(rs['assimetria']), f'mercado pior {fmt.pct(rs["mercado_pior"])} menos mercado melhor {fmt.pct(rs["mercado_melhor"])}')], 3)
-                    fig = go.Figure(go.Heatmap(z=P_.values, x=list(C_.columns), y=list(C_.index), colorscale='Blues', zmin=0, zmax=1, customdata=C_.values, texttemplate='%{customdata}',
-                                               hovertemplate='interno %{y}, mercado %{x}<br>%{customdata} tomador(es), %{z:.0%} da linha<extra></extra>', colorbar=dict(title='% da linha', tickformat='.0%')))
+                    sem_ = rs.get('sem_rating', {}); k_ = len(C_.columns)
+                    z_ = np.column_stack([P_.values.astype(float), np.full(len(C_.index), np.nan)])
+                    cd_ = np.column_stack([C_.values, [int(sem_.get(g, 0)) for g in C_.index]])
+                    tx_ = np.where(cd_ > 0, cd_.astype(int).astype(str), '')
+                    fig = go.Figure(go.Heatmap(z=z_, x=list(C_.columns) + ['Sem rating'], y=list(C_.index), colorscale='Blues', zmin=0, zmax=1, text=tx_, texttemplate='%{text}',
+                                               hovertemplate='interno %{y}, mercado %{x}<br>%{text} tomador(es)<extra></extra>', colorbar=dict(title='% da linha', tickformat='.0%')))
+                    fig.add_shape(type='rect', x0=k_ - .5, x1=k_ + .5, y0=-.5, y1=len(C_.index) - .5, fillcolor='#E5E7EB', line_width=0, layer='below')
+                    fig.add_vline(x=k_ - .5, line_width=1, line_color='#52606D')
                     fig.update_layout(xaxis=dict(title='Rating de mercado (EDF)', type='category'), yaxis=dict(title='Equivalente interno (PD do banco)', type='category', autorange='reversed'), height=420, margin=dict(t=20))
                     graf(fig)
-                    st.caption(f'{rs["tomadores"]} tomadores com rating de mercado. Os números são contagens; a cor é a fração da linha.')
+                    st.caption(f'{rs["tomadores"]} de {rs["total"]} tomadores com rating de mercado ({fmt.pct(rs["cobertura"])} dos tomadores, {fmt.pct(rs["cobertura_ead"])} da EAD). As medidas de concordância usam só esses tomadores. '
+                               'A coluna Sem rating mostra, por rating interno, os que não puderam ser comparados com o mercado, e a ausência de alerta neles não indica concordância. Os números são contagens; a cor é a fração da linha.')
                 with st.expander('Como ler os sinais'): _al_como_ler(par)
                 d_x, d_p = st.columns(2)
                 if A_['xlsx'] is not None: d_x.download_button('Baixar o resultado (XLSX)', A_['xlsx'], f'sinais_de_alerta_{A_["data"]}.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', key='dl_al_res')

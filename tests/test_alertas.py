@@ -148,6 +148,7 @@ def test_casamento_nenhum():
     T = carteira(PD['G1']); T.loc[0, 'cnpj'] = fora
     x, R, av = roda(B, T, fora)
     assert x.casamento == 'nenhum' and codigos(x) == {'S1', 'S5'} and x.rating_mercado == '' and np.isfinite(x.contexto_setor) and any('sem casamento' in a for a in av)
+    assert x.severidade == 'crítico'
     assert R.severidade.map(sinais.SEVERIDADES.index).is_monotonic_increasing
 
 def test_concordancia():
@@ -155,6 +156,19 @@ def test_concordancia():
     C, P, r = sinais.concordancia(R)
     assert C.loc['G2', 'G4'] == 1 and C.loc['G4', 'G4'] == 3 and P.loc['G4', 'G4'] == 1
     assert r['diagonal'] == 0.75 and r['dois_ou_mais'] == 0.25 and r['assimetria'] == 0.25
+    assert r['total'] == 4 and r['cobertura'] == 1 and r['sem_rating_mercado'] == 0 and sum(r['sem_rating'].values()) == 0
+
+def test_sem_rating_de_mercado_e_nao_avaliado():
+    """Sem casamento e sem S1 nem S5: 'não avaliado', fora das medidas de concordância e contado na coluna sem rating."""
+    fora = '00000099000100'
+    T = carteira(PD['G2']); T.loc[0, 'cnpj'] = fora
+    x, R, _ = roda(mundo(PD['G4']), T, fora)
+    assert x.rating_mercado == '' and codigos(x) == set() and x.severidade == 'não avaliado'
+    assert sinais.com_cobertura('sem alerta', True) == 'sem alerta' and sinais.com_cobertura('moderado', False) == 'moderado'
+    C, P, r = sinais.concordancia(R)
+    assert r['tomadores'] == 3 and r['total'] == 4 and r['sem_rating_mercado'] == 1 and r['sem_rating']['G2'] == 1 and r['cobertura'] == 0.75
+    assert 0 < r['cobertura_ead'] < 1 and int(C.values.sum()) == 3
+    assert R.severidade.map(sinais.SEVERIDADES.index).is_monotonic_increasing
 
 # ---------------------------------------------------------------- base simulada e XLSX
 @pytest.fixture(scope='module')

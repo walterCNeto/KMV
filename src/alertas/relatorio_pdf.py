@@ -106,11 +106,18 @@ def _barras(contagem):
         ax.yaxis.get_major_locator().set_params(integer=True)
     return _figura(150, 65, desenha)
 
-def _heatmap(C, P):
+def _heatmap(C, P, sem_rating=None):
     def desenha(fig, ax):
         F = np.nan_to_num(P.values.astype(float))
         im = ax.imshow(F, cmap='Greys', vmin=0, vmax=1, aspect='auto')
-        ax.set_xticks(range(len(C.columns)), list(C.columns)); ax.set_yticks(range(len(C.index)), list(C.index))
+        k = len(C.columns)
+        if sem_rating is not None:
+            ax.axvspan(k - .5, k + .5, color='0.9', zorder=0); ax.axvline(k - .5, color='black', linewidth=.8)
+            for i, g in enumerate(C.index):
+                n = int(sem_rating.get(g, 0))
+                if n: ax.text(k, i, str(n), ha='center', va='center', color='0.3', style='italic')
+            ax.set_xlim(-.5, k + .5)
+        ax.set_xticks(range(k + (sem_rating is not None)), list(C.columns) + (['Sem\nrating'] if sem_rating is not None else [])); ax.set_yticks(range(len(C.index)), list(C.index))
         ax.set_xlabel('Rating de mercado (EDF)'); ax.set_ylabel('Equivalente interno (PD do banco)')
         for i in range(C.shape[0]):
             for j in range(C.shape[1]):
@@ -120,7 +127,7 @@ def _heatmap(C, P):
 
 _MARCAS = {'crítico': dict(marker='X', s=52, facecolors='black', edgecolors='black'), 'alto': dict(marker='^', s=38, facecolors='black', edgecolors='black'),
            'moderado': dict(marker='s', s=24, facecolors='0.55', edgecolors='black'), 'informativo': dict(marker='D', s=26, facecolors='white', edgecolors='black'),
-           'sem alerta': dict(marker='o', s=14, facecolors='none', edgecolors='0.55')}
+           'sem alerta': dict(marker='o', s=14, facecolors='none', edgecolors='0.55'), 'não avaliado': dict(marker='.', s=8, facecolors='0.7', edgecolors='0.7')}
 
 def _dispersao(X, rz):
     def desenha(fig, ax):
@@ -155,6 +162,9 @@ def _resumo(R):
     for s in sinais.SEVERIDADES:
         e = float(R[R.severidade == s].ead_total.sum()); L.append([s.capitalize(), str(k(s)), _num(e), _pct(_parte(e, ead))])
     L.append(['Em alerta (crítico, alto e moderado)', str(len(alerta)), _num(ead_al), _pct(_parte(ead_al, ead))])
+    sem = int((R.severidade == 'não avaliado').sum()); e_sem = float(R[R.severidade == 'não avaliado'].ead_total.sum())
+    if sem: texto += (f' Outros {sem} tomadores, com EAD de {_rs(e_sem)} ({_pct(_parte(e_sem, ead))} do total), não têm rating de mercado e aparecem como não avaliados. Neles só o evento formal (S1) e o escore contábil (S5) podem ser testados, '
+                      'e a ausência de alerta não indica concordância com a PD interna.')
     return [_p('1 Resumo', H1), _p(texto), _tabela(['Casamento', 'Tomadores', '% dos tomadores'], casamento, [70 * mm, 35 * mm, 35 * mm], direita=(1, 2), negrito_ultima=True), Spacer(1, 5 * mm),
             _tabela(['Severidade', 'Tomadores', 'EAD (R$)', '% do EAD total'], L, [70 * mm, 30 * mm, 40 * mm, 30 * mm], direita=(1, 2, 3), negrito_ultima=True)]
 
@@ -186,7 +196,9 @@ def _secao_concordancia(C, P, resumo):
     if not resumo['tomadores']: return F + [_p('Nenhum tomador tem rating de mercado.')]
     L = [['Na diagonal (mesmo rating)', _pct(resumo['diagonal'])], ['A 2 notches ou mais, em qualquer direção', _pct(resumo['dois_ou_mais'])], ['Mercado pior que o interno', _pct(resumo['mercado_pior'])],
          ['Mercado melhor que o interno', _pct(resumo['mercado_melhor'])], ['Assimetria (pior menos melhor)', _pct(resumo['assimetria'])]]
-    return F + [_p(f'{resumo["tomadores"]} tomadores têm rating de mercado. Os números das células são contagens e o tom é a fração da linha.'), _heatmap(C, P), Spacer(1, 3 * mm),
+    cob = (f'{resumo["tomadores"]} de {resumo["total"]} tomadores têm rating de mercado ({_pct(resumo["cobertura"])} dos tomadores e {_pct(resumo["cobertura_ead"])} da EAD). As medidas abaixo usam só esses tomadores. '
+           f'A coluna "Sem rating" mostra, por rating interno, os {resumo["sem_rating_mercado"]} que não puderam ser comparados com o mercado. ' if 'total' in resumo else f'{resumo["tomadores"]} tomadores têm rating de mercado. ')
+    return F + [_p(cob + 'Os números das células são contagens e o tom é a fração da linha.'), _heatmap(C, P, resumo.get('sem_rating')), Spacer(1, 3 * mm),
                 _tabela(['Medida', 'Valor'], L, [90 * mm, 30 * mm], direita=(1,))]
 
 def _secao_dispersao(R, params):

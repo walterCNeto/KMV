@@ -15,7 +15,8 @@ SRC = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ARQ_CALIBRAGEM = os.path.join(SRC, 'aplicacoes', 'calibragem_spread.json')
 CODIGOS = ('S1', 'S2', 'S3', 'S4', 'S5', 'S6')
 NOMES_SINAIS = {'S1': 'Evento formal', 'S2': 'Divergência de nível', 'S3': 'Deterioração sem reação', 'S4': 'Spread implícito', 'S5': 'Fundamentos', 'S6': 'Divergência inversa'}
-SEVERIDADES = ('crítico', 'alto', 'moderado', 'informativo', 'sem alerta')
+SEVERIDADES = ('crítico', 'alto', 'moderado', 'informativo', 'sem alerta', 'não avaliado')
+NAO_AVALIADO = 'não avaliado'      # sem rating de mercado e sem S1 nem S5: a ausência de sinal não é evidência de concordância
 ZONAS = ('distress', 'cinzenta', 'segura')       # zonas do Z″-EM, da pior para a melhor
 SEM_PERSISTENCIA = 'S2 sem persistência verificável'
 CATEGORIAS = {'pedido_rj': 'pedido de RJ', 'deferimento_rj': 'deferimento de RJ', 'plano_rj_aprovado_homologado': 'plano de RJ', 'encerramento_rj': 'encerramento de RJ', 'rec_extrajudicial': 'recuperação extrajudicial',
@@ -110,6 +111,10 @@ def severidade(sinais, s2_verificado=True):
     if mercado and s & {'S4', 'S5'}: return 'alto'
     if s & {'S2', 'S3', 'S4', 'S5'}: return 'moderado'
     return 'informativo' if 'S6' in s else 'sem alerta'
+
+def com_cobertura(sev, tem_mercado):
+    """'sem alerta' de quem não tem rating de mercado vira 'não avaliado': S2, S3, S4 e S6 não puderam ser testados."""
+    return NAO_AVALIADO if sev == 'sem alerta' and not tem_mercado else sev
 
 def _relativo(gaps, setores):
     """Mediana do gap de referência de cada tomador: a do setor na carteira (mínimo pdm.MIN_PARES casados), senão a da carteira."""
@@ -227,7 +232,7 @@ def avalia(tomadores, base, params):
         linhas.append(dict(cnpj=c, razao_social=nome, casamento=casamento, setor=setor[i] or nomes_setor.get(sk, ''), rating_interno=t.rating_interno, pd_interna_12m=float(t.pd_interna_12m),
                            rating_equivalente_interno=graus[int(equiv[i])], edf=edf[i], rating_mercado=graus[int(mercado[i])] if np.isfinite(mercado[i]) else '', gap_notches=gap[i], gap_setor=gap_setor[i],
                            gap_relativo=rel[i], razao_edf_pd=rz[i], razao_relativa=rrel[i], edf_variacao_janela=variacao, pd_implicita_spread=pdi, escore_atual=atual, escore_anterior=anterior, sinais=';'.join(sinais),
-                           severidade=severidade(sinais, s2_ok), motivos='; '.join(motivos), ead_total=float(t.ead_total), contexto_setor=contexto))
+                           severidade=com_cobertura(severidade(sinais, s2_ok), bool(np.isfinite(mercado[i]))), motivos='; '.join(motivos), ead_total=float(t.ead_total), contexto_setor=contexto))
     if sem_casamento: avisos.append(f'{sem_casamento} tomador(es) sem casamento no mercado não recebem S2, S3, S4 nem S6; S1 e S5 dependem de evento ou balanço pelo CNPJ.')
     if nao_reacao: avisos.append(f'S3 não avaliado em {len(nao_reacao)} tomador(es) com EDF em alta, sem data de revisão nem rating anterior.')
     R = pd.DataFrame(linhas, columns=COLUNAS_SAIDA)
@@ -235,11 +240,16 @@ def avalia(tomadores, base, params):
     return R.assign(_o=ordem).sort_values(['_o', 'ead_total'], ascending=[True, False], kind='stable').drop(columns='_o').reset_index(drop=True), avisos
 
 def concordancia(resultado):
-    """(contagens, % por linha, resumo) da matriz rating_equivalente_interno × rating_mercado, nos tomadores com rating de mercado. Percentuais em fração."""
+    """(contagens, % por linha, resumo) da matriz rating_equivalente_interno × rating_mercado, nos tomadores com rating de mercado. Percentuais em fração.
+    O resumo traz também a cobertura (tomadores e EAD com rating de mercado) e, por rating interno, os tomadores sem rating de mercado (sem_rating)."""
     graus = list(migracao.carrega_escala().grau); X = resultado[resultado.rating_mercado != '']
+    fora = resultado[resultado.rating_mercado == '']; n_tot = len(resultado); ead_tot = float(resultado.ead_total.sum()); ead_av = float(X.ead_total.sum())
+    sem_rating = fora.rating_equivalente_interno.value_counts().reindex(graus, fill_value=0).astype(int)
     C = pd.crosstab(X.rating_equivalente_interno, X.rating_mercado).reindex(index=graus, columns=graus, fill_value=0)
     C.index.name, C.columns.name = 'rating_equivalente_interno', 'rating_mercado'
     P = C.div(C.sum(axis=1).replace(0, np.nan), axis=0)
     g = X.gap_notches.values.astype(float); tem = len(g) > 0
     f = lambda m: float(np.mean(m)) if tem else np.nan
-    return C, P, dict(tomadores=int(len(g)), diagonal=f(g == 0), dois_ou_mais=f(np.abs(g) >= 2), mercado_pior=f(g > 0), mercado_melhor=f(g < 0), assimetria=f(g > 0) - f(g < 0))
+    return C, P, dict(tomadores=int(len(g)), diagonal=f(g == 0), dois_ou_mais=f(np.abs(g) >= 2), mercado_pior=f(g > 0), mercado_melhor=f(g < 0), assimetria=f(g > 0) - f(g < 0),
+                      total=int(n_tot), sem_rating_mercado=int(len(fora)), cobertura=len(g) / n_tot if n_tot else np.nan, ead_total=ead_tot, ead_avaliada=ead_av,
+                      cobertura_ead=ead_av / ead_tot if ead_tot > 0 else np.nan, sem_rating=sem_rating.to_dict())
