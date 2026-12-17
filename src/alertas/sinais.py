@@ -1,0 +1,239 @@
+"""Sinais de alerta por tomador: PD interna contra EDF, eventos formais, spreads dos papéis e escore contábil.
+Régua comum: os cortes da escala mestra levam a EDF a rating_mercado e a PD interna a rating_equivalente_interno; gap_notches = mercado − equivalente (positivo = mercado pior).
+O gap relativo desconta a mediana do gap no setor dentro da carteira (ou da carteira), o que retira o viés PIT×TTC e o choque sistêmico.
+S1 evento formal · S2 divergência de nível persistente · S3 deterioração sem reação · S4 spread implícito · S5 fundamentos · S6 divergência inversa (informativo)."""
+import json, os, re
+from dataclasses import dataclass, field, fields
+import numpy as np, pandas as pd
+from scipy.stats import norm
+import migracao
+from provisao import pd as pdm
+from aplicacoes import calibra_spread as cs, curvas as cv
+
+SRC = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ARQ_CALIBRAGEM = os.path.join(SRC, 'aplicacoes', 'calibragem_spread.json')
+CODIGOS = ('S1', 'S2', 'S3', 'S4', 'S5', 'S6')
+NOMES_SINAIS = {'S1': 'Evento formal', 'S2': 'Divergência de nível', 'S3': 'Deterioração sem reação', 'S4': 'Spread implícito', 'S5': 'Fundamentos', 'S6': 'Divergência inversa'}
+SEVERIDADES = ('crítico', 'alto', 'moderado', 'informativo', 'sem alerta')
+ZONAS = ('distress', 'cinzenta', 'segura')       # zonas do Z″-EM, da pior para a melhor
+SEM_PERSISTENCIA = 'S2 sem persistência verificável'
+CATEGORIAS = {'pedido_rj': 'pedido de RJ', 'deferimento_rj': 'deferimento de RJ', 'plano_rj_aprovado_homologado': 'plano de RJ', 'encerramento_rj': 'encerramento de RJ', 'rec_extrajudicial': 'recuperação extrajudicial',
+              'falencia': 'falência', 'pedido_falencia_credor': 'pedido de falência', 'chapter_11': 'Chapter 11', 'vencimento_antecipado': 'vencimento antecipado', 'inadimplemento': 'inadimplemento'}
+COLUNAS_SAIDA = ['cnpj', 'razao_social', 'casamento', 'setor', 'rating_interno', 'pd_interna_12m', 'rating_equivalente_interno', 'edf', 'rating_mercado', 'gap_notches', 'gap_setor', 'gap_relativo',
+                 'edf_variacao_janela', 'pd_implicita_spread', 'escore_atual', 'escore_anterior', 'sinais', 'severidade', 'motivos', 'ead_total', 'contexto_setor']
+
+def _vazio_papeis(): return pd.DataFrame(columns=['cnpj', 'cnpj_kmv', 'papel', 'degrau', 'indexador', 'incentivada', 'duration', 'spread_bps', 'lgd'])
+def _vazio_escores(): return pd.DataFrame(columns=['cnpj', 'data_balanco', 'dt_receb', 'altman_zem', 'zona_altman_zem'])
+
+@dataclass
+class Base(pdm.Base):
+    """pd.Base da provisão mais os insumos dos sinais S1, S4 e S5."""
+    papeis: pd.DataFrame = field(default_factory=_vazio_papeis)
+    cal: dict = field(default_factory=dict)          # ℓ e porte da calibragem de spread
+    qp: tuple = (0.0, 1.0)                           # (α, β) vigentes
+    escores: pd.DataFrame = field(default_factory=_vazio_escores)
+    detalhe: dict = field(default_factory=dict)      # raiz do CNPJ -> descrição do último evento formal no IPE
+    avisos: list = field(default_factory=list)
+
+def carrega_base(hist, data=None):
+    """Lê saida/historico/ e a calibragem de spread (somente leitura)."""
+    B0 = pdm.carrega_base(hist, data); B = Base(**{f.name: getattr(B0, f.name) for f in fields(pdm.Base)})
+    if not B.data: return B
+    fm, fi = os.path.join(hist, f'marcacao_{B.data}.csv'), os.path.join(hist, f'marcacao_insumos_{B.data}.parquet')
+    if os.path.exists(fm) and os.path.exists(fi) and os.path.exists(ARQ_CALIBRAGEM):
+        M = pd.read_csv(fm, dtype={'cnpj': str, 'degrau': str}, usecols=['papel', 'cnpj', 'degrau', 'indexador', 'duration', 'spread_bps'])
+        I = pd.read_parquet(fi, columns=['papel', 'incentivada', 'lgd', 'cnpj_kmv', 'valor_mercado']).drop_duplicates('papel')
+        I['cnpj_kmv'] = pdm.cnpj14(I.cnpj_kmv).values
+        M = M.merge(I, on='papel', how='left'); M['cnpj'] = pdm.cnpj14(M.cnpj).values; B.papeis = M
+        B.cal = json.load(open(ARQ_CALIBRAGEM, encoding='utf-8'))
+        if B.cal.get('porte'):                  # a calibragem grava γ e a média; o valor de mercado por emissor vem dos insumos da marcação
+            v = I[(I.cnpj_kmv != '') & (I.valor_mercado > 0)]
+            B.cal['porte'] = dict(gamma=B.cal['porte']['gamma'], media=B.cal['porte']['media_lnE'], lnE=dict(zip(v.cnpj_kmv, np.log(v.valor_mercado.astype(float)))))
+        V = cs.le_vigente(); B.qp = (float(V['alpha']), float(V['beta']))
+        if B.cal.get('data') != B.data: B.avisos.append(f'O prêmio ℓ do S4 vem da calibragem de spread de {B.cal.get("data")}, e a data-base é {B.data}.')
+    else: B.avisos.append(f'Sem marcação dos papéis em {B.data}, o sinal S4 não é avaliado.')
+    fe = os.path.join(hist, 'escores_painel.parquet')
+    if os.path.exists(fe):
+        E = pd.read_parquet(fe, columns=list(_vazio_escores().columns)); E = E[E.altman_zem.notna() & (E.dt_receb <= pd.Timestamp(B.data))].copy()
+        E['cnpj'] = pdm.cnpj14(E.cnpj).values; B.escores = E
+    else: B.avisos.append('Sem o painel de escores, o sinal S5 não é avaliado.')
+    fv = os.path.join(hist, 'eventos_credito.csv')
+    if os.path.exists(fv):
+        V = pd.read_csv(fv, dtype=str); V = V[V.situacao.isin(['default', 'continuacao']) & (V.terceiro != 'True') & (V.data_entrega <= B.data)].sort_values('data_entrega')
+        for c, cat, d in zip(pdm.cnpj14(V.cnpj).values, V.categorias.fillna(''), V.data_entrega):
+            B.detalhe[c[:8]] = f'{CATEGORIAS.get(cat.split("|")[0], cat.split("|")[0])}, documento de {pd.Timestamp(d):%d/%m/%Y}'
+    return B
+
+# ------------------------------------------------------------------ formatação dos motivos
+def _n(x, c=2): return f'{x:.{c}f}'.replace('.', ',')
+def _pct(x): return f'{_n(100 * x, 2)}%'
+
+# ------------------------------------------------------------------ insumos por tomador
+def indice_grau(p, escala):
+    """Índice (0 = melhor) do grau da escala mestra em que a PD cai."""
+    return list(escala.grau).index(migracao.edf_para_grau(np.array([float(p)]), escala)[0])
+
+def _observacao(serie, alvo):
+    """Última observação (datas, valores) até `alvo`, com no máximo TOLERANCIA_MENSAL dias de idade; NaN sem ela."""
+    d, v = serie; alvo = np.datetime64(alvo, 'ns'); j = np.searchsorted(d, alvo, side='right') - 1
+    if j < 0 or (alvo - d[j]) / np.timedelta64(1, 'D') > pdm.TOLERANCIA_MENSAL: return np.nan, None
+    return float(v[j]), pd.Timestamp(d[j])
+
+def pd_spread(papeis, base, criterios):
+    """(PD real de 12 meses implícita, número de papéis): mediana entre os papéis. Inverte s = ℓ + LGD·h_Q e leva Q a P por P = N((N⁻¹(Q) − α)/β), na duration do papel."""
+    x = papeis[papeis.degrau.astype(str).isin(criterios) & papeis.indexador.isin(list(cs.GRUPOS)) & (papeis.duration > 0) & papeis.spread_bps.notna() & papeis.lgd.notna()]
+    if not len(x) or not base.cal: return np.nan, 0
+    grupo = x.indexador.map(cs.GRUPOS).values; T = x.duration.values.astype(float); fx = cs.faixa(T)
+    inc = x.incentivada.fillna(False).astype(bool).values
+    l = np.where(inc, cs.l_dos_papeis(base.cal.get('l_incentivada') or [], grupo, fx), cs.l_dos_papeis(base.cal.get('l') or [], grupo, fx)) * cs.multiplicador(x.cnpj_kmv, base.cal.get('porte'))
+    hq = cv.hazard_do_spread(np.maximum(np.log1p(x.spread_bps.values / 1e4) - l, 0), x.lgd.values.astype(float))
+    Q = -np.expm1(-hq * T); alpha, beta = base.qp
+    P = np.where(Q > 0, norm.cdf((norm.ppf(np.clip(Q, 1e-300, 1 - 1e-12)) - alpha) / beta), 0.0)
+    p12 = -np.expm1(np.log1p(-np.clip(P, 0, 1 - 1e-12)) / T)
+    return float(np.median(p12)), len(x)
+
+def balancos(base, cnpj):
+    """Os dois últimos balanços com Z″-EM do tomador (CNPJ exato; sem ele, a mesma raiz); None se não há dois ou se o último tem mais de 15 meses."""
+    E = base.escores
+    if not cnpj or not len(E): return None
+    x = E[E.cnpj == cnpj]
+    if not len(x): x = E[E.cnpj.str[:8] == cnpj[:8]]
+    x = x.sort_values(['data_balanco', 'dt_receb']).drop_duplicates('data_balanco', keep='last')
+    if len(x) < 2 or x.data_balanco.iloc[-1] < pd.Timestamp(base.data) - pd.DateOffset(months=15): return None
+    return x.iloc[-2], x.iloc[-1]
+
+def severidade(sinais, s2_verificado=True):
+    s = set(sinais)
+    if 'S1' in s: return 'crítico'
+    mercado = 'S3' in s or ('S2' in s and s2_verificado)
+    if mercado and s & {'S4', 'S5'}: return 'alto'
+    if s & {'S2', 'S3', 'S4', 'S5'}: return 'moderado'
+    return 'informativo' if 'S6' in s else 'sem alerta'
+
+def _relativo(gaps, setores):
+    """Mediana do gap de referência de cada tomador: a do setor na carteira (mínimo pdm.MIN_PARES casados), senão a da carteira."""
+    g = pd.Series(gaps, dtype=float); s = pd.Series(setores, dtype=object); ok = g.notna()
+    if not ok.any(): return np.full(len(g), np.nan)
+    por_setor = g[ok & (s != '')].groupby(s[ok & (s != '')]).agg(['median', 'size']); por_setor = por_setor[por_setor['size'] >= pdm.MIN_PARES]['median'].to_dict()
+    return np.array([por_setor.get(x, g[ok].median()) for x in s], float)
+
+# ------------------------------------------------------------------ avaliação
+def avalia(tomadores, base, params):
+    """(DataFrame por tomador, ordenado por severidade e EAD; avisos). tomadores: saída de layout.valida."""
+    T = tomadores.reset_index(drop=True); n = len(T); avisos = list(getattr(base, 'avisos', []))
+    esc = migracao.carrega_escala(); graus = list(esc.grau); K = pdm.casa(T.cnpj, base)
+    db = pd.Timestamp(base.data); janela = params['janela_deterioracao_meses']; inicio = db - pd.DateOffset(months=janela)
+    O = pdm._observacoes(base); amostra, setorial, setor_de = pdm._medianas(O, base)
+    series = {c: (g.data.values.astype('datetime64[ns]'), g.EDF.values.astype(float)) for c, g in O.groupby('cnpj')}
+    nomes_setor = {chave: s for s, chave in ((s, pdm.chave_setor(s)) for s in pd.concat([base.setor, pd.Series(base.setores, dtype=object)]).dropna().unique())}
+    datas = np.array(sorted(O.data.unique()), 'datetime64[ns]'); _, d0_univ = _observacao((datas, np.zeros(len(datas))), inicio)
+    setores_por_raiz = {c[:8]: s for c, s in base.setores.items()}
+
+    # setor, equivalente interno, EDF e gap
+    setor, chave, edf, escala_pd = [], [], np.full(n, np.nan), np.ones(n)
+    for i in range(n):
+        ck, c = K.cnpj_kmv.iloc[i], T.cnpj.iloc[i]
+        s = T.setor.iloc[i] or base.setores.get(c) or setores_por_raiz.get(c[:8]) or (base.setores.get(ck) or base.setor.get(ck, '') if ck else '')
+        s = s if isinstance(s, str) else ''; setor.append(s); chave.append(pdm.chave_setor(s))
+        if ck:
+            p = float(base.edf[ck])
+            if K.casamento.iloc[i] == 'grupo' and K.suporte.iloc[i] == 'moderado':
+                p = pdm.pd_grupo(ck, K.emissor.iloc[i], 'moderado', base)[0]; escala_pd[i] = p / float(base.edf[ck])
+            edf[i] = p
+    equiv = np.array([indice_grau(p, esc) for p in T.pd_interna_12m], float)
+    mercado = np.array([indice_grau(p, esc) if np.isfinite(p) else np.nan for p in edf], float)
+    gap = mercado - equiv; gap_setor = _relativo(gap, chave); gap_setor[np.isnan(gap)] = np.nan; rel = gap - gap_setor
+    passados = []       # gap relativo de k meses antes (PD interna atual), k = 1 .. persistência − 1
+    for k in range(1, params['persistencia_meses']):
+        g = np.full(n, np.nan)
+        for i in np.flatnonzero(~np.isnan(edf)):
+            v, _ = _observacao(series[K.cnpj_kmv.iloc[i]], db - pd.DateOffset(months=k))
+            if np.isfinite(v): g[i] = indice_grau(min(v * escala_pd[i], 1.0), esc) - equiv[i]
+        passados.append(g - _relativo(g, chave))
+
+    def mediana(sk, d):
+        """(mediana da EDF na data, 'setor' ou 'amostra')."""
+        v = setorial.get((pd.Timestamp(d), sk))
+        return (v, 'setor') if v else (amostra.get(pd.Timestamp(d), np.nan), 'amostra')
+
+    linhas, nao_reacao, sem_casamento = [], [], 0
+    for i in range(n):
+        t = T.iloc[i]; casamento, ck = K.casamento.iloc[i], K.cnpj_kmv.iloc[i]; c = t.cnpj; sk = chave[i]
+        sinais, motivos, s2_ok = [], [], True
+        nome = t.razao_social or base.nomes.get(ck, '') or (base.nomes_grupo.get(c, '') if c else '')
+        # contexto do setor no universo do KMV, sempre
+        contexto = np.nan
+        if d0_univ is not None:
+            usa = sk if setorial.get((db, sk)) and setorial.get((d0_univ, sk)) else ''
+            a, b = mediana(usa, d0_univ)[0], mediana(usa, db)[0]; contexto = b / a - 1 if a else np.nan
+        # S1
+        if c and not t.em_default_interno:
+            ev = [x for x in base.eventos if x[:8] == c[:8]]
+            if ev or any(x[:8] == c[:8] for x in base.falidas):
+                x = c if c in ev else (ev[0] if ev else '')
+                txt = base.detalhe.get(c[:8]) or (base.eventos[x] if x else 'emissor FALIDA no cadastro da CVM')
+                sinais.append('S1'); motivos.append(f'S1 evento formal ({txt}) sem default interno')
+        # S2 e S6
+        if ck:
+            niveis = f'mercado {graus[int(mercado[i])]} contra interno {graus[int(equiv[i])]}, gap de {int(gap[i]):+d} menos a mediana de {_n(gap_setor[i], 1)} da carteira ou do setor, gap relativo de {_n(rel[i], 1)}'
+            hist = [p[i] for p in passados]; verificavel = not any(np.isnan(hist))
+            if rel[i] >= params['notches_divergencia']:
+                if not verificavel: sinais.append('S2'); s2_ok = False; motivos.append(f'{SEM_PERSISTENCIA} ({niveis})')
+                elif all(h >= params['notches_divergencia'] for h in hist): sinais.append('S2'); motivos.append(f'S2 {niveis}, em {params["persistencia_meses"]} mês(es) seguidos')
+        # S3
+        variacao = np.nan
+        if ck:
+            v0, d0 = _observacao(series[ck], inicio)
+            if np.isfinite(v0) and v0 > 0:
+                v0 = v0 * escala_pd[i]; variacao = edf[i] / v0
+                sk_ck = setor_de.get(ck, ''); usa = sk_ck if setorial.get((db, sk_ck)) and setorial.get((d0, sk_ck)) else ''
+                m0, m1 = mediana(usa, d0)[0], mediana(usa, db)[0]; ref = v0 * m1 / m0; razao = edf[i] / ref
+                if razao >= params['razao_edf'] and edf[i] - ref >= params['alta_edf_pp']:
+                    rev, ant = t.data_ultima_revisao_rating, str(t.rating_interno_anterior).strip().upper()
+                    antiga = pd.notna(rev) and rev < inicio; igual = ant != '' and ant == str(t.rating_interno).strip().upper()
+                    if antiga or igual:
+                        por = f'rating revisto pela última vez em {rev:%d/%m/%Y}' if antiga else 'rating igual ao anterior'
+                        sinais.append('S3'); motivos.append(f'S3 EDF de {_pct(v0)} para {_pct(edf[i])} em {janela} meses, {_n(razao)}x além do movimento {"do setor" if usa else "da amostra"}, e {por}')
+                    elif pd.isna(rev) and ant == '': nao_reacao.append(nome or c)
+        # S4
+        pdi = np.nan
+        if ck and c:
+            pdi, np_ = pd_spread(base.papeis[base.papeis.cnpj.astype(str).str[:8] == c[:8]], base, params['criterios_spread'])
+            if np.isfinite(pdi):
+                gi = indice_grau(pdi, esc)
+                if gi > equiv[i] + params['folga_spread_notches']:
+                    sinais.append('S4'); motivos.append(f'S4 spread de {np_} papel(éis) implica PD de {_pct(pdi)} ({graus[gi]}) contra interno {graus[int(equiv[i])]}')
+        # S5
+        atual = anterior = np.nan
+        bal = balancos(base, c)
+        if bal is not None:
+            a, b = bal; anterior, atual = float(a.altman_zem), float(b.altman_zem)
+            if a.zona_altman_zem in ZONAS and b.zona_altman_zem in ZONAS and ZONAS.index(a.zona_altman_zem) - ZONAS.index(b.zona_altman_zem) >= params['queda_escore_faixas']:
+                sinais.append('S5'); motivos.append(f'S5 Z″-EM de {_n(anterior)} ({a.zona_altman_zem}, {a.data_balanco:%m/%Y}) para {_n(atual)} ({b.zona_altman_zem}, {b.data_balanco:%m/%Y})')
+        # S6
+        if ck:
+            hist = [p[i] for p in passados]
+            if rel[i] <= -params['notches_inversa'] and all(h <= -params['notches_inversa'] for h in hist):
+                sinais.append('S6'); motivos.append(f'S6 {niveis}')
+        rev = t.data_ultima_revisao_rating
+        if sinais and pd.notna(rev) and rev < db - pd.DateOffset(months=params['meses_sem_revisao']): motivos.append(f'rating sem revisão desde {rev:%d/%m/%Y}')
+        if casamento == 'nenhum': sem_casamento += 1
+        linhas.append(dict(cnpj=c, razao_social=nome, casamento=casamento, setor=setor[i] or nomes_setor.get(sk, ''), rating_interno=t.rating_interno, pd_interna_12m=float(t.pd_interna_12m),
+                           rating_equivalente_interno=graus[int(equiv[i])], edf=edf[i], rating_mercado=graus[int(mercado[i])] if np.isfinite(mercado[i]) else '', gap_notches=gap[i], gap_setor=gap_setor[i],
+                           gap_relativo=rel[i], edf_variacao_janela=variacao, pd_implicita_spread=pdi, escore_atual=atual, escore_anterior=anterior, sinais=';'.join(sinais),
+                           severidade=severidade(sinais, s2_ok), motivos='; '.join(motivos), ead_total=float(t.ead_total), contexto_setor=contexto))
+    if sem_casamento: avisos.append(f'{sem_casamento} tomador(es) sem casamento no mercado não recebem S2, S3, S4 nem S6; S1 e S5 dependem de evento ou balanço pelo CNPJ.')
+    if nao_reacao: avisos.append(f'S3 não avaliado em {len(nao_reacao)} tomador(es) com EDF em alta, sem data de revisão nem rating anterior.')
+    R = pd.DataFrame(linhas, columns=COLUNAS_SAIDA)
+    ordem = R.severidade.map(SEVERIDADES.index)
+    return R.assign(_o=ordem).sort_values(['_o', 'ead_total'], ascending=[True, False], kind='stable').drop(columns='_o').reset_index(drop=True), avisos
+
+def concordancia(resultado):
+    """(contagens, % por linha, resumo) da matriz rating_equivalente_interno × rating_mercado, nos tomadores com rating de mercado. Percentuais em fração."""
+    graus = list(migracao.carrega_escala().grau); X = resultado[resultado.rating_mercado != '']
+    C = pd.crosstab(X.rating_equivalente_interno, X.rating_mercado).reindex(index=graus, columns=graus, fill_value=0)
+    C.index.name, C.columns.name = 'rating_equivalente_interno', 'rating_mercado'
+    P = C.div(C.sum(axis=1).replace(0, np.nan), axis=0)
+    g = X.gap_notches.values.astype(float); tem = len(g) > 0
+    f = lambda m: float(np.mean(m)) if tem else np.nan
+    return C, P, dict(tomadores=int(len(g)), diagonal=f(g == 0), dois_ou_mais=f(np.abs(g) >= 2), mercado_pior=f(g > 0), mercado_melhor=f(g < 0), assimetria=f(g > 0) - f(g < 0))

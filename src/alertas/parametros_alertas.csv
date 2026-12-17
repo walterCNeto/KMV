@@ -1,0 +1,11 @@
+parametro,valor,descricao
+notches_divergencia,2,"Gap relativo mínimo, em graus da escala mestra, para o sinal S2"
+persistencia_meses,2,"Observações mensais consecutivas exigidas em S2 e S6, contando a atual"
+janela_deterioracao_meses,3,"Janela, em meses, da deterioração da EDF (S3 e contexto do setor)"
+razao_edf,2.0,"S3, razão mínima entre a EDF atual e a do início da janela corrigida pela mediana do setor"
+alta_edf_pp,0.005,"S3, alta mínima da EDF sobre a do início da janela corrigida pelo setor (fração, 0,005 = 0,5 p.p.)"
+meses_sem_revisao,6,"Rating sem revisão há mais meses que isto é mencionado nos motivos (não dispara sinal)"
+criterios_spread,"1,2,2b,3","Degraus da marcação cujos spreads entram na PD implícita (S4)"
+folga_spread_notches,1,"S4 dispara quando o rating implícito no spread supera o equivalente interno em mais graus que a folga"
+queda_escore_faixas,1,"S5, queda mínima em zonas do Z″-EM (segura, cinzenta, distress) entre os dois últimos balanços"
+notches_inversa,2,"Gap relativo negativo mínimo, em graus, para o sinal S6"

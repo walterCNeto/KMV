@@ -3,6 +3,7 @@ numpy
 scipy
 yfinance>=0.2.50
 openpyxl
+xlsxwriter
 pyarrow
 streamlit>=1.50
 plotly
