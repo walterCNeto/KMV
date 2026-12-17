@@ -9,68 +9,68 @@
  "alpha": -0.6432235731138032,
  "beta": 0.9355732716296266,
  "kappa": 0.0,
- "erro_log": 0.4759141491282686,
+ "erro_log": 0.4759140487803443,
  "l": [
   {
    "indexador": "DI",
    "faixa": "todas",
-   "l": 0.005642349104005725,
+   "l": 0.005642349128061245,
    "n": 378,
    "agregado": false
   },
   {
    "indexador": "DI",
    "faixa": "< 1",
-   "l": 0.005049212842991133,
+   "l": 0.0050495944548551806,
    "n": 37,
    "agregado": false
   },
   {
    "indexador": "DI",
    "faixa": "1-3",
-   "l": 0.005413698458809643,
+   "l": 0.005413399000056421,
    "n": 202,
    "agregado": false
   },
   {
    "indexador": "DI",
    "faixa": "3-5",
-   "l": 0.00618070029751495,
+   "l": 0.006181121728610537,
    "n": 138,
    "agregado": false
   },
   {
    "indexador": "DI",
    "faixa": "> 5",
-   "l": 0.005642349104005725,
+   "l": 0.005642349128061245,
    "n": 1,
    "agregado": true
   },
   {
    "indexador": "IPCA",
    "faixa": "todas",
-   "l": 0.02754772557239589,
+   "l": 0.0275510482824031,
    "n": 21,
    "agregado": false
   },
   {
    "indexador": "IPCA",
    "faixa": "1-3",
-   "l": 0.02754772557239589,
+   "l": 0.0275510482824031,
    "n": 3,
    "agregado": true
   },
   {
    "indexador": "IPCA",
    "faixa": "3-5",
-   "l": 0.02899777134031334,
+   "l": 0.029001095440878318,
    "n": 17,
    "agregado": false
   },
   {
    "indexador": "IPCA",
    "faixa": "> 5",
-   "l": 0.02754772557239589,
+   "l": 0.0275510482824031,
    "n": 1,
    "agregado": true
   }
@@ -79,73 +79,78 @@
   {
    "indexador": "IPCA",
    "faixa": "todas",
-   "l": 0.0028769643816352565,
+   "l": 0.0028770542609852863,
    "n": 329,
    "agregado": false
   },
   {
    "indexador": "IPCA",
    "faixa": "< 1",
-   "l": 0.008506633813740939,
+   "l": 0.00851025851592167,
    "n": 8,
    "agregado": false
   },
   {
    "indexador": "IPCA",
    "faixa": "1-3",
-   "l": 0.0025585698263834765,
+   "l": 0.0025583461793434866,
    "n": 58,
    "agregado": false
   },
   {
    "indexador": "IPCA",
    "faixa": "3-5",
-   "l": 0.0017015829697779779,
+   "l": 0.0017016202017359613,
    "n": 81,
    "agregado": false
   },
   {
    "indexador": "IPCA",
    "faixa": "> 5",
-   "l": 0.003498124806443356,
+   "l": 0.003498490156449614,
    "n": 182,
    "agregado": false
   },
   {
    "indexador": "PRE",
    "faixa": "todas",
-   "l": 0.0008768851926466899,
+   "l": 0.0008771423180652587,
    "n": 16,
    "agregado": false
   },
   {
    "indexador": "PRE",
    "faixa": "1-3",
-   "l": 0.00041389001634758776,
+   "l": 0.00041471875956007056,
    "n": 6,
    "agregado": false
   },
   {
    "indexador": "PRE",
    "faixa": "3-5",
-   "l": 0.0010171310674712969,
+   "l": 0.0010171676182181698,
    "n": 10,
    "agregado": false
   }
  ],
  "no_limite": false,
+ "modo_qp": "congelado",
+ "spread_qp": {
+  "data_estimacao": "2026-12-15",
+  "origem": "última calibragem diária (calibragem_spread.json de 2026-12-15, 399 papéis de 110 emissores)"
+ },
  "metricas": {
   "n": 399,
   "emissores": 110,
-  "rmse_log": 0.4805375769443296,
-  "rmse_bps": 121.30318169109555,
-  "erro_abs_medio_bps": 61.50096886855961,
-  "spearman": 0.7049706400770664,
-  "spearman_entre": 0.7061425061425061,
-  "spearman_dentro": 0.48044005895766495
+  "rmse_log": 0.4805364924903872,
+  "rmse_bps": 121.28761473905483,
+  "erro_abs_medio_bps": 61.497985264677915,
+  "spearman": 0.7050154128319573,
+  "spearman_entre": 0.7067375966458536,
+  "spearman_dentro": 0.48035393353498873
  },
  "porte": {
-  "gamma": -0.24376187438677246,
+  "gamma": -0.24422751896070244,
   "media_lnE": 23.069237229232694
  },
  "comparacao_kappa": {
