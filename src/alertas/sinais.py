@@ -1,6 +1,7 @@
 """Sinais de alerta por tomador: PD interna contra EDF, eventos formais, spreads dos papéis e escore contábil.
 Régua comum: os cortes da escala mestra levam a EDF a rating_mercado e a PD interna a rating_equivalente_interno; gap_notches = mercado − equivalente (positivo = mercado pior).
 O gap relativo desconta a mediana do gap no setor dentro da carteira (ou da carteira), o que retira o viés PIT×TTC e o choque sistêmico.
+Ao lado dos graus, a razão EDF/PD interna dividida pela mediana do setor (em log) não satura no último grau. S2 e S6 disparam por uma ou outra medida, desde que o mercado esteja de fato pior (S2) ou melhor (S6) que a PD interna.
 S1 evento formal · S2 divergência de nível persistente · S3 deterioração sem reação · S4 spread implícito · S5 fundamentos · S6 divergência inversa (informativo)."""
 import json, os, re
 from dataclasses import dataclass, field, fields
@@ -19,7 +20,7 @@ ZONAS = ('distress', 'cinzenta', 'segura')       # zonas do Z″-EM, da pior par
 SEM_PERSISTENCIA = 'S2 sem persistência verificável'
 CATEGORIAS = {'pedido_rj': 'pedido de RJ', 'deferimento_rj': 'deferimento de RJ', 'plano_rj_aprovado_homologado': 'plano de RJ', 'encerramento_rj': 'encerramento de RJ', 'rec_extrajudicial': 'recuperação extrajudicial',
               'falencia': 'falência', 'pedido_falencia_credor': 'pedido de falência', 'chapter_11': 'Chapter 11', 'vencimento_antecipado': 'vencimento antecipado', 'inadimplemento': 'inadimplemento'}
-COLUNAS_SAIDA = ['cnpj', 'razao_social', 'casamento', 'setor', 'rating_interno', 'pd_interna_12m', 'rating_equivalente_interno', 'edf', 'rating_mercado', 'gap_notches', 'gap_setor', 'gap_relativo',
+COLUNAS_SAIDA = ['cnpj', 'razao_social', 'casamento', 'setor', 'rating_interno', 'pd_interna_12m', 'rating_equivalente_interno', 'edf', 'rating_mercado', 'gap_notches', 'gap_setor', 'gap_relativo', 'razao_edf_pd', 'razao_relativa',
                  'edf_variacao_janela', 'pd_implicita_spread', 'escore_atual', 'escore_anterior', 'sinais', 'severidade', 'motivos', 'ead_total', 'contexto_setor']
 
 def _vazio_papeis(): return pd.DataFrame(columns=['cnpj', 'cnpj_kmv', 'papel', 'degrau', 'indexador', 'incentivada', 'duration', 'spread_bps', 'lgd'])
@@ -143,13 +144,18 @@ def avalia(tomadores, base, params):
     equiv = np.array([indice_grau(p, esc) for p in T.pd_interna_12m], float)
     mercado = np.array([indice_grau(p, esc) if np.isfinite(p) else np.nan for p in edf], float)
     gap = mercado - equiv; gap_setor = _relativo(gap, chave); gap_setor[np.isnan(gap)] = np.nan; rel = gap - gap_setor
-    passados = []       # gap relativo de k meses antes (PD interna atual), k = 1 .. persistência − 1
+    pdi_int = T.pd_interna_12m.values.astype(float)
+    rz = edf / pdi_int; lr = np.log(rz); lr_setor = _relativo(lr, chave); lr_setor[np.isnan(lr)] = np.nan; rrel = np.exp(lr - lr_setor)     # medida contínua, não satura no último grau
+    passados = []       # (gap relativo, razão relativa, log da razão bruta) de k meses antes (PD interna atual), k = 1 .. persistência − 1
     for k in range(1, params['persistencia_meses']):
-        g = np.full(n, np.nan)
+        g, r = np.full(n, np.nan), np.full(n, np.nan)
         for i in np.flatnonzero(~np.isnan(edf)):
             v, _ = _observacao(series[K.cnpj_kmv.iloc[i]], db - pd.DateOffset(months=k))
-            if np.isfinite(v): g[i] = indice_grau(min(v * escala_pd[i], 1.0), esc) - equiv[i]
-        passados.append(g - _relativo(g, chave))
+            if np.isfinite(v): g[i] = indice_grau(min(v * escala_pd[i], 1.0), esc) - equiv[i]; r[i] = np.log(max(v * escala_pd[i], 1e-12) / pdi_int[i])
+        passados.append((g - _relativo(g, chave), np.exp(r - _relativo(r, chave)), r))
+    RD = params['razao_divergencia']
+    def acima(nv, rr, l_): return bool(l_ > 0 and (nv >= params['notches_divergencia'] or rr >= RD))      # S2: mercado pior, por graus ou pela razão
+    def abaixo(nv, rr, l_): return bool(l_ < 0 and (nv <= -params['notches_inversa'] or rr <= 1 / RD))   # S6: mercado melhor, idem
 
     def mediana(sk, d):
         """(mediana da EDF na data, 'setor' ou 'amostra')."""
@@ -175,11 +181,11 @@ def avalia(tomadores, base, params):
                 sinais.append('S1'); motivos.append(f'S1 evento formal ({txt}) sem default interno')
         # S2 e S6
         if ck:
-            niveis = f'mercado {graus[int(mercado[i])]} contra interno {graus[int(equiv[i])]}, gap de {int(gap[i]):+d} menos a mediana de {_n(gap_setor[i], 1)} da carteira ou do setor, gap relativo de {_n(rel[i], 1)}'
-            hist = [p[i] for p in passados]; verificavel = not any(np.isnan(hist))
-            if rel[i] >= params['notches_divergencia']:
+            niveis = f'mercado {graus[int(mercado[i])]} contra interno {graus[int(equiv[i])]}, gap de {int(gap[i]):+d} menos a mediana de {_n(gap_setor[i], 1)} da carteira ou do setor, gap relativo de {_n(rel[i], 1)}; EDF/PD interna de {_n(rz[i])}x contra a mediana de {_n(np.exp(lr_setor[i]))}x, razão relativa de {_n(rrel[i])}x'
+            hist = [(a[i], b[i], c_[i]) for a, b, c_ in passados]; verificavel = not any(np.isnan(h[2]) for h in hist)
+            if acima(rel[i], rrel[i], lr[i]):
                 if not verificavel: sinais.append('S2'); s2_ok = False; motivos.append(f'{SEM_PERSISTENCIA} ({niveis})')
-                elif all(h >= params['notches_divergencia'] for h in hist): sinais.append('S2'); motivos.append(f'S2 {niveis}, em {params["persistencia_meses"]} mês(es) seguidos')
+                elif all(acima(*h) for h in hist): sinais.append('S2'); motivos.append(f'S2 {niveis}, em {params["persistencia_meses"]} mês(es) seguidos')
         # S3
         variacao = np.nan
         if ck:
@@ -212,15 +218,15 @@ def avalia(tomadores, base, params):
                 sinais.append('S5'); motivos.append(f'S5 Z″-EM de {_n(anterior)} ({a.zona_altman_zem}, {a.data_balanco:%m/%Y}) para {_n(atual)} ({b.zona_altman_zem}, {b.data_balanco:%m/%Y})')
         # S6
         if ck:
-            hist = [p[i] for p in passados]
-            if rel[i] <= -params['notches_inversa'] and all(h <= -params['notches_inversa'] for h in hist):
+            hist = [(a[i], b[i], c_[i]) for a, b, c_ in passados]
+            if abaixo(rel[i], rrel[i], lr[i]) and all(abaixo(*h) for h in hist):
                 sinais.append('S6'); motivos.append(f'S6 {niveis}')
         rev = t.data_ultima_revisao_rating
         if sinais and pd.notna(rev) and rev < db - pd.DateOffset(months=params['meses_sem_revisao']): motivos.append(f'rating sem revisão desde {rev:%d/%m/%Y}')
         if casamento == 'nenhum': sem_casamento += 1
         linhas.append(dict(cnpj=c, razao_social=nome, casamento=casamento, setor=setor[i] or nomes_setor.get(sk, ''), rating_interno=t.rating_interno, pd_interna_12m=float(t.pd_interna_12m),
                            rating_equivalente_interno=graus[int(equiv[i])], edf=edf[i], rating_mercado=graus[int(mercado[i])] if np.isfinite(mercado[i]) else '', gap_notches=gap[i], gap_setor=gap_setor[i],
-                           gap_relativo=rel[i], edf_variacao_janela=variacao, pd_implicita_spread=pdi, escore_atual=atual, escore_anterior=anterior, sinais=';'.join(sinais),
+                           gap_relativo=rel[i], razao_edf_pd=rz[i], razao_relativa=rrel[i], edf_variacao_janela=variacao, pd_implicita_spread=pdi, escore_atual=atual, escore_anterior=anterior, sinais=';'.join(sinais),
                            severidade=severidade(sinais, s2_ok), motivos='; '.join(motivos), ead_total=float(t.ead_total), contexto_setor=contexto))
     if sem_casamento: avisos.append(f'{sem_casamento} tomador(es) sem casamento no mercado não recebem S2, S3, S4 nem S6; S1 e S5 dependem de evento ou balanço pelo CNPJ.')
     if nao_reacao: avisos.append(f'S3 não avaliado em {len(nao_reacao)} tomador(es) com EDF em alta, sem data de revisão nem rating anterior.')

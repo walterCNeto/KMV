@@ -1040,23 +1040,23 @@ def _al_calcula(dados, dt):
     return dict(R=R, C=C, P=P, resumo=resumo, par=par, avisos=avisos, simulada=simulada, data=B.data, xlsx=xlsx, erro_xlsx=erro)
 
 ROT_AL = {'cnpj': 'CNPJ', 'razao_social': 'Razão social', 'casamento': 'Casamento', 'setor': 'Setor', 'rating_interno': 'Rating interno', 'pd_interna_12m': 'PD interna', 'rating_equivalente_interno': 'Equivalente interno',
-          'edf': 'EDF', 'rating_mercado': 'Rating de mercado', 'gap_notches': 'Gap (graus)', 'gap_setor': 'Mediana do gap', 'gap_relativo': 'Gap relativo', 'edf_variacao_janela': 'EDF atual / início da janela',
+          'edf': 'EDF', 'rating_mercado': 'Rating de mercado', 'gap_notches': 'Gap (graus)', 'gap_setor': 'Mediana do gap', 'gap_relativo': 'Gap relativo', 'razao_edf_pd': 'EDF / PD interna', 'razao_relativa': 'Razão relativa ao setor', 'edf_variacao_janela': 'EDF atual / início da janela',
           'pd_implicita_spread': 'PD implícita no spread', 'escore_atual': 'Z″-EM atual', 'escore_anterior': 'Z″-EM anterior', 'sinais': 'Sinais', 'severidade': 'Severidade', 'motivos': 'Motivos', 'ead_total': 'EAD (R$)',
           'contexto_setor': 'EDF mediana do setor na janela'}
 ORDEM_AL = ['severidade', 'sinais', 'razao_social', 'ead_total', 'motivos', 'cnpj', 'casamento', 'setor', 'rating_interno', 'pd_interna_12m', 'rating_equivalente_interno', 'edf', 'rating_mercado', 'gap_notches',
-            'gap_setor', 'gap_relativo', 'edf_variacao_janela', 'pd_implicita_spread', 'escore_atual', 'escore_anterior', 'contexto_setor']
-FMT_AL = {'PD interna': '{:.2%}', 'EDF': '{:.2%}', 'PD implícita no spread': '{:.2%}', 'Gap (graus)': '{:+.0f}', 'Mediana do gap': '{:+.1f}', 'Gap relativo': '{:+.1f}', 'EDF atual / início da janela': '{:.2f}x',
+            'gap_setor', 'gap_relativo', 'razao_edf_pd', 'razao_relativa', 'edf_variacao_janela', 'pd_implicita_spread', 'escore_atual', 'escore_anterior', 'contexto_setor']
+FMT_AL = {'PD interna': '{:.2%}', 'EDF': '{:.2%}', 'PD implícita no spread': '{:.2%}', 'Gap (graus)': '{:+.0f}', 'Mediana do gap': '{:+.1f}', 'Gap relativo': '{:+.1f}', 'EDF / PD interna': '{:.2f}x', 'Razão relativa ao setor': '{:.2f}x', 'EDF atual / início da janela': '{:.2f}x',
           'Z″-EM atual': '{:.2f}', 'Z″-EM anterior': '{:.2f}', 'EAD (R$)': '{:,.0f}', 'EDF mediana do setor na janela': '{:+.0%}'}
 
 def _al_como_ler(par):
     st.markdown(f"""**O alerta não muda a PD, abre revisão.** A régua comum são os cortes da escala mestra, que levam a EDF ao rating de mercado e a PD interna ao equivalente interno. O gap é a distância em graus entre os dois (positivo quando o mercado está pior). O gap relativo desconta a mediana do gap no setor dentro da carteira (ou na carteira toda, com menos de {prov_pd.MIN_PARES} tomadores casados no setor), o que retira o viés PIT × TTC e o choque sistêmico.
 
 - **S1 evento formal.** RJ, RE, falência, vencimento antecipado ou não liquidação no SND do tomador ou da sua raiz de CNPJ, sem default interno.
-- **S2 divergência de nível.** Gap relativo de pelo menos {par['notches_divergencia']} graus em {par['persistencia_meses']} observações mensais seguidas. Sem histórico, aparece como "{al_sinais.SEM_PERSISTENCIA}" e conta como moderado.
+- **S2 divergência de nível.** Mercado pior que a PD interna, com gap relativo de pelo menos {par['notches_divergencia']} graus ou razão EDF/PD interna {fmt.num(par['razao_divergencia'])}x acima da mediana do setor (a razão não satura no último grau), em {par['persistencia_meses']} observações mensais seguidas. Sem histórico, aparece como "{al_sinais.SEM_PERSISTENCIA}" e conta como moderado.
 - **S3 deterioração sem reação.** EDF de pelo menos {fmt.num(par['razao_edf'])}x a de {par['janela_deterioracao_meses']} meses antes, já descontado o movimento do setor, com alta de ao menos {fmt.pct(par['alta_edf_pp'])}, e rating sem revisão desde antes da janela ou mantido.
 - **S4 spread implícito.** A PD implícita nos papéis do emissor fica mais de {par['folga_spread_notches']} grau acima do equivalente interno.
 - **S5 fundamentos.** Queda de pelo menos {par['queda_escore_faixas']} zona no Z″-EM (segura, cinzenta, distress) entre os dois últimos balanços.
-- **S6 divergência inversa (informativo).** Gap relativo de {-par['notches_inversa']} ou menos, persistente.
+- **S6 divergência inversa (informativo).** Mercado melhor que a PD interna, com gap relativo de {-par['notches_inversa']} ou menos ou razão relativa de 1/{fmt.num(par['razao_divergencia'])} ou menos, persistente.
 
 **Severidade.** Crítico com S1. Alto com S2 ou S3 junto de S4 ou S5. Moderado com qualquer um de S2 a S5 sem essa combinação. Informativo com apenas S6. Um S2 sem persistência verificável não eleva a severidade para alto.""")
 

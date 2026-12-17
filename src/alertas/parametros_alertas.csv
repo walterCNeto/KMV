@@ -1,5 +1,6 @@
 parametro,valor,descricao
 notches_divergencia,2,"Gap relativo mínimo, em graus da escala mestra, para o sinal S2"
+razao_divergencia,3.0,"S2 e S6, razão mínima entre a razão EDF/PD interna do tomador e a mediana do setor (S6 usa o inverso); não satura no último grau"
 persistencia_meses,2,"Observações mensais consecutivas exigidas em S2 e S6, contando a atual"
 janela_deterioracao_meses,3,"Janela, em meses, da deterioração da EDF (S3 e contexto do setor)"
 razao_edf,2.0,"S3, razão mínima entre a EDF atual e a do início da janela corrigida pela mediana do setor"

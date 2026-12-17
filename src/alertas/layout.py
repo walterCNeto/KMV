@@ -23,7 +23,7 @@ NOMES = [c[0] for c in COLUNAS]
 OBRIGATORIAS = [c[0] for c in COLUNAS if c[2]]
 ARQ_PARAMS = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'parametros_alertas.csv')
 _INTEIROS = ('notches_divergencia', 'persistencia_meses', 'janela_deterioracao_meses', 'meses_sem_revisao', 'folga_spread_notches', 'queda_escore_faixas', 'notches_inversa')
-_REAIS = ('razao_edf', 'alta_edf_pp')
+_REAIS = ('razao_edf', 'alta_edf_pp', 'razao_divergencia')
 
 def parametros_df(): return pd.read_csv(ARQ_PARAMS, dtype=str)
 
@@ -37,6 +37,7 @@ def carrega_params(df=None):
     P = {k: float(v[k].replace(',', '.')) for k in (*_INTEIROS, *_REAIS)}
     ruim = [k for k, x in P.items() if not np.isfinite(x) or x < 0] + [k for k in _INTEIROS if P[k] != round(P[k])]
     ruim += [k for k in ('persistencia_meses', 'janela_deterioracao_meses') if P[k] < 1]
+    ruim += ['razao_divergencia'] if P['razao_divergencia'] <= 1 else []
     if ruim: raise ValueError(f'parâmetros inválidos ({", ".join(sorted(set(ruim)))})')
     for k in _INTEIROS: P[k] = int(P[k])
     P['criterios_spread'] = tuple(x.strip().replace('.0', '') for x in v['criterios_spread'].split(',') if x.strip())

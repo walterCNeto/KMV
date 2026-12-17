@@ -59,7 +59,8 @@ def test_template_roundtrip():
     df, _ = layout.valida(pd.read_excel(X, sheet_name='Tomadores', dtype=object), DB)
     assert len(df) == 10 and df.em_default_interno.sum() == 1
     assert layout.carrega_params(pd.read_excel(X, sheet_name='Parametros')) == PAR
-    assert PAR['criterios_spread'] == ('1', '2', '2b', '3') and PAR['razao_edf'] == 2.0
+    assert PAR['criterios_spread'] == ('1', '2', '2b', '3') and PAR['razao_edf'] == 2.0 and PAR['razao_divergencia'] == 3.0
+    with pytest.raises(ValueError, match='razao_divergencia'): layout.carrega_params(layout.parametros_df().assign(valor=lambda d: d.valor.where(d.parametro != 'razao_divergencia', '1')))
 
 # ---------------------------------------------------------------- sinais
 def test_s1_evento_formal():
@@ -118,6 +119,20 @@ def test_s6_divergencia_inversa():
     assert codigos(x) == {'S6'} and x.severidade == 'informativo'
     assert codigos(roda(mundo(PD['G3']), carteira(PD['G4']))[0]) == set()
     assert codigos(roda(mundo(PD['G2'], antes={}), carteira(PD['G4']))[0]) == set()        # sem persistência, não dispara
+
+def test_s2_nao_satura_no_ultimo_grau():
+    """PD interna e EDF no mesmo último grau: a razão contínua dispara S2; razão abaixo do limiar não."""
+    x = roda(mundo(0.25), carteira(0.04))[0]
+    assert x.gap_notches == 0 and x.razao_edf_pd == pytest.approx(6.25) and codigos(x) == {'S2'}
+    assert codigos(roda(mundo(0.10), carteira(0.04))[0]) == set()                                       # 2,5x
+    assert codigos(roda(mundo(0.25, antes={1: 0.05, 3: 0.05}), carteira(0.04))[0]) == set()             # não persistiu
+
+def test_s6_exige_mercado_melhor():
+    """Setor 2 graus pior no mercado e o tomador no mesmo grau: relativo ao setor parece inverso, mas o mercado não está melhor, então não há S6."""
+    x = roda(mundo(PD['G4']), carteira(PD['G4'], pd_pares=PD['G2']))[0]
+    assert x.gap_relativo == -2 and x.razao_edf_pd == pytest.approx(1) and codigos(x) == set()
+    y = roda(mundo(0.04), carteira(0.30))[0]                                                             # os dois em G7, mercado muito melhor
+    assert y.gap_notches == 0 and codigos(y) == {'S6'}
 
 def test_severidade():
     s = sinais.severidade
