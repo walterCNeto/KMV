@@ -228,7 +228,7 @@ _TEORIA = [
     ('Do spread à probabilidade real de default',
      'Nos modelos de forma reduzida, o spread de um título com risco de crédito é aproximadamente o produto da intensidade de default neutra ao risco pela perda dado o default (Duffie e Singleton, 1999). A probabilidade assim extraída embute o prêmio pelo risco e costuma superar em muito a frequência histórica (Hull, Predescu e White, 2005). Por isso o sinal S4 desconta do spread o prêmio ℓ, divide o restante pela perda dado o default e converte a probabilidade neutra ao risco Q na probabilidade real P = N((N⁻¹(Q) − α)/β), com α e β da calibragem vigente.'),
     ('Aumento significativo do risco de crédito e informação prospectiva',
-     'A IFRS 9, na seção 5.5, adota a perda esperada e exige identificar o aumento significativo do risco de crédito desde o reconhecimento inicial (SICR), com informação razoável e sustentável, inclusive prospectiva, na qual indicadores externos de mercado têm lugar. No Brasil, a Resolução CMN 4.966/2021 introduziu essa abordagem para as instituições financeiras, e a Resolução BCB 352/2023 detalhou procedimentos. Os sinais deste relatório são informação de mercado que pode apoiar essa avaliação, sem classificar o estágio por si.'),
+     'A IFRS 9, na seção 5.5, adota a perda esperada e exige identificar o aumento significativo do risco de crédito desde o reconhecimento inicial (SICR), com informação razoável e sustentável, inclusive prospectiva. Entre os exemplos de informação relevante, o parágrafo B5.5.17 lista indicadores externos de mercado, como spreads de crédito e preços de ações do devedor. No Brasil, a Resolução CMN 4.966/2021 introduziu essa abordagem para as instituições financeiras, e a Resolução BCB 352/2023 detalhou procedimentos. Os sinais deste relatório são informação de mercado que pode apoiar essa avaliação, sem classificar o estágio por si.'),
     ('O alerta como gatilho de revisão',
      'O alerta não substitui o rating nem altera a PD. Funciona como um controle de segunda linha, que confronta o modelo interno com uma referência externa e seleciona os tomadores a revisar, com registro da conclusão. O BCBS (2005) trata a comparação com fontes externas (benchmarking) como um dos instrumentos de validação de sistemas internos de rating, ao lado dos testes com a própria experiência de default.'),
 ]
@@ -241,7 +241,7 @@ _REFERENCIAS = [
     'Crosbie, P.; Bohn, J. (2003). <i>Modeling default risk</i>. San Francisco, Moody\'s KMV.',
     'Duffie, D.; Singleton, K. J. (1999). Modeling term structures of defaultable bonds. <i>Review of Financial Studies</i>, 12(4), 687–720.',
     'Hull, J.; Predescu, M.; White, A. (2005). Bond prices, default probabilities and risk premiums. <i>Journal of Credit Risk</i>, 1(2), 53–60.',
-    'IASB, International Accounting Standards Board. <i>IFRS 9 Financial Instruments</i>, seção 5.5.',
+    'IASB, International Accounting Standards Board. <i>IFRS 9 Financial Instruments</i>, seção 5.5 e parágrafo B5.5.17.',
     'Kealhofer, S. (2003). Quantifying credit risk I: default prediction. <i>Financial Analysts Journal</i>, 59(1), 30–44.',
     'Löffler, G.; Posch, P. N. (2011). <i>Credit risk modeling using Excel and VBA</i>. 2. ed. Chichester, Wiley.',
     'Merton, R. C. (1974). On the pricing of corporate debt: the risk structure of interest rates. <i>Journal of Finance</i>, 29(2), 449–470.',
