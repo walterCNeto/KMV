@@ -185,7 +185,7 @@ def _secao_sinais(R):
 def _secao_concordancia(C, P, resumo):
     F = [CondPageBreak(150 * mm), _p('5 Concordância entre o rating interno e o de mercado', H1)]
     if not resumo['tomadores']: return F + [_p('Nenhum tomador tem rating de mercado.')]
-    L = [['Na diagonal (mesmo grau)', _pct(resumo['diagonal'])], ['A 2 graus ou mais, em qualquer direção', _pct(resumo['dois_ou_mais'])], ['Mercado pior que o interno', _pct(resumo['mercado_pior'])],
+    L = [['Na diagonal (mesmo rating)', _pct(resumo['diagonal'])], ['A 2 notches ou mais, em qualquer direção', _pct(resumo['dois_ou_mais'])], ['Mercado pior que o interno', _pct(resumo['mercado_pior'])],
          ['Mercado melhor que o interno', _pct(resumo['mercado_melhor'])], ['Assimetria (pior menos melhor)', _pct(resumo['assimetria'])]]
     return F + [_p(f'{resumo["tomadores"]} tomadores têm rating de mercado. Os números das células são contagens e o tom é a fração da linha.'), _heatmap(C, P), Spacer(1, 3 * mm),
                 _tabela(['Medida', 'Valor'], L, [90 * mm, 30 * mm], direita=(1,))]

@@ -1044,12 +1044,12 @@ def _al_calcula(dados, dt, envio=None):
     return dict(R=R, C=C, P=P, resumo=resumo, par=par, avisos=avisos, simulada=simulada, data=B.data, xlsx=xlsx, erro_xlsx=erro, pdf=pdf, erro_pdf=erro_pdf, gerado=gerado)
 
 ROT_AL = {'cnpj': 'CNPJ', 'razao_social': 'Razão social', 'casamento': 'Casamento', 'setor': 'Setor', 'rating_interno': 'Rating interno', 'pd_interna_12m': 'PD interna', 'rating_equivalente_interno': 'Equivalente interno',
-          'edf': 'EDF', 'rating_mercado': 'Rating de mercado', 'gap_notches': 'Gap (graus)', 'gap_setor': 'Mediana do gap', 'gap_relativo': 'Gap relativo', 'razao_edf_pd': 'EDF / PD interna', 'razao_relativa': 'Razão relativa ao setor', 'edf_variacao_janela': 'EDF atual / início da janela',
+          'edf': 'EDF', 'rating_mercado': 'Rating de mercado', 'gap_notches': 'Gap (notches)', 'gap_setor': 'Mediana do gap', 'gap_relativo': 'Gap relativo', 'razao_edf_pd': 'EDF / PD interna', 'razao_relativa': 'Razão relativa ao setor', 'edf_variacao_janela': 'EDF atual / início da janela',
           'pd_implicita_spread': 'PD implícita no spread', 'escore_atual': 'Z″-EM atual', 'escore_anterior': 'Z″-EM anterior', 'sinais': 'Sinais', 'severidade': 'Severidade', 'motivos': 'Motivos', 'ead_total': 'EAD (R$)',
           'contexto_setor': 'EDF mediana do setor na janela'}
 ORDEM_AL = ['severidade', 'sinais', 'razao_social', 'ead_total', 'motivos', 'cnpj', 'casamento', 'setor', 'rating_interno', 'pd_interna_12m', 'rating_equivalente_interno', 'edf', 'rating_mercado', 'gap_notches',
             'gap_setor', 'gap_relativo', 'razao_edf_pd', 'razao_relativa', 'edf_variacao_janela', 'pd_implicita_spread', 'escore_atual', 'escore_anterior', 'contexto_setor']
-FMT_AL = {'PD interna': '{:.2%}', 'EDF': '{:.2%}', 'PD implícita no spread': '{:.2%}', 'Gap (graus)': '{:+.0f}', 'Mediana do gap': '{:+.1f}', 'Gap relativo': '{:+.1f}', 'EDF / PD interna': '{:.2f}x', 'Razão relativa ao setor': '{:.2f}x', 'EDF atual / início da janela': '{:.2f}x',
+FMT_AL = {'PD interna': '{:.2%}', 'EDF': '{:.2%}', 'PD implícita no spread': '{:.2%}', 'Gap (notches)': '{:+.0f}', 'Mediana do gap': '{:+.1f}', 'Gap relativo': '{:+.1f}', 'EDF / PD interna': '{:.2f}x', 'Razão relativa ao setor': '{:.2f}x', 'EDF atual / início da janela': '{:.2f}x',
           'Z″-EM atual': '{:.2f}', 'Z″-EM anterior': '{:.2f}', 'EAD (R$)': '{:,.0f}', 'EDF mediana do setor na janela': '{:+.0%}'}
 
 def _al_como_ler(par): st.markdown(al_metodo.markdown_app(par))   # texto em src/alertas/metodo.py, o mesmo do PDF
@@ -1095,7 +1095,7 @@ with tabs[12]:
                 rs, C_, P_ = A_['resumo'], A_['C'], A_['P']
                 if rs['tomadores'] == 0: st.info('Nenhum tomador tem rating de mercado.')
                 else:
-                    cartoes([('Na diagonal', fmt.pct(rs['diagonal']), 'mesmo grau'), ('A 2 graus ou mais', fmt.pct(rs['dois_ou_mais']), 'em qualquer direção'),
+                    cartoes([('Na diagonal', fmt.pct(rs['diagonal']), 'mesmo rating'), ('A 2 notches ou mais', fmt.pct(rs['dois_ou_mais']), 'em qualquer direção'),
                              ('Assimetria', fmt.pct(rs['assimetria']), f'mercado pior {fmt.pct(rs["mercado_pior"])} menos mercado melhor {fmt.pct(rs["mercado_melhor"])}')], 3)
                     fig = go.Figure(go.Heatmap(z=P_.values, x=list(C_.columns), y=list(C_.index), colorscale='Blues', zmin=0, zmax=1, customdata=C_.values, texttemplate='%{customdata}',
                                                hovertemplate='interno %{y}, mercado %{x}<br>%{customdata} tomador(es), %{z:.0%} da linha<extra></extra>', colorbar=dict(title='% da linha', tickformat='.0%')))

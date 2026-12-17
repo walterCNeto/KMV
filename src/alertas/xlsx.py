@@ -17,7 +17,7 @@ def exporta(resultado, concordancia, resumo, params, hash_entrada, data_base='',
          ('SHA-256 do arquivo enviado', hash_entrada), ('Data-base do mercado', data_base), ('Tomadores', len(resultado)), ('EAD total (R$)', float(resultado.ead_total.sum())), ('EAD em alerta (R$, sem os informativos)', float(A[A.severidade != 'informativo'].ead_total.sum()))]
     L += [(f'Severidade {s}', int((resultado.severidade == s).sum())) for s in SEVERIDADES]
     L += [(f'{k} {NOMES_SINAIS[k]}', int(resultado.sinais.str.split(';').map(lambda x: k in x).sum())) for k in CODIGOS]
-    L += [(f'Concordância, {r}', resumo[k]) for k, r in (('tomadores', 'tomadores com rating de mercado'), ('diagonal', 'fração na diagonal'), ('dois_ou_mais', 'fração a 2 graus ou mais'), ('assimetria', 'assimetria (mercado pior menos mercado melhor)'))]
+    L += [(f'Concordância, {r}', resumo[k]) for k, r in (('tomadores', 'tomadores com rating de mercado'), ('diagonal', 'fração na diagonal'), ('dois_ou_mais', 'fração a 2 notches ou mais'), ('assimetria', 'assimetria (mercado pior menos mercado melhor)'))]
     L += [('Nota', a) for a in avisos]
     bio = io.BytesIO()
     with pd.ExcelWriter(bio, engine='xlsxwriter', engine_kwargs=dict(options=dict(in_memory=True, strings_to_formulas=False, strings_to_urls=False))) as xw:

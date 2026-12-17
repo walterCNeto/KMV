@@ -1,7 +1,7 @@
 """Sinais de alerta por tomador: PD interna contra EDF, eventos formais, spreads dos papéis e escore contábil.
-Régua comum: os cortes da escala mestra levam a EDF a rating_mercado e a PD interna a rating_equivalente_interno; gap_notches = mercado − equivalente (positivo = mercado pior).
+Régua comum: os cortes da escala de rating levam a EDF a rating_mercado e a PD interna a rating_equivalente_interno; gap_notches = mercado − equivalente (positivo = mercado pior).
 O gap relativo desconta a mediana do gap no setor dentro da carteira (ou da carteira), o que retira o viés PIT×TTC e o choque sistêmico.
-Ao lado dos graus, a razão EDF/PD interna dividida pela mediana do setor (em log) não satura no último grau. S2 e S6 disparam por uma ou outra medida, desde que o mercado esteja de fato pior (S2) ou melhor (S6) que a PD interna.
+Ao lado dos notches, a razão EDF/PD interna dividida pela mediana do setor (em log) não satura no último rating. S2 e S6 disparam por uma ou outra medida, desde que o mercado esteja de fato pior (S2) ou melhor (S6) que a PD interna.
 S1 evento formal · S2 divergência de nível persistente · S3 deterioração sem reação · S4 spread implícito · S5 fundamentos · S6 divergência inversa (informativo)."""
 import json, os, re
 from dataclasses import dataclass, field, fields
@@ -71,7 +71,7 @@ def _pct(x): return f'{_n(100 * x, 2)}%'
 
 # ------------------------------------------------------------------ insumos por tomador
 def indice_grau(p, escala):
-    """Índice (0 = melhor) do grau da escala mestra em que a PD cai."""
+    """Índice (0 = melhor) do rating da escala de rating em que a PD cai."""
     return list(escala.grau).index(migracao.edf_para_grau(np.array([float(p)]), escala)[0])
 
 def _observacao(serie, alvo):
@@ -145,7 +145,7 @@ def avalia(tomadores, base, params):
     mercado = np.array([indice_grau(p, esc) if np.isfinite(p) else np.nan for p in edf], float)
     gap = mercado - equiv; gap_setor = _relativo(gap, chave); gap_setor[np.isnan(gap)] = np.nan; rel = gap - gap_setor
     pdi_int = T.pd_interna_12m.values.astype(float)
-    rz = edf / pdi_int; lr = np.log(rz); lr_setor = _relativo(lr, chave); lr_setor[np.isnan(lr)] = np.nan; rrel = np.exp(lr - lr_setor)     # medida contínua, não satura no último grau
+    rz = edf / pdi_int; lr = np.log(rz); lr_setor = _relativo(lr, chave); lr_setor[np.isnan(lr)] = np.nan; rrel = np.exp(lr - lr_setor)     # medida contínua, não satura no último rating
     passados = []       # (gap relativo, razão relativa, log da razão bruta) de k meses antes (PD interna atual), k = 1 .. persistência − 1
     for k in range(1, params['persistencia_meses']):
         g, r = np.full(n, np.nan), np.full(n, np.nan)
@@ -154,7 +154,7 @@ def avalia(tomadores, base, params):
             if np.isfinite(v): g[i] = indice_grau(min(v * escala_pd[i], 1.0), esc) - equiv[i]; r[i] = np.log(max(v * escala_pd[i], 1e-12) / pdi_int[i])
         passados.append((g - _relativo(g, chave), np.exp(r - _relativo(r, chave)), r))
     RD = params['razao_divergencia']
-    def acima(nv, rr, l_): return bool(l_ > 0 and (nv >= params['notches_divergencia'] or rr >= RD))      # S2: mercado pior, por graus ou pela razão
+    def acima(nv, rr, l_): return bool(l_ > 0 and (nv >= params['notches_divergencia'] or rr >= RD))      # S2: mercado pior, por notches ou pela razão
     def abaixo(nv, rr, l_): return bool(l_ < 0 and (nv <= -params['notches_inversa'] or rr <= 1 / RD))   # S6: mercado melhor, idem
 
     def mediana(sk, d):
