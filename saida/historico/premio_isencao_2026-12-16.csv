@@ -1,0 +1,11 @@
+grupo,setor,faixa_duration,nivel,n_isento,n_tributado,premio_bruto_bps,premio_bps,bruto_positivo,valido
+DI,todos,2 a 4,grupo e faixa de duration,56,321,97.1889793503565,0.0,True,True
+DI,todos,4 a 7,grupo e faixa de duration,13,56,-87.78042531185474,0.0,False,False
+DI,todos,até 2,grupo e faixa de duration,58,204,-23.85670169551775,-23.85670169551775,False,True
+IPCA,todos,2 a 4,grupo e faixa de duration,220,19,-323.80689697563025,0.0,False,False
+IPCA,todos,4 a 7,grupo e faixa de duration,303,5,-109.77947533023392,0.0,False,False
+IPCA,todos,até 2,grupo e faixa de duration,113,2,-105.77880097668442,0.0,False,False
+IPCA,todos,mais de 7,grupo e faixa de duration,119,1,-327.8447644918869,0.0,False,False
+PRE,todos,2 a 4,grupo e faixa de duration,38,0,,0.0,False,False
+PRE,todos,4 a 7,grupo e faixa de duration,13,0,,0.0,False,False
+PRE,todos,até 2,grupo e faixa de duration,5,0,,0.0,False,False

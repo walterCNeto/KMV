@@ -1,0 +1,363 @@
+classe,amostra,corte,faixa,metodo,n,mediana_abs_bp,p90_abs_bp
+isento,cobertura própria,total,todos,(a) mesmo emissor,634,9.810783546914386,82.13847775760343
+isento,cobertura própria,total,todos,(b) comparáveis sem filtro,396,25.48134698798554,177.69591369739115
+isento,cobertura própria,total,todos,(b) comparáveis com filtro,334,20.34955028817121,125.29544796113412
+isento,cobertura própria,total,todos,(c) modelo,517,28.017156811490477,184.93881887432164
+isento,cobertura própria,total,todos,(4) combinação b + c,517,28.911967831220053,177.74188302011663
+isento,cobertura própria,total,todos,(6) curva de spread,834,47.787790773271254,321.45792520767867
+isento,cobertura própria,total,todos,"(6) curva, sem o próprio emissor",834,52.942049000588185,333.3737637424774
+isento,cobertura própria,total,todos,hierarquia a partir do degrau 3,834,15.636620757091269,137.19142999278927
+isento,cobertura própria,degrau,3,(a) mesmo emissor,634,9.810783546914386,82.13847775760343
+isento,cobertura própria,degrau,3,(b) comparáveis sem filtro,345,23.978806953672816,142.87167823337006
+isento,cobertura própria,degrau,3,(b) comparáveis com filtro,292,18.88198823294218,95.97794275543137
+isento,cobertura própria,degrau,3,(c) modelo,444,26.013277178550766,146.82278464945725
+isento,cobertura própria,degrau,3,(4) combinação b + c,444,25.72541122083807,151.34886581015007
+isento,cobertura própria,degrau,3,(6) curva de spread,634,38.54105132169356,315.57291792862435
+isento,cobertura própria,degrau,3,"(6) curva, sem o próprio emissor",634,42.02918395253603,332.23539958537975
+isento,cobertura própria,degrau,3,hierarquia a partir do degrau 3,634,9.810783546914386,82.13847775760343
+isento,cobertura própria,degrau,4,(b) comparáveis sem filtro,41,44.323114220199386,244.31148675597703
+isento,cobertura própria,degrau,4,(b) comparáveis com filtro,42,60.51288656629849,271.99231306493476
+isento,cobertura própria,degrau,4,(c) modelo,42,35.525153915180205,260.85330548175534
+isento,cobertura própria,degrau,4,(4) combinação b + c,42,51.30515740700699,250.7444078478868
+isento,cobertura própria,degrau,4,(6) curva de spread,42,55.35918899609071,209.6397394500729
+isento,cobertura própria,degrau,4,"(6) curva, sem o próprio emissor",42,55.35918899609071,209.6397394500729
+isento,cobertura própria,degrau,4,hierarquia a partir do degrau 3,42,51.30515740700699,250.7444078478868
+isento,cobertura própria,degrau,5,(b) comparáveis sem filtro,10,48.4842834694521,146.66034993593797
+isento,cobertura própria,degrau,5,(c) modelo,31,84.33011538469184,241.84329185169213
+isento,cobertura própria,degrau,5,(4) combinação b + c,31,84.33011538469184,241.84329185169213
+isento,cobertura própria,degrau,5,(6) curva de spread,31,127.53628707925185,274.51384982569317
+isento,cobertura própria,degrau,5,"(6) curva, sem o próprio emissor",31,127.53628707925185,274.51384982569317
+isento,cobertura própria,degrau,5,hierarquia a partir do degrau 3,31,84.33011538469184,241.84329185169213
+isento,cobertura própria,degrau,6,(6) curva de spread,127,73.43282058742635,391.6156100503233
+isento,cobertura própria,degrau,6,"(6) curva, sem o próprio emissor",127,73.43282058742635,392.59557339960486
+isento,cobertura própria,degrau,6,hierarquia a partir do degrau 3,127,73.43282058742635,391.6156100503233
+isento,cobertura própria,papéis do emissor,1,(b) comparáveis sem filtro,33,28.865210412603034,154.0570963974881
+isento,cobertura própria,papéis do emissor,1,(b) comparáveis com filtro,27,22.639314336778682,141.28857400935325
+isento,cobertura própria,papéis do emissor,1,(c) modelo,34,35.525153915180205,165.77759328188782
+isento,cobertura própria,papéis do emissor,1,(4) combinação b + c,34,44.01889471163409,165.77759328188782
+isento,cobertura própria,papéis do emissor,1,(6) curva de spread,123,57.63299798813898,182.66202665716295
+isento,cobertura própria,papéis do emissor,1,"(6) curva, sem o próprio emissor",123,57.63299798813898,182.66202665716295
+isento,cobertura própria,papéis do emissor,1,hierarquia a partir do degrau 3,123,59.99599854365552,192.59622350047314
+isento,cobertura própria,papéis do emissor,2-3,(a) mesmo emissor,92,17.702069875862307,91.11484210201765
+isento,cobertura própria,papéis do emissor,2-3,(b) comparáveis sem filtro,44,45.50757217504476,187.060978628036
+isento,cobertura própria,papéis do emissor,2-3,(b) comparáveis com filtro,33,30.31276600073629,298.7460000000001
+isento,cobertura própria,papéis do emissor,2-3,(c) modelo,55,59.03192878868889,258.43438861253844
+isento,cobertura própria,papéis do emissor,2-3,(4) combinação b + c,55,52.02716512180066,258.43438861253844
+isento,cobertura própria,papéis do emissor,2-3,(6) curva de spread,131,85.44815961585294,421.3615707106288
+isento,cobertura própria,papéis do emissor,2-3,"(6) curva, sem o próprio emissor",131,85.44815961585294,421.5286200037549
+isento,cobertura própria,papéis do emissor,2-3,hierarquia a partir do degrau 3,131,37.606914046421906,290.46119200575805
+isento,cobertura própria,papéis do emissor,4-6,(a) mesmo emissor,102,15.868515666496949,130.35836672107573
+isento,cobertura própria,papéis do emissor,4-6,(b) comparáveis sem filtro,52,22.233296255451677,141.73741595786854
+isento,cobertura própria,papéis do emissor,4-6,(b) comparáveis com filtro,45,31.05841870037596,135.80294696260455
+isento,cobertura própria,papéis do emissor,4-6,(c) modelo,65,30.924479439454934,134.0176569594881
+isento,cobertura própria,papéis do emissor,4-6,(4) combinação b + c,65,29.528592771197722,112.16128126110044
+isento,cobertura própria,papéis do emissor,4-6,(6) curva de spread,118,62.59775001772417,493.63569917152864
+isento,cobertura própria,papéis do emissor,4-6,"(6) curva, sem o próprio emissor",118,62.73929868978357,494.50455009446466
+isento,cobertura própria,papéis do emissor,4-6,hierarquia a partir do degrau 3,118,23.201708851554745,188.2586938118645
+isento,cobertura própria,papéis do emissor,7+,(a) mesmo emissor,440,7.530690486334215,68.0129800024101
+isento,cobertura própria,papéis do emissor,7+,(b) comparáveis sem filtro,267,23.288444109148543,180.09848717904967
+isento,cobertura própria,papéis do emissor,7+,(b) comparáveis com filtro,229,18.583922928909757,94.99461225828365
+isento,cobertura própria,papéis do emissor,7+,(c) modelo,363,25.461012972599235,170.57833278296215
+isento,cobertura própria,papéis do emissor,7+,(4) combinação b + c,363,25.277516033827737,190.44416008360665
+isento,cobertura própria,papéis do emissor,7+,(6) curva de spread,462,35.67565941495814,307.97677918660423
+isento,cobertura própria,papéis do emissor,7+,"(6) curva, sem o próprio emissor",462,40.597250963494304,328.7470694220534
+isento,cobertura própria,papéis do emissor,7+,hierarquia a partir do degrau 3,462,8.279929165920917,81.87756731510495
+isento,cobertura própria,valor de mercado,1º tercil (menor),(a) mesmo emissor,65,24.108575507364435,250.10400000000007
+isento,cobertura própria,valor de mercado,1º tercil (menor),(b) comparáveis sem filtro,62,132.58267101717956,430.3911421945234
+isento,cobertura própria,valor de mercado,1º tercil (menor),(b) comparáveis com filtro,35,133.79000000000002,521.9707613310375
+isento,cobertura própria,valor de mercado,1º tercil (menor),(c) modelo,83,122.50420909297301,513.446069812424
+isento,cobertura própria,valor de mercado,1º tercil (menor),(4) combinação b + c,83,105.18733687558046,513.446069812424
+isento,cobertura própria,valor de mercado,1º tercil (menor),(6) curva de spread,83,89.45759825122624,537.2369578810009
+isento,cobertura própria,valor de mercado,1º tercil (menor),"(6) curva, sem o próprio emissor",83,165.2619312055092,545.7509933799466
+isento,cobertura própria,valor de mercado,1º tercil (menor),hierarquia a partir do degrau 3,83,33.24581523113102,359.2492788794244
+isento,cobertura própria,valor de mercado,2º tercil,(a) mesmo emissor,119,8.218657681939858,56.44090510055316
+isento,cobertura própria,valor de mercado,2º tercil,(b) comparáveis sem filtro,74,22.985278252015682,129.0548810151021
+isento,cobertura própria,valor de mercado,2º tercil,(b) comparáveis com filtro,69,30.14701461137136,105.2029831076187
+isento,cobertura própria,valor de mercado,2º tercil,(c) modelo,132,28.4236763685775,105.29923809194948
+isento,cobertura própria,valor de mercado,2º tercil,(4) combinação b + c,132,31.388696466170607,114.57220515118043
+isento,cobertura própria,valor de mercado,2º tercil,(6) curva de spread,132,28.764501640172014,176.95392385011706
+isento,cobertura própria,valor de mercado,2º tercil,"(6) curva, sem o próprio emissor",132,37.6892204801531,187.1231564667733
+isento,cobertura própria,valor de mercado,2º tercil,hierarquia a partir do degrau 3,132,9.451404524979125,77.91472689688679
+isento,cobertura própria,valor de mercado,3º tercil (maior),(a) mesmo emissor,113,8.03379222585221,36.373443803285916
+isento,cobertura própria,valor de mercado,3º tercil (maior),(b) comparáveis sem filtro,82,37.39433711722029,122.77025126964324
+isento,cobertura própria,valor de mercado,3º tercil (maior),(b) comparáveis com filtro,66,38.549326014652436,97.65196668681253
+isento,cobertura própria,valor de mercado,3º tercil (maior),(c) modelo,116,27.733630085718133,78.50562720050127
+isento,cobertura própria,valor de mercado,3º tercil (maior),(4) combinação b + c,116,35.24886135160072,82.89394457265558
+isento,cobertura própria,valor de mercado,3º tercil (maior),(6) curva de spread,116,43.2514612127233,114.22417326602455
+isento,cobertura própria,valor de mercado,3º tercil (maior),"(6) curva, sem o próprio emissor",116,42.26326057787388,115.9455466205782
+isento,cobertura própria,valor de mercado,3º tercil (maior),hierarquia a partir do degrau 3,116,8.03509470941901,39.61843456173503
+isento,cobertura própria,valor de mercado,sem ações,(a) mesmo emissor,337,10.004451568796924,86.43556295715737
+isento,cobertura própria,valor de mercado,sem ações,(b) comparáveis sem filtro,178,16.22471261490344,60.49236109395376
+isento,cobertura própria,valor de mercado,sem ações,(b) comparáveis com filtro,164,10.777467057395128,62.85701590790818
+isento,cobertura própria,valor de mercado,sem ações,(c) modelo,186,17.86851906450903,93.85259953463675
+isento,cobertura própria,valor de mercado,sem ações,(4) combinação b + c,186,17.634346696728365,86.43629929302062
+isento,cobertura própria,valor de mercado,sem ações,(6) curva de spread,503,50.976660158421495,370.7047657479903
+isento,cobertura própria,valor de mercado,sem ações,"(6) curva, sem o próprio emissor",503,53.609556669538264,371.1650596322516
+isento,cobertura própria,valor de mercado,sem ações,hierarquia a partir do degrau 3,503,21.595857938663272,145.55536521055063
+isento,comum (b com filtro e c),total,todos,(a) mesmo emissor,292,6.036682910592496,43.73672431383203
+isento,comum (b com filtro e c),total,todos,(b) comparáveis sem filtro,324,21.19283121254645,133.02957411435543
+isento,comum (b com filtro e c),total,todos,(b) comparáveis com filtro,334,20.34955028817121,125.29544796113412
+isento,comum (b com filtro e c),total,todos,(c) modelo,334,20.78004028580974,102.02167750955479
+isento,comum (b com filtro e c),total,todos,(4) combinação b + c,334,20.150963017583457,96.96133751727953
+isento,comum (b com filtro e c),total,todos,(6) curva de spread,334,17.66324341829112,122.52002726390909
+isento,comum (b com filtro e c),total,todos,"(6) curva, sem o próprio emissor",334,23.55137055178978,122.09478456469894
+isento,comum (b com filtro e c),total,todos,hierarquia a partir do degrau 3,334,7.228421801863204,66.54835766604066
+isento,comum (b com filtro e c),degrau,3,(a) mesmo emissor,292,6.036682910592496,43.73672431383203
+isento,comum (b com filtro e c),degrau,3,(b) comparáveis sem filtro,283,20.464453021646904,102.91198953212448
+isento,comum (b com filtro e c),degrau,3,(b) comparáveis com filtro,292,18.88198823294218,95.97794275543137
+isento,comum (b com filtro e c),degrau,3,(c) modelo,292,19.015663979243328,85.69030619475865
+isento,comum (b com filtro e c),degrau,3,(4) combinação b + c,292,18.240475429388866,81.84236840797729
+isento,comum (b com filtro e c),degrau,3,(6) curva de spread,292,14.923730467203871,97.56312540602104
+isento,comum (b com filtro e c),degrau,3,"(6) curva, sem o próprio emissor",292,20.57602811796056,97.57271947612983
+isento,comum (b com filtro e c),degrau,3,hierarquia a partir do degrau 3,292,6.036682910592496,43.73672431383203
+isento,comum (b com filtro e c),degrau,4,(b) comparáveis sem filtro,41,44.323114220199386,244.31148675597703
+isento,comum (b com filtro e c),degrau,4,(b) comparáveis com filtro,42,60.51288656629849,271.99231306493476
+isento,comum (b com filtro e c),degrau,4,(c) modelo,42,35.525153915180205,260.85330548175534
+isento,comum (b com filtro e c),degrau,4,(4) combinação b + c,42,51.30515740700699,250.7444078478868
+isento,comum (b com filtro e c),degrau,4,(6) curva de spread,42,55.35918899609071,209.6397394500729
+isento,comum (b com filtro e c),degrau,4,"(6) curva, sem o próprio emissor",42,55.35918899609071,209.6397394500729
+isento,comum (b com filtro e c),degrau,4,hierarquia a partir do degrau 3,42,51.30515740700699,250.7444078478868
+isento,comum (b com filtro e c),papéis do emissor,1,(b) comparáveis sem filtro,27,19.163988691959233,157.0676027296116
+isento,comum (b com filtro e c),papéis do emissor,1,(b) comparáveis com filtro,27,22.639314336778682,141.28857400935325
+isento,comum (b com filtro e c),papéis do emissor,1,(c) modelo,27,27.245283894890093,129.67857486189172
+isento,comum (b com filtro e c),papéis do emissor,1,(4) combinação b + c,27,33.34244759113132,128.2751353815345
+isento,comum (b com filtro e c),papéis do emissor,1,(6) curva de spread,27,45.99759050030788,136.99392699865263
+isento,comum (b com filtro e c),papéis do emissor,1,"(6) curva, sem o próprio emissor",27,45.99759050030788,136.99392699865263
+isento,comum (b com filtro e c),papéis do emissor,1,hierarquia a partir do degrau 3,27,33.34244759113132,128.2751353815345
+isento,comum (b com filtro e c),papéis do emissor,2-3,(a) mesmo emissor,25,21.708829922761907,52.68392692484025
+isento,comum (b com filtro e c),papéis do emissor,2-3,(b) comparáveis sem filtro,33,48.50004321624746,298.7460000000001
+isento,comum (b com filtro e c),papéis do emissor,2-3,(b) comparáveis com filtro,33,30.31276600073629,298.7460000000001
+isento,comum (b com filtro e c),papéis do emissor,2-3,(c) modelo,33,28.502186922615152,251.4263806686094
+isento,comum (b com filtro e c),papéis do emissor,2-3,(4) combinação b + c,33,35.522547000822506,273.7587100661126
+isento,comum (b com filtro e c),papéis do emissor,2-3,(6) curva de spread,33,32.469999999999985,176.3236537405644
+isento,comum (b com filtro e c),papéis do emissor,2-3,"(6) curva, sem o próprio emissor",33,33.904524897500366,176.75667450195354
+isento,comum (b com filtro e c),papéis do emissor,2-3,hierarquia a partir do degrau 3,33,33.622714422725224,273.7587100661126
+isento,comum (b com filtro e c),papéis do emissor,4-6,(a) mesmo emissor,42,6.712850716389035,64.23177106594696
+isento,comum (b com filtro e c),papéis do emissor,4-6,(b) comparáveis sem filtro,45,20.86916821426587,139.9571354969731
+isento,comum (b com filtro e c),papéis do emissor,4-6,(b) comparáveis com filtro,45,31.05841870037596,135.80294696260455
+isento,comum (b com filtro e c),papéis do emissor,4-6,(c) modelo,45,20.04333965100247,143.83199786270976
+isento,comum (b com filtro e c),papéis do emissor,4-6,(4) combinação b + c,45,17.723155567503383,112.16128126110044
+isento,comum (b com filtro e c),papéis do emissor,4-6,(6) curva de spread,45,23.971376216437314,168.74790597207533
+isento,comum (b com filtro e c),papéis do emissor,4-6,"(6) curva, sem o próprio emissor",45,24.94344529814329,169.72438662148335
+isento,comum (b com filtro e c),papéis do emissor,4-6,hierarquia a partir do degrau 3,45,8.03639719298581,89.42278095397059
+isento,comum (b com filtro e c),papéis do emissor,7+,(a) mesmo emissor,225,4.926785304483566,34.75471942773362
+isento,comum (b com filtro e c),papéis do emissor,7+,(b) comparáveis sem filtro,219,20.301929793782314,91.05655548856505
+isento,comum (b com filtro e c),papéis do emissor,7+,(b) comparáveis com filtro,229,18.583922928909757,94.99461225828365
+isento,comum (b com filtro e c),papéis do emissor,7+,(c) modelo,229,18.882428738629784,76.03171798029287
+isento,comum (b com filtro e c),papéis do emissor,7+,(4) combinação b + c,229,18.348026623297898,76.77718144291836
+isento,comum (b com filtro e c),papéis do emissor,7+,(6) curva de spread,229,14.609415343604436,69.43817513963322
+isento,comum (b com filtro e c),papéis do emissor,7+,"(6) curva, sem o próprio emissor",229,20.959959824252692,78.03849596124932
+isento,comum (b com filtro e c),papéis do emissor,7+,hierarquia a partir do degrau 3,229,5.118364004073047,36.08637569210994
+isento,comum (b com filtro e c),valor de mercado,1º tercil (menor),(a) mesmo emissor,26,21.369778345528005,378.3652716230422
+isento,comum (b com filtro e c),valor de mercado,1º tercil (menor),(b) comparáveis sem filtro,35,133.69992876011926,465.7461701068883
+isento,comum (b com filtro e c),valor de mercado,1º tercil (menor),(b) comparáveis com filtro,35,133.79000000000002,521.9707613310375
+isento,comum (b com filtro e c),valor de mercado,1º tercil (menor),(c) modelo,35,122.50420909297301,512.6088758108019
+isento,comum (b com filtro e c),valor de mercado,1º tercil (menor),(4) combinação b + c,35,75.3065246446549,517.2509712603667
+isento,comum (b com filtro e c),valor de mercado,1º tercil (menor),(6) curva de spread,35,171.6915141686202,562.4544388859605
+isento,comum (b com filtro e c),valor de mercado,1º tercil (menor),"(6) curva, sem o próprio emissor",35,173.85661797556588,574.8486382948594
+isento,comum (b com filtro e c),valor de mercado,1º tercil (menor),hierarquia a partir do degrau 3,35,35.66286866067969,384.5370259234992
+isento,comum (b com filtro e c),valor de mercado,2º tercil,(a) mesmo emissor,66,5.9590813166227825,31.529264919606497
+isento,comum (b com filtro e c),valor de mercado,2º tercil,(b) comparáveis sem filtro,60,21.38171153830165,113.1622676296309
+isento,comum (b com filtro e c),valor de mercado,2º tercil,(b) comparáveis com filtro,69,30.14701461137136,105.2029831076187
+isento,comum (b com filtro e c),valor de mercado,2º tercil,(c) modelo,69,23.087013998612022,62.90943692209567
+isento,comum (b com filtro e c),valor de mercado,2º tercil,(4) combinação b + c,69,19.863784640151763,76.77718144291826
+isento,comum (b com filtro e c),valor de mercado,2º tercil,(6) curva de spread,69,16.726539971898543,85.35597890786624
+isento,comum (b com filtro e c),valor de mercado,2º tercil,"(6) curva, sem o próprio emissor",69,29.21394439846625,90.65213503123019
+isento,comum (b com filtro e c),valor de mercado,2º tercil,hierarquia a partir do degrau 3,69,6.155760604941803,33.64787995523413
+isento,comum (b com filtro e c),valor de mercado,3º tercil (maior),(a) mesmo emissor,65,6.148349026922482,35.13534927765464
+isento,comum (b com filtro e c),valor de mercado,3º tercil (maior),(b) comparáveis sem filtro,66,25.161972548789485,96.90679373479895
+isento,comum (b com filtro e c),valor de mercado,3º tercil (maior),(b) comparáveis com filtro,66,38.549326014652436,97.65196668681253
+isento,comum (b com filtro e c),valor de mercado,3º tercil (maior),(c) modelo,66,25.929942488214863,79.6821900027862
+isento,comum (b com filtro e c),valor de mercado,3º tercil (maior),(4) combinação b + c,66,34.312439397908456,83.83763844953471
+isento,comum (b com filtro e c),valor de mercado,3º tercil (maior),(6) curva de spread,66,29.524293521678963,83.12661377494203
+isento,comum (b com filtro e c),valor de mercado,3º tercil (maior),"(6) curva, sem o próprio emissor",66,29.60135478151993,88.46659179221228
+isento,comum (b com filtro e c),valor de mercado,3º tercil (maior),hierarquia a partir do degrau 3,66,6.157746411202513,36.229909747697924
+isento,comum (b com filtro e c),valor de mercado,sem ações,(a) mesmo emissor,135,4.354555332231058,43.921196427326066
+isento,comum (b com filtro e c),valor de mercado,sem ações,(b) comparáveis sem filtro,163,15.193150169257041,57.18543343175149
+isento,comum (b com filtro e c),valor de mercado,sem ações,(b) comparáveis com filtro,164,10.777467057395128,62.85701590790818
+isento,comum (b com filtro e c),valor de mercado,sem ações,(c) modelo,164,15.357454830833348,76.57836785040459
+isento,comum (b com filtro e c),valor de mercado,sem ações,(4) combinação b + c,164,13.679327414372723,60.49842487382336
+isento,comum (b com filtro e c),valor de mercado,sem ações,(6) curva de spread,164,12.37728709571477,62.68524046787541
+isento,comum (b com filtro e c),valor de mercado,sem ações,"(6) curva, sem o próprio emissor",164,14.685067417807847,66.98838905018012
+isento,comum (b com filtro e c),valor de mercado,sem ações,hierarquia a partir do degrau 3,164,6.599477952807796,59.169452396460876
+tributado,cobertura própria,total,todos,(a) mesmo emissor,476,8.264646509798308,51.73000000000002
+tributado,cobertura própria,total,todos,(b) comparáveis sem filtro,264,22.252499999999984,113.65850000000009
+tributado,cobertura própria,total,todos,(b) comparáveis com filtro,239,16.064999999999998,107.42000000000009
+tributado,cobertura própria,total,todos,(c) modelo,395,30.156058620547284,120.57093026214865
+tributado,cobertura própria,total,todos,(4) combinação b + c,395,24.047995577670093,120.21487972058927
+tributado,cobertura própria,total,todos,(6) curva de spread,553,31.439999999999984,228.89800000000002
+tributado,cobertura própria,total,todos,"(6) curva, sem o próprio emissor",553,38.08528334667137,209.107
+tributado,cobertura própria,total,todos,hierarquia a partir do degrau 3,553,9.890000000000008,83.43799739582941
+tributado,cobertura própria,degrau,3,(a) mesmo emissor,476,8.264646509798308,51.73000000000002
+tributado,cobertura própria,degrau,3,(b) comparáveis sem filtro,236,20.375230099814253,83.58500000000004
+tributado,cobertura própria,degrau,3,(b) comparáveis com filtro,214,14.640000000000008,78.43500000000006
+tributado,cobertura própria,degrau,3,(c) modelo,358,29.501462912848616,110.59252964856807
+tributado,cobertura própria,degrau,3,(4) combinação b + c,358,23.42885285664519,110.51393804093593
+tributado,cobertura própria,degrau,3,(6) curva de spread,476,29.316980714510393,215.01000000000002
+tributado,cobertura própria,degrau,3,"(6) curva, sem o próprio emissor",476,37.565,196.47908801403253
+tributado,cobertura própria,degrau,3,hierarquia a partir do degrau 3,476,8.264646509798308,51.73000000000002
+tributado,cobertura própria,degrau,4,(b) comparáveis sem filtro,22,38.67500000000001,161.1680000000001
+tributado,cobertura própria,degrau,4,(b) comparáveis com filtro,25,25.424999999999997,149.2520000000001
+tributado,cobertura própria,degrau,4,(c) modelo,25,32.25978629401641,135.94056487212345
+tributado,cobertura própria,degrau,4,(4) combinação b + c,25,19.92145480006647,129.59746000839593
+tributado,cobertura própria,degrau,4,(6) curva de spread,25,27.900000000000006,141.8580000000001
+tributado,cobertura própria,degrau,4,"(6) curva, sem o próprio emissor",25,27.900000000000006,141.8580000000001
+tributado,cobertura própria,degrau,4,hierarquia a partir do degrau 3,25,19.92145480006647,129.59746000839593
+tributado,cobertura própria,degrau,5,(b) comparáveis sem filtro,6,26.14999999999999,84.49250000000002
+tributado,cobertura própria,degrau,5,(c) modelo,12,51.59955543994101,263.5862814615584
+tributado,cobertura própria,degrau,5,(4) combinação b + c,12,51.59955543994101,263.5862814615584
+tributado,cobertura própria,degrau,5,(6) curva de spread,12,41.20749999999999,374.189416754348
+tributado,cobertura própria,degrau,5,"(6) curva, sem o próprio emissor",12,41.20749999999999,374.189416754348
+tributado,cobertura própria,degrau,5,hierarquia a partir do degrau 3,12,51.59955543994101,263.5862814615584
+tributado,cobertura própria,degrau,6,(6) curva de spread,40,48.8875,251.7150184377724
+tributado,cobertura própria,degrau,6,"(6) curva, sem o próprio emissor",40,48.8875,251.7150184377724
+tributado,cobertura própria,degrau,6,hierarquia a partir do degrau 3,40,48.8875,251.7150184377724
+tributado,cobertura própria,papéis do emissor,1,(b) comparáveis sem filtro,10,47.6325,75.99799999999999
+tributado,cobertura própria,papéis do emissor,1,(b) comparáveis com filtro,9,36.025000000000034,88.49600000000001
+tributado,cobertura própria,papéis do emissor,1,(c) modelo,13,45.26226919634938,166.8760049532994
+tributado,cobertura própria,papéis do emissor,1,(4) combinação b + c,13,52.740344242915285,107.75992577518424
+tributado,cobertura própria,papéis do emissor,1,(6) curva de spread,34,44.27499999999999,141.235
+tributado,cobertura própria,papéis do emissor,1,"(6) curva, sem o próprio emissor",34,44.27499999999999,141.235
+tributado,cobertura própria,papéis do emissor,1,hierarquia a partir do degrau 3,34,45.5175,136.5795
+tributado,cobertura própria,papéis do emissor,2-3,(a) mesmo emissor,62,11.580000000000005,164.7700000000001
+tributado,cobertura própria,papéis do emissor,2-3,(b) comparáveis sem filtro,26,35.86750000000001,143.72000000000003
+tributado,cobertura própria,papéis do emissor,2-3,(b) comparáveis com filtro,14,34.32999999999999,241.83303933525008
+tributado,cobertura própria,papéis do emissor,2-3,(c) modelo,48,42.59155863453793,106.54114790207703
+tributado,cobertura própria,papéis do emissor,2-3,(4) combinação b + c,48,42.59155863453793,118.54961767858195
+tributado,cobertura própria,papéis do emissor,2-3,(6) curva de spread,89,47.48499999999999,232.32900000000004
+tributado,cobertura própria,papéis do emissor,2-3,"(6) curva, sem o próprio emissor",89,47.48499999999999,232.34900000000002
+tributado,cobertura própria,papéis do emissor,2-3,hierarquia a partir do degrau 3,89,18.470000000000027,182.18000000000004
+tributado,cobertura própria,papéis do emissor,4-6,(a) mesmo emissor,106,9.905000000000026,49.600123881624256
+tributado,cobertura própria,papéis do emissor,4-6,(b) comparáveis sem filtro,33,22.72,431.5680000000001
+tributado,cobertura própria,papéis do emissor,4-6,(b) comparáveis com filtro,29,22.21999999999999,466.01
+tributado,cobertura própria,papéis do emissor,4-6,(c) modelo,61,22.777747967218232,198.02214148805623
+tributado,cobertura própria,papéis do emissor,4-6,(4) combinação b + c,61,19.44994908704618,198.02214148805623
+tributado,cobertura própria,papéis do emissor,4-6,(6) curva de spread,115,42.275000000000034,221.97800000000018
+tributado,cobertura própria,papéis do emissor,4-6,"(6) curva, sem o próprio emissor",115,49.010000000000005,222.42900000000017
+tributado,cobertura própria,papéis do emissor,4-6,hierarquia a partir do degrau 3,115,10.0,71.17000000000016
+tributado,cobertura própria,papéis do emissor,7+,(a) mesmo emissor,308,6.802100694444441,42.55836311765106
+tributado,cobertura própria,papéis do emissor,7+,(b) comparáveis sem filtro,195,19.67500000000001,70.85599999999998
+tributado,cobertura própria,papéis do emissor,7+,(b) comparáveis com filtro,187,13.910000000000004,50.744
+tributado,cobertura própria,papéis do emissor,7+,(c) modelo,273,29.522602492869744,116.63326152068578
+tributado,cobertura própria,papéis do emissor,7+,(4) combinação b + c,273,22.614835329195692,116.63326152068578
+tributado,cobertura própria,papéis do emissor,7+,(6) curva de spread,315,18.16500000000002,225.85000000000022
+tributado,cobertura própria,papéis do emissor,7+,"(6) curva, sem o próprio emissor",315,28.16500000000002,192.84045280841966
+tributado,cobertura própria,papéis do emissor,7+,hierarquia a partir do degrau 3,315,6.823839042958127,42.62432285365959
+tributado,cobertura própria,valor de mercado,1º tercil (menor),(a) mesmo emissor,88,13.276130010353505,93.2877409702737
+tributado,cobertura própria,valor de mercado,1º tercil (menor),(b) comparáveis sem filtro,53,78.12,462.196
+tributado,cobertura própria,valor de mercado,1º tercil (menor),(b) comparáveis com filtro,37,113.61999999999998,471.534
+tributado,cobertura própria,valor de mercado,1º tercil (menor),(c) modelo,99,56.211839170323756,252.31856567442478
+tributado,cobertura própria,valor de mercado,1º tercil (menor),(4) combinação b + c,99,57.39173487706812,275.8770500238878
+tributado,cobertura própria,valor de mercado,1º tercil (menor),(6) curva de spread,99,52.19930467497477,351.2200000000001
+tributado,cobertura própria,valor de mercado,1º tercil (menor),"(6) curva, sem o próprio emissor",99,57.37499999999997,314.54600000000005
+tributado,cobertura própria,valor de mercado,1º tercil (menor),hierarquia a partir do degrau 3,99,15.485739924433233,138.52977515494842
+tributado,cobertura própria,valor de mercado,2º tercil,(a) mesmo emissor,88,8.432756882522959,34.43236949258032
+tributado,cobertura própria,valor de mercado,2º tercil,(b) comparáveis sem filtro,30,18.7175,52.617999999999995
+tributado,cobertura própria,valor de mercado,2º tercil,(b) comparáveis com filtro,37,16.064999999999998,48.527999999999984
+tributado,cobertura própria,valor de mercado,2º tercil,(c) modelo,95,22.20908039677714,88.77754289532173
+tributado,cobertura própria,valor de mercado,2º tercil,(4) combinação b + c,95,23.49218824981834,89.03400675854249
+tributado,cobertura própria,valor de mercado,2º tercil,(6) curva de spread,95,18.974999999999994,73.86927611977717
+tributado,cobertura própria,valor de mercado,2º tercil,"(6) curva, sem o próprio emissor",95,33.372077141958414,122.9374154283917
+tributado,cobertura própria,valor de mercado,2º tercil,hierarquia a partir do degrau 3,95,8.798781266631174,35.92067746503
+tributado,cobertura própria,valor de mercado,3º tercil (maior),(a) mesmo emissor,92,3.9384126387556364,20.8903863069126
+tributado,cobertura própria,valor de mercado,3º tercil (maior),(b) comparáveis sem filtro,86,29.364999999999966,56.97
+tributado,cobertura própria,valor de mercado,3º tercil (maior),(b) comparáveis com filtro,75,13.060000000000002,44.24300000000001
+tributado,cobertura própria,valor de mercado,3º tercil (maior),(c) modelo,95,27.8932345603192,70.84515806261592
+tributado,cobertura própria,valor de mercado,3º tercil (maior),(4) combinação b + c,95,18.465072251433725,49.420036684155306
+tributado,cobertura própria,valor de mercado,3º tercil (maior),(6) curva de spread,95,13.61,166.3839377414474
+tributado,cobertura própria,valor de mercado,3º tercil (maior),"(6) curva, sem o próprio emissor",95,30.340000000000018,185.1540000000001
+tributado,cobertura própria,valor de mercado,3º tercil (maior),hierarquia a partir do degrau 3,95,4.051484303759423,22.662837318072835
+tributado,cobertura própria,valor de mercado,sem ações,(a) mesmo emissor,208,8.384694386694381,74.70138519121633
+tributado,cobertura própria,valor de mercado,sem ações,(b) comparáveis sem filtro,95,13.070000000000014,37.97300000000003
+tributado,cobertura própria,valor de mercado,sem ações,(b) comparáveis com filtro,90,10.200000000000006,31.42750000000001
+tributado,cobertura própria,valor de mercado,sem ações,(c) modelo,106,21.121468350673005,107.11451328120208
+tributado,cobertura própria,valor de mercado,sem ações,(4) combinação b + c,106,13.580433088534594,64.16118699684728
+tributado,cobertura própria,valor de mercado,sem ações,(6) curva de spread,264,37.704999999999984,228.62700000000004
+tributado,cobertura própria,valor de mercado,sem ações,"(6) curva, sem o próprio emissor",264,37.93499999999999,229.87650000000008
+tributado,cobertura própria,valor de mercado,sem ações,hierarquia a partir do degrau 3,264,11.379280115427477,110.4798244180175
+tributado,comum (b com filtro e c),total,todos,(a) mesmo emissor,214,6.918222111962251,38.254369360750374
+tributado,comum (b com filtro e c),total,todos,(b) comparáveis sem filtro,224,19.692500000000003,114.32700000000006
+tributado,comum (b com filtro e c),total,todos,(b) comparáveis com filtro,239,16.064999999999998,107.42000000000009
+tributado,comum (b com filtro e c),total,todos,(c) modelo,239,23.785140704752052,106.12062880871069
+tributado,comum (b com filtro e c),total,todos,(4) combinação b + c,239,16.78124446709655,76.21456314299614
+tributado,comum (b com filtro e c),total,todos,(6) curva de spread,239,12.86999999999999,105.74425806990511
+tributado,comum (b com filtro e c),total,todos,"(6) curva, sem o próprio emissor",239,16.459999999999994,120.2434393373133
+tributado,comum (b com filtro e c),total,todos,hierarquia a partir do degrau 3,239,7.759999999999991,52.48569883465372
+tributado,comum (b com filtro e c),degrau,3,(a) mesmo emissor,214,6.918222111962251,38.254369360750374
+tributado,comum (b com filtro e c),degrau,3,(b) comparáveis sem filtro,202,19.222499999999993,83.13499999999999
+tributado,comum (b com filtro e c),degrau,3,(b) comparáveis com filtro,214,14.640000000000008,78.43500000000006
+tributado,comum (b com filtro e c),degrau,3,(c) modelo,214,23.258805250969896,101.793682119808
+tributado,comum (b com filtro e c),degrau,3,(4) combinação b + c,214,16.70199290207286,70.22100096607011
+tributado,comum (b com filtro e c),degrau,3,(6) curva de spread,214,12.405000000000001,77.3637138591364
+tributado,comum (b com filtro e c),degrau,3,"(6) curva, sem o próprio emissor",214,16.075000000000006,117.23569788752496
+tributado,comum (b com filtro e c),degrau,3,hierarquia a partir do degrau 3,214,6.918222111962251,38.254369360750374
+tributado,comum (b com filtro e c),degrau,4,(b) comparáveis sem filtro,22,38.67500000000001,161.1680000000001
+tributado,comum (b com filtro e c),degrau,4,(b) comparáveis com filtro,25,25.424999999999997,149.2520000000001
+tributado,comum (b com filtro e c),degrau,4,(c) modelo,25,32.25978629401641,135.94056487212345
+tributado,comum (b com filtro e c),degrau,4,(4) combinação b + c,25,19.92145480006647,129.59746000839593
+tributado,comum (b com filtro e c),degrau,4,(6) curva de spread,25,27.900000000000006,141.8580000000001
+tributado,comum (b com filtro e c),degrau,4,"(6) curva, sem o próprio emissor",25,27.900000000000006,141.8580000000001
+tributado,comum (b com filtro e c),degrau,4,hierarquia a partir do degrau 3,25,19.92145480006647,129.59746000839593
+tributado,comum (b com filtro e c),papéis do emissor,1,(b) comparáveis sem filtro,7,42.879999999999995,63.842000000000006
+tributado,comum (b com filtro e c),papéis do emissor,1,(b) comparáveis com filtro,9,36.025000000000034,88.49600000000001
+tributado,comum (b com filtro e c),papéis do emissor,1,(c) modelo,9,44.893812738574596,146.91535245623888
+tributado,comum (b com filtro e c),papéis do emissor,1,(4) combinação b + c,9,52.740344242915285,75.47772124680026
+tributado,comum (b com filtro e c),papéis do emissor,1,(6) curva de spread,9,16.63000000000001,129.08200000000002
+tributado,comum (b com filtro e c),papéis do emissor,1,"(6) curva, sem o próprio emissor",9,16.63000000000001,129.08200000000002
+tributado,comum (b com filtro e c),papéis do emissor,1,hierarquia a partir do degrau 3,9,52.740344242915285,75.47772124680026
+tributado,comum (b com filtro e c),papéis do emissor,2-3,(a) mesmo emissor,3,0.6299999999999955,3.334000000000003
+tributado,comum (b com filtro e c),papéis do emissor,2-3,(b) comparáveis sem filtro,13,52.07000000000001,251.96204495457144
+tributado,comum (b com filtro e c),papéis do emissor,2-3,(b) comparáveis com filtro,14,34.32999999999999,241.83303933525008
+tributado,comum (b com filtro e c),papéis do emissor,2-3,(c) modelo,14,44.13161307876943,115.021610630555
+tributado,comum (b com filtro e c),papéis do emissor,2-3,(4) combinação b + c,14,49.77813418280281,157.5334369359368
+tributado,comum (b com filtro e c),papéis do emissor,2-3,(6) curva de spread,14,61.8025,145.61100000000008
+tributado,comum (b com filtro e c),papéis do emissor,2-3,"(6) curva, sem o próprio emissor",14,68.88341413407028,145.7568421042789
+tributado,comum (b com filtro e c),papéis do emissor,2-3,hierarquia a partir do degrau 3,14,19.81577219099075,157.5334369359368
+tributado,comum (b com filtro e c),papéis do emissor,4-6,(a) mesmo emissor,28,12.665,90.66800000000013
+tributado,comum (b com filtro e c),papéis do emissor,4-6,(b) comparáveis sem filtro,26,18.222499999999997,463.71999999999997
+tributado,comum (b com filtro e c),papéis do emissor,4-6,(b) comparáveis com filtro,29,22.21999999999999,466.01
+tributado,comum (b com filtro e c),papéis do emissor,4-6,(c) modelo,29,21.29895824323384,434.6579788198221
+tributado,comum (b com filtro e c),papéis do emissor,4-6,(4) combinação b + c,29,14.472285481194803,443.6979179873873
+tributado,comum (b com filtro e c),papéis do emissor,4-6,(6) curva de spread,29,16.950007330904143,467.52
+tributado,comum (b com filtro e c),papéis do emissor,4-6,"(6) curva, sem o próprio emissor",29,16.9,468.10562822458667
+tributado,comum (b com filtro e c),papéis do emissor,4-6,hierarquia a partir do degrau 3,29,12.86999999999999,72.11199999999987
+tributado,comum (b com filtro e c),papéis do emissor,7+,(a) mesmo emissor,183,6.542683820535785,38.3435649837147
+tributado,comum (b com filtro e c),papéis do emissor,7+,(b) comparáveis sem filtro,178,18.9575,64.57308686889306
+tributado,comum (b com filtro e c),papéis do emissor,7+,(b) comparáveis com filtro,187,13.910000000000004,50.744
+tributado,comum (b com filtro e c),papéis do emissor,7+,(c) modelo,187,22.24718413699795,97.52488717016294
+tributado,comum (b com filtro e c),papéis do emissor,7+,(4) combinação b + c,187,16.434341835435717,53.03216768640547
+tributado,comum (b com filtro e c),papéis do emissor,7+,(6) curva de spread,187,10.664999999999992,52.681000000000004
+tributado,comum (b com filtro e c),papéis do emissor,7+,"(6) curva, sem o próprio emissor",187,15.955357947262385,90.39400000000003
+tributado,comum (b com filtro e c),papéis do emissor,7+,hierarquia a partir do degrau 3,187,6.639999999999986,37.986782491857355
+tributado,comum (b com filtro e c),valor de mercado,1º tercil (menor),(a) mesmo emissor,31,35.50511224760896,254.59935360282236
+tributado,comum (b com filtro e c),valor de mercado,1º tercil (menor),(b) comparáveis sem filtro,33,165.53,472.968
+tributado,comum (b com filtro e c),valor de mercado,1º tercil (menor),(b) comparáveis com filtro,37,113.61999999999998,471.534
+tributado,comum (b com filtro e c),valor de mercado,1º tercil (menor),(c) modelo,37,89.53484942396823,397.719149151348
+tributado,comum (b com filtro e c),valor de mercado,1º tercil (menor),(4) combinação b + c,37,73.43013185622942,419.6139873455745
+tributado,comum (b com filtro e c),valor de mercado,1º tercil (menor),(6) curva de spread,37,80.99682826814058,464.914
+tributado,comum (b com filtro e c),valor de mercado,1º tercil (menor),"(6) curva, sem o próprio emissor",37,92.21500000000003,465.14825128983466
+tributado,comum (b com filtro e c),valor de mercado,1º tercil (menor),hierarquia a partir do degrau 3,37,44.06999999999999,254.59935360282236
+tributado,comum (b com filtro e c),valor de mercado,2º tercil,(a) mesmo emissor,34,14.109719848215509,42.76460851243153
+tributado,comum (b com filtro e c),valor de mercado,2º tercil,(b) comparáveis sem filtro,26,18.7175,53.30999999999999
+tributado,comum (b com filtro e c),valor de mercado,2º tercil,(b) comparáveis com filtro,37,16.064999999999998,48.527999999999984
+tributado,comum (b com filtro e c),valor de mercado,2º tercil,(c) modelo,37,19.56678377546804,45.46092325406831
+tributado,comum (b com filtro e c),valor de mercado,2º tercil,(4) combinação b + c,37,19.49028636698732,42.431945574817775
+tributado,comum (b com filtro e c),valor de mercado,2º tercil,(6) curva de spread,37,16.18830064543298,57.71199999999998
+tributado,comum (b com filtro e c),valor de mercado,2º tercil,"(6) curva, sem o próprio emissor",37,16.433239402077824,64.42920395975314
+tributado,comum (b com filtro e c),valor de mercado,2º tercil,hierarquia a partir do degrau 3,37,13.130000000000003,40.56406200710373
+tributado,comum (b com filtro e c),valor de mercado,3º tercil (maior),(a) mesmo emissor,73,3.343714904420551,20.51814006644454
+tributado,comum (b com filtro e c),valor de mercado,3º tercil (maior),(b) comparáveis sem filtro,75,28.310000000000002,55.69200000000001
+tributado,comum (b com filtro e c),valor de mercado,3º tercil (maior),(b) comparáveis com filtro,75,13.060000000000002,44.24300000000001
+tributado,comum (b com filtro e c),valor de mercado,3º tercil (maior),(c) modelo,75,25.63842794280211,46.025625683919635
+tributado,comum (b com filtro e c),valor de mercado,3º tercil (maior),(4) combinação b + c,75,17.729270362151098,41.011936090131016
+tributado,comum (b com filtro e c),valor de mercado,3º tercil (maior),(6) curva de spread,75,8.559999999999995,50.539000000000016
+tributado,comum (b com filtro e c),valor de mercado,3º tercil (maior),"(6) curva, sem o próprio emissor",75,24.30000000000001,104.58117373778626
+tributado,comum (b com filtro e c),valor de mercado,3º tercil (maior),hierarquia a partir do degrau 3,75,3.8299999999999983,19.773647585508527
+tributado,comum (b com filtro e c),valor de mercado,sem ações,(a) mesmo emissor,76,5.257994122487364,16.08499999999999
+tributado,comum (b com filtro e c),valor de mercado,sem ações,(b) comparáveis sem filtro,90,13.05250000000002,38.97500000000002
+tributado,comum (b com filtro e c),valor de mercado,sem ações,(b) comparáveis com filtro,90,10.200000000000006,31.42750000000001
+tributado,comum (b com filtro e c),valor de mercado,sem ações,(c) modelo,90,19.210281873748965,96.36856303376314
+tributado,comum (b com filtro e c),valor de mercado,sem ações,(4) combinação b + c,90,11.097307125639311,47.72742378501782
+tributado,comum (b com filtro e c),valor de mercado,sem ações,(6) curva de spread,90,9.020003665452077,35.74360385709809
+tributado,comum (b com filtro e c),valor de mercado,sem ações,"(6) curva, sem o próprio emissor",90,9.236576887774206,35.523707714195986
+tributado,comum (b com filtro e c),valor de mercado,sem ações,hierarquia a partir do degrau 3,90,6.821919521479067,33.53000000000001

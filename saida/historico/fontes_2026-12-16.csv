@@ -1,0 +1,15 @@
+fonte,status,data_dado,defasagem,unidade,tolerancia,criticidade,mensagem,registrado_em
+acoes_yahoo,ok,2026-12-17,0,du,10,KMV,,2026-12-17T21:04:59
+anbima_cri_cra,ok,2026-12-16,0,du,3,aplicações,,2026-12-17T21:14:03
+anbima_debentures,ok,2026-12-16,0,du,3,aplicações,,2026-12-17T21:13:32
+anbima_ettj,ok,2026-12-16,0,du,3,aplicações,,2026-12-17T21:13:31
+anbima_titulos,ok,2026-12-16,0,du,3,aplicações,,2026-12-17T21:24:16
+b3_isin,ok,2026-12-17,0,dc,30,aplicações,,2026-12-17T21:29:37
+b3_negocios,ok,2026-12-16,0,du,3,aplicações,,2026-12-17T21:14:03
+cdi_sgs,ok,2026-12-16,0,du,5,KMV,,2026-12-17T21:23:28
+cvm,ok,2026-12-17,0,dc,45,KMV,,2026-12-17T21:00:33
+cvm_securit,ok,2026-11-01,45,dc,90,aplicações,,2026-12-17T21:29:33
+fundamentus,ok,2026-12-17,0,du,10,KMV,,2026-12-17T21:05:55
+ibovespa,ok,2026-12-16,1,du,5,KMV,,2026-12-17T21:05:56
+precos_yahoo,ok,2026-12-16,1,du,0,KMV,,2026-12-17T21:03:47
+snd,ok,2026-12-16,0,du,3,aplicações,,2026-12-17T21:29:40
