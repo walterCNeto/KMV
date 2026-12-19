@@ -1,273 +1,273 @@
 classe,metodo,faixa_papeis,faixa_valor,n,mediana_abs_bp,p90_abs_bp,mse
-isento,combinacao,1,1º tercil (menor),2,59.521402,72.1495,3791.967373
-isento,combinacao,1,2º tercil,2,73.522054,115.895595,8210.987643
-isento,combinacao,1,sem ações,23,24.537542,124.755821,7316.17554
-isento,combinacao,2-3,1º tercil (menor),9,159.541695,619.197538,158535.102821
-isento,combinacao,2-3,2º tercil,1,9.89347,9.89347,97.880745
-isento,combinacao,2-3,sem ações,23,29.479426,72.474122,2885.05995
-isento,combinacao,4-6,1º tercil (menor),6,62.675636,165.224069,10525.077057
-isento,combinacao,4-6,2º tercil,3,133.099278,153.444569,18748.112034
-isento,combinacao,4-6,3º tercil (maior),4,52.533655,55.424287,2469.627382
-isento,combinacao,4-6,sem ações,32,12.703422,52.198227,938.896629
-isento,combinacao,7+,1º tercil (menor),18,51.172052,540.839092,95520.407794
-isento,combinacao,7+,2º tercil,63,18.841781,51.276232,2181.797558
-isento,combinacao,7+,3º tercil (maior),62,27.654307,84.452348,4205.306826
-isento,combinacao,7+,sem ações,86,11.417669,35.817651,1658.735096
-isento,comparaveis,1,1º tercil (menor),2,96.460476,125.550102,10626.820779
-isento,comparaveis,1,2º tercil,2,76.129044,128.980254,10160.085154
-isento,comparaveis,1,sem ações,23,22.482703,130.510568,7360.45562
-isento,comparaveis,2-3,1º tercil (menor),9,166.960995,596.321705,152999.912941
-isento,comparaveis,2-3,2º tercil,1,8.107198,8.107198,65.726655
-isento,comparaveis,2-3,sem ações,23,16.337922,79.268814,3329.059039
-isento,comparaveis,4-6,1º tercil (menor),6,141.063471,229.602727,26676.735781
-isento,comparaveis,4-6,2º tercil,3,141.352925,165.318486,21859.45277
-isento,comparaveis,4-6,3º tercil (maior),4,95.472085,96.19212,8803.186985
-isento,comparaveis,4-6,sem ações,32,14.443238,53.896138,1217.693425
-isento,comparaveis,7+,1º tercil (menor),18,30.853343,563.223501,102081.306926
-isento,comparaveis,7+,2º tercil,63,29.76431,65.639717,2476.754549
-isento,comparaveis,7+,3º tercil (maior),62,22.604127,98.705334,7018.861168
-isento,comparaveis,7+,sem ações,86,10.018761,40.020595,1534.21976
-isento,comparaveis_comum,1,1º tercil (menor),2,96.460476,125.550102,10626.820779
-isento,comparaveis_comum,1,2º tercil,2,76.129044,128.980254,10160.085154
-isento,comparaveis_comum,1,sem ações,23,22.482703,130.510568,7360.45562
-isento,comparaveis_comum,2-3,1º tercil (menor),9,166.960995,596.321705,152999.912941
-isento,comparaveis_comum,2-3,2º tercil,1,8.107198,8.107198,65.726655
-isento,comparaveis_comum,2-3,sem ações,23,16.337922,79.268814,3329.059039
-isento,comparaveis_comum,4-6,1º tercil (menor),6,141.063471,229.602727,26676.735781
-isento,comparaveis_comum,4-6,2º tercil,3,141.352925,165.318486,21859.45277
-isento,comparaveis_comum,4-6,3º tercil (maior),4,95.472085,96.19212,8803.186985
-isento,comparaveis_comum,4-6,sem ações,32,14.443238,53.896138,1217.693425
-isento,comparaveis_comum,7+,1º tercil (menor),18,30.853343,563.223501,102081.306926
-isento,comparaveis_comum,7+,2º tercil,63,29.76431,65.639717,2476.754549
-isento,comparaveis_comum,7+,3º tercil (maior),62,22.604127,98.705334,7018.861168
-isento,comparaveis_comum,7+,sem ações,86,10.018761,40.020595,1534.21976
-isento,curva,1,1º tercil (menor),2,82.755987,104.12481,7562.03249
-isento,curva,1,2º tercil,2,73.462797,125.536007,9633.687536
-isento,curva,1,3º tercil (maior),1,185.677013,185.677013,34475.953057
-isento,curva,1,sem ações,118,57.137035,183.403935,24085.581574
-isento,curva,2-3,1º tercil (menor),16,114.150591,519.480546,102216.570531
-isento,curva,2-3,2º tercil,11,124.218739,263.151057,27513.115051
-isento,curva,2-3,sem ações,104,78.457241,403.255519,175460.39977
-isento,curva,4-6,1º tercil (menor),15,150.03,302.277703,40622.770079
-isento,curva,4-6,2º tercil,9,32.461466,144.633236,7807.701038
-isento,curva,4-6,3º tercil (maior),4,91.634294,99.06464,6858.167507
-isento,curva,4-6,sem ações,90,61.198157,562.253752,70854.750544
-isento,curva,7+,1º tercil (menor),50,77.508775,556.4067,97180.014632
-isento,curva,7+,2º tercil,110,25.403352,152.471743,7925.840717
-isento,curva,7+,3º tercil (maior),111,42.388119,113.632792,5067.688867
-isento,curva,7+,sem ações,191,34.84072,476.365517,59403.218556
-isento,emissor,2-3,1º tercil (menor),13,2.234515,362.585917,34316.688302
-isento,emissor,2-3,2º tercil,6,23.891863,79.159388,2319.798796
-isento,emissor,2-3,sem ações,73,17.804348,61.529316,43771.060975
-isento,emissor,4-6,1º tercil (menor),9,16.100411,203.94306,9588.19254
-isento,emissor,4-6,2º tercil,9,23.845697,43.248328,1048.384946
-isento,emissor,4-6,3º tercil (maior),4,9.522932,25.360484,308.352377
-isento,emissor,4-6,sem ações,80,14.551321,134.101312,7641.931447
-isento,emissor,7+,1º tercil (menor),43,26.671915,229.850968,14075.196992
-isento,emissor,7+,2º tercil,104,6.630058,50.672516,1863.989653
-isento,emissor,7+,3º tercil (maior),109,7.85482,36.671636,1010.003727
-isento,emissor,7+,sem ações,184,6.34299,80.532776,2052.449102
-isento,indicativa,1,1º tercil (menor),16,18.651059,48.747539,945.682455
-isento,indicativa,1,2º tercil,11,1.724994,3.518357,5.06403
-isento,indicativa,1,3º tercil (maior),9,9.708265,171.74802,9854.602733
-isento,indicativa,1,sem ações,1077,16.169219,145.761086,16915.711695
-isento,indicativa,2-3,1º tercil (menor),119,20.260297,290.904722,45058.219504
-isento,indicativa,2-3,2º tercil,83,18.017396,60.875579,1258.992731
-isento,indicativa,2-3,sem ações,638,11.79435,137.152386,36613.702841
-isento,indicativa,4-6,1º tercil (menor),110,24.348252,94.122032,3496.661981
-isento,indicativa,4-6,2º tercil,70,10.124155,71.58262,1247.300103
-isento,indicativa,4-6,3º tercil (maior),35,16.807808,52.114895,36629.845897
-isento,indicativa,4-6,sem ações,648,15.869829,186.104853,14827.417805
-isento,indicativa,7+,1º tercil (menor),374,39.626084,214.210989,17140.657598
-isento,indicativa,7+,2º tercil,839,12.607722,51.319724,7370.924773
-isento,indicativa,7+,3º tercil (maior),904,10.07803,36.534331,630.60918
-isento,indicativa,7+,sem ações,1434,10.939486,89.197946,8032.068715
-isento,intragrupo,1,1º tercil (menor),16,22.668083,82.291378,2262.006775
-isento,intragrupo,1,2º tercil,11,0.958552,3.457446,4.008718
-isento,intragrupo,1,3º tercil (maior),9,12.834834,689.957378,843790.769628
-isento,intragrupo,1,sem ações,1020,12.704069,114.184044,63376.59719
-isento,intragrupo,2-3,1º tercil (menor),114,15.612166,145.483633,18902.75625
-isento,intragrupo,2-3,2º tercil,83,13.953393,50.692441,854.131853
-isento,intragrupo,2-3,sem ações,600,9.468952,112.964624,26610.601341
-isento,intragrupo,4-6,1º tercil (menor),108,18.851284,91.887212,3098.186126
-isento,intragrupo,4-6,2º tercil,69,9.344905,38.39869,710.646144
-isento,intragrupo,4-6,3º tercil (maior),35,14.50822,64.140758,652892.304748
-isento,intragrupo,4-6,sem ações,630,11.441098,112.525119,5796.127333
-isento,intragrupo,7+,1º tercil (menor),371,35.885297,205.75619,12825.724905
-isento,intragrupo,7+,2º tercil,828,11.21079,43.901292,15082.768261
-isento,intragrupo,7+,3º tercil (maior),896,7.865694,28.763682,4514.852057
-isento,intragrupo,7+,sem ações,1418,9.974527,75.017857,5583.335323
-isento,modelo,1,1º tercil (menor),2,22.16727,26.229681,517.174097
-isento,modelo,1,2º tercil,2,71.161846,104.614422,6812.562725
-isento,modelo,1,3º tercil (maior),1,151.969529,151.969529,23094.737638
-isento,modelo,1,sem ações,29,36.620983,176.920557,9740.406643
-isento,modelo,2-3,1º tercil (menor),16,102.003153,479.337471,98742.383448
-isento,modelo,2-3,2º tercil,11,85.174845,255.611982,20876.257754
-isento,modelo,2-3,sem ações,28,28.755181,141.147226,5673.834897
-isento,modelo,4-6,1º tercil (menor),15,94.480295,315.730094,35088.471606
-isento,modelo,4-6,2º tercil,9,62.177685,130.14298,7167.74003
-isento,modelo,4-6,3º tercil (maior),4,32.599159,36.497508,904.449913
-isento,modelo,4-6,sem ações,37,8.643889,58.119656,1110.030392
-isento,modelo,7+,1º tercil (menor),50,287.728447,559.253566,123361.259056
-isento,modelo,7+,2º tercil,110,25.645545,64.276768,5010.562455
-isento,modelo,7+,3º tercil (maior),111,27.526548,78.218287,3091.621683
-isento,modelo,7+,sem ações,92,15.239546,71.713523,2584.965968
-isento,modelo_comum,1,1º tercil (menor),2,22.16727,26.229681,517.174097
-isento,modelo_comum,1,2º tercil,2,71.161846,104.614422,6812.562725
-isento,modelo_comum,1,sem ações,23,22.652113,135.779181,8006.344441
-isento,modelo_comum,2-3,1º tercil (menor),9,153.735014,640.599898,164842.366954
-isento,modelo_comum,2-3,2º tercil,1,11.395596,11.395596,129.859605
-isento,modelo_comum,2-3,sem ações,23,24.386871,85.842155,2813.586935
-isento,modelo_comum,4-6,1º tercil (menor),6,194.100297,307.149773,48272.408985
-isento,modelo_comum,4-6,2º tercil,3,125.851432,143.017625,16218.833626
-isento,modelo_comum,4-6,3º tercil (maior),4,32.599159,36.497508,904.449913
-isento,modelo_comum,4-6,sem ações,32,6.168421,53.468392,1006.906587
-isento,modelo_comum,7+,1º tercil (menor),18,71.540464,514.914296,91409.224462
-isento,modelo_comum,7+,2º tercil,63,22.639152,52.455225,2240.753502
-isento,modelo_comum,7+,3º tercil (maior),62,24.354486,80.393568,3258.560174
-isento,modelo_comum,7+,sem ações,86,13.952873,71.630613,2417.830652
-isento,negocios,1,1º tercil (menor),2,38.157765,38.821555,1456.703466
-isento,negocios,1,2º tercil,4,8.210499,8.966854,69.345927
-isento,negocios,1,3º tercil (maior),9,11.22363,13.742902,118.526089
-isento,negocios,1,sem ações,526,10.45768,59.077322,941.191799
-isento,negocios,2-3,1º tercil (menor),73,16.634383,42.399836,639.307768
-isento,negocios,2-3,2º tercil,65,22.031341,65.805857,1418.544665
-isento,negocios,2-3,sem ações,330,11.509424,68.116978,1069.596118
-isento,negocios,4-6,1º tercil (menor),46,28.224021,69.522193,1456.927642
-isento,negocios,4-6,2º tercil,64,14.56949,58.878231,956.248078
-isento,negocios,4-6,3º tercil (maior),32,4.922577,27.607641,380.826292
-isento,negocios,4-6,sem ações,357,12.484721,52.125033,894.707089
-isento,negocios,7+,1º tercil (menor),112,23.085405,58.228774,1172.944886
-isento,negocios,7+,2º tercil,631,7.879486,31.583013,341.302562
-isento,negocios,7+,3º tercil (maior),850,7.485191,24.986133,250.692571
-isento,negocios,7+,sem ações,988,9.523882,38.21211,572.342598
-tributado,combinacao,1,1º tercil (menor),1,52.740344,52.740344,2781.543911
-tributado,combinacao,1,2º tercil,1,13.997711,13.997711,195.935924
-tributado,combinacao,1,3º tercil (maior),1,7.670054,7.670054,58.829736
-tributado,combinacao,1,sem ações,6,58.963875,91.618824,4290.866334
-tributado,combinacao,2-3,1º tercil (menor),7,64.738976,261.71705,31620.054309
-tributado,combinacao,2-3,2º tercil,2,10.456228,15.723751,152.68708
-tributado,combinacao,2-3,sem ações,5,24.047996,55.029046,1350.872654
-tributado,combinacao,4-6,1º tercil (menor),8,265.962518,466.419137,106973.836326
-tributado,combinacao,4-6,2º tercil,2,202.243284,293.477703,53908.157221
-tributado,combinacao,4-6,sem ações,19,11.458717,37.281972,631.888253
-tributado,combinacao,7+,1º tercil (menor),21,73.430132,288.956833,36336.55635
-tributado,combinacao,7+,2º tercil,32,21.052561,39.463305,619.487965
-tributado,combinacao,7+,3º tercil (maior),74,17.843971,41.192359,4264.696152
-tributado,combinacao,7+,sem ações,60,9.235715,41.457296,378.719763
-tributado,comparaveis,1,1º tercil (menor),1,84.015,84.015,7058.520225
-tributado,comparaveis,1,2º tercil,1,16.925,16.925,286.455625
-tributado,comparaveis,1,3º tercil (maior),1,2.25,2.25,5.0625
-tributado,comparaveis,1,sem ações,6,39.4525,82.665,3089.656858
-tributado,comparaveis,2-3,1º tercil (menor),7,121.46,346.950034,47039.863539
-tributado,comparaveis,2-3,2º tercil,2,29.42,35.428,921.9365
-tributado,comparaveis,2-3,sem ações,5,25.425,52.538,1320.02129
-tributado,comparaveis,4-6,1º tercil (menor),8,288.675,488.856,118098.938809
-tributado,comparaveis,4-6,2º tercil,2,204.995,293.615,54294.05065
-tributado,comparaveis,4-6,sem ações,19,11.215,39.01,779.957854
-tributado,comparaveis,7+,1º tercil (menor),21,113.62,385.146456,67177.61738
-tributado,comparaveis,7+,2º tercil,32,15.3575,41.8285,561.776588
-tributado,comparaveis,7+,3º tercil (maior),74,13.585,44.3085,9502.547762
-tributado,comparaveis,7+,sem ações,60,8.245,23.81,185.01695
-tributado,comparaveis_comum,1,1º tercil (menor),1,84.015,84.015,7058.520225
-tributado,comparaveis_comum,1,2º tercil,1,16.925,16.925,286.455625
-tributado,comparaveis_comum,1,3º tercil (maior),1,2.25,2.25,5.0625
-tributado,comparaveis_comum,1,sem ações,6,39.4525,82.665,3089.656858
-tributado,comparaveis_comum,2-3,1º tercil (menor),7,121.46,346.950034,47039.863539
-tributado,comparaveis_comum,2-3,2º tercil,2,29.42,35.428,921.9365
-tributado,comparaveis_comum,2-3,sem ações,5,25.425,52.538,1320.02129
-tributado,comparaveis_comum,4-6,1º tercil (menor),8,288.675,488.856,118098.938809
-tributado,comparaveis_comum,4-6,2º tercil,2,204.995,293.615,54294.05065
-tributado,comparaveis_comum,4-6,sem ações,19,11.215,39.01,779.957854
-tributado,comparaveis_comum,7+,1º tercil (menor),21,113.62,385.146456,67177.61738
-tributado,comparaveis_comum,7+,2º tercil,32,15.3575,41.8285,561.776588
-tributado,comparaveis_comum,7+,3º tercil (maior),74,13.585,44.3085,9502.547762
-tributado,comparaveis_comum,7+,sem ações,60,8.245,23.81,185.01695
-tributado,curva,1,1º tercil (menor),3,14.27,302.87,46967.8986
-tributado,curva,1,2º tercil,1,51.63,51.63,2665.6569
-tributado,curva,1,3º tercil (maior),2,28.535,38.059,955.97525
-tributado,curva,1,sem ações,28,45.385,140.235,8661.774372
-tributado,curva,2-3,1º tercil (menor),22,61.29,156.897,32677.932744
-tributado,curva,2-3,2º tercil,10,29.3075,76.932,4146.553298
-tributado,curva,2-3,3º tercil (maior),3,93.577603,105.729603,8816.70804
-tributado,curva,2-3,sem ações,54,46.395,504.7515,74421.96556
-tributado,curva,4-6,1º tercil (menor),34,45.044686,414.523,35010.353465
-tributado,curva,4-6,2º tercil,7,21.672397,170.10002,14974.434474
-tributado,curva,4-6,sem ações,74,41.64,182.9175,13396.281736
-tributado,curva,7+,1º tercil (menor),40,70.3525,305.607,131745.371752
-tributado,curva,7+,2º tercil,77,16.188301,65.222,3733.596101
-tributado,curva,7+,3º tercil (maior),90,12.28,195.182111,22147.092789
-tributado,curva,7+,sem ações,108,17.915,242.734,24057.069967
-tributado,emissor,2-3,1º tercil (menor),15,9.52,28.18,298.678872
-tributado,emissor,2-3,2º tercil,7,4.01,19.099643,136.181319
-tributado,emissor,2-3,3º tercil (maior),3,2.829055,12.717811,79.670017
-tributado,emissor,2-3,sem ações,37,13.07,200.748,20283.461172
-tributado,emissor,4-6,1º tercil (menor),33,9.523469,30.048,4117.809836
-tributado,emissor,4-6,2º tercil,6,8.205,220.56,16244.030106
-tributado,emissor,4-6,sem ações,67,9.92,44.582099,957.08432
-tributado,emissor,7+,1º tercil (menor),40,35.842556,151.300683,8739.516377
-tributado,emissor,7+,2º tercil,75,8.586221,33.78522,378.361329
-tributado,emissor,7+,3º tercil (maior),89,4.036654,21.729367,152.003351
-tributado,emissor,7+,sem ações,104,5.236189,39.618778,1075.49572
+isento,combinacao,1,1º tercil (menor),2,67.181892,86.369195,5088.645068
+isento,combinacao,1,2º tercil,2,73.920756,114.136751,7991.350421
+isento,combinacao,1,sem ações,24,29.683037,139.849134,7401.012896
+isento,combinacao,2-3,1º tercil (menor),9,158.430003,620.258605,159063.582632
+isento,combinacao,2-3,2º tercil,1,8.077541,8.077541,65.246671
+isento,combinacao,2-3,sem ações,22,25.382298,74.469971,3017.573556
+isento,combinacao,4-6,1º tercil (menor),6,72.798415,175.43823,12348.652663
+isento,combinacao,4-6,2º tercil,3,132.34273,149.550883,18067.41072
+isento,combinacao,4-6,3º tercil (maior),4,43.960241,47.157615,1792.732136
+isento,combinacao,4-6,sem ações,32,10.219731,52.683539,895.174616
+isento,combinacao,7+,1º tercil (menor),13,174.735483,670.973303,130995.921219
+isento,combinacao,7+,2º tercil,68,20.803885,55.518472,2362.585783
+isento,combinacao,7+,3º tercil (maior),62,29.592691,84.632102,4406.296803
+isento,combinacao,7+,sem ações,86,10.185985,33.869941,1608.361272
+isento,comparaveis,1,1º tercil (menor),2,104.729832,140.826824,13004.264032
+isento,comparaveis,1,2º tercil,2,77.909717,129.845241,10284.453104
+isento,comparaveis,1,sem ações,24,25.340578,134.488258,7141.850961
+isento,comparaveis,2-3,1º tercil (menor),9,168.428958,598.10961,153819.09979
+isento,comparaveis,2-3,2º tercil,1,4.764187,4.764187,22.697476
+isento,comparaveis,2-3,sem ações,22,12.009509,80.246322,3403.201331
+isento,comparaveis,4-6,1º tercil (menor),6,154.544973,238.532358,29376.378617
+isento,comparaveis,4-6,2º tercil,3,141.461694,162.485319,21538.404139
+isento,comparaveis,4-6,3º tercil (maior),4,86.625947,91.91063,7556.243504
+isento,comparaveis,4-6,sem ações,32,13.41547,55.545625,1212.884463
+isento,comparaveis,7+,1º tercil (menor),13,225.22,673.570595,137108.153284
+isento,comparaveis,7+,2º tercil,68,28.797037,70.471174,3394.087429
+isento,comparaveis,7+,3º tercil (maior),62,24.569273,93.278484,6821.763374
+isento,comparaveis,7+,sem ações,86,9.38674,37.534471,1455.497864
+isento,comparaveis_comum,1,1º tercil (menor),2,104.729832,140.826824,13004.264032
+isento,comparaveis_comum,1,2º tercil,2,77.909717,129.845241,10284.453104
+isento,comparaveis_comum,1,sem ações,24,25.340578,134.488258,7141.850961
+isento,comparaveis_comum,2-3,1º tercil (menor),9,168.428958,598.10961,153819.09979
+isento,comparaveis_comum,2-3,2º tercil,1,4.764187,4.764187,22.697476
+isento,comparaveis_comum,2-3,sem ações,22,12.009509,80.246322,3403.201331
+isento,comparaveis_comum,4-6,1º tercil (menor),6,154.544973,238.532358,29376.378617
+isento,comparaveis_comum,4-6,2º tercil,3,141.461694,162.485319,21538.404139
+isento,comparaveis_comum,4-6,3º tercil (maior),4,86.625947,91.91063,7556.243504
+isento,comparaveis_comum,4-6,sem ações,32,13.41547,55.545625,1212.884463
+isento,comparaveis_comum,7+,1º tercil (menor),13,225.22,673.570595,137108.153284
+isento,comparaveis_comum,7+,2º tercil,68,28.797037,70.471174,3394.087429
+isento,comparaveis_comum,7+,3º tercil (maior),62,24.569273,93.278484,6821.763374
+isento,comparaveis_comum,7+,sem ações,86,9.38674,37.534471,1455.497864
+isento,curva,1,1º tercil (menor),2,89.348735,111.434603,8745.361439
+isento,curva,1,2º tercil,2,74.083653,123.548122,9311.409026
+isento,curva,1,3º tercil (maior),1,183.185502,183.185502,33556.928064
+isento,curva,1,sem ações,119,59.833148,183.9525,24349.309128
+isento,curva,2-3,1º tercil (menor),16,112.810253,523.729949,104456.218046
+isento,curva,2-3,2º tercil,11,129.493484,263.855894,27779.759245
+isento,curva,2-3,sem ações,103,77.669039,412.259855,174639.624132
+isento,curva,4-6,1º tercil (menor),15,150.44,309.005869,42549.894135
+isento,curva,4-6,2º tercil,9,32.828118,141.833519,7676.641986
+isento,curva,4-6,3º tercil (maior),4,81.360539,90.754751,5498.280988
+isento,curva,4-6,sem ações,90,59.568734,557.253222,69928.384137
+isento,curva,7+,1º tercil (menor),43,159.46,604.160077,114172.606235
+isento,curva,7+,2º tercil,117,26.585579,151.914886,7404.399785
+isento,curva,7+,3º tercil (maior),111,44.492284,112.694326,5038.656284
+isento,curva,7+,sem ações,191,32.885135,457.937777,60085.220664
+isento,emissor,2-3,1º tercil (menor),13,1.786658,370.008528,35233.662953
+isento,emissor,2-3,2º tercil,6,26.021656,78.751293,2339.159757
+isento,emissor,2-3,sem ações,73,19.321227,70.409489,41071.338292
+isento,emissor,4-6,1º tercil (menor),9,13.596884,221.83463,11261.960183
+isento,emissor,4-6,2º tercil,9,20.727129,40.493015,942.964688
+isento,emissor,4-6,3º tercil (maior),4,4.837739,14.595493,97.090741
+isento,emissor,4-6,sem ações,80,16.469387,147.356511,8019.337704
+isento,emissor,7+,1º tercil (menor),36,30.143427,244.28,17452.927394
+isento,emissor,7+,2º tercil,111,7.156332,41.146333,1575.375082
+isento,emissor,7+,3º tercil (maior),109,8.205086,36.683441,1024.144128
+isento,emissor,7+,sem ações,184,6.441229,66.320181,1918.499378
+isento,indicativa,1,1º tercil (menor),16,18.652057,48.750544,945.812367
+isento,indicativa,1,2º tercil,11,1.724994,3.518317,5.064023
+isento,indicativa,1,3º tercil (maior),9,9.709005,171.761048,9856.091791
+isento,indicativa,1,sem ações,1086,16.080359,143.888355,16789.037315
+isento,indicativa,2-3,1º tercil (menor),119,20.260297,290.945192,45062.789138
+isento,indicativa,2-3,2º tercil,83,18.017529,60.876497,1259.075481
+isento,indicativa,2-3,sem ações,629,11.962188,139.575396,37112.046444
+isento,indicativa,4-6,1º tercil (menor),110,24.348321,94.119484,3496.831003
+isento,indicativa,4-6,2º tercil,70,10.153992,71.583003,1247.321979
+isento,indicativa,4-6,3º tercil (maior),35,16.807807,52.105734,36619.00086
+isento,indicativa,4-6,sem ações,648,15.869932,186.130742,14827.781648
+isento,indicativa,7+,1º tercil (menor),326,45.962901,224.838804,19419.719676
+isento,indicativa,7+,2º tercil,887,13.72731,52.126598,7061.991978
+isento,indicativa,7+,3º tercil (maior),904,10.078036,36.53675,630.631158
+isento,indicativa,7+,sem ações,1434,10.939469,89.19816,8033.894992
+isento,intragrupo,1,1º tercil (menor),16,20.805338,82.343303,2269.795624
+isento,intragrupo,1,2º tercil,11,0.959215,3.454418,3.997569
+isento,intragrupo,1,3º tercil (maior),9,12.828359,690.318356,844856.724855
+isento,intragrupo,1,sem ações,1029,12.368865,111.794111,63097.795958
+isento,intragrupo,2-3,1º tercil (menor),114,14.606438,148.111936,19228.270965
+isento,intragrupo,2-3,2º tercil,83,14.039395,49.219956,873.195883
+isento,intragrupo,2-3,sem ações,591,9.55964,120.013004,26987.637183
+isento,intragrupo,4-6,1º tercil (menor),108,21.017999,91.887507,3243.23405
+isento,intragrupo,4-6,2º tercil,69,9.38933,38.019522,919.255579
+isento,intragrupo,4-6,3º tercil (maior),35,14.503248,64.178516,653506.243935
+isento,intragrupo,4-6,sem ações,630,11.193741,112.506628,5809.152423
+isento,intragrupo,7+,1º tercil (menor),323,44.409791,219.401572,14648.85346
+isento,intragrupo,7+,2º tercil,876,11.530623,44.562312,14300.478186
+isento,intragrupo,7+,3º tercil (maior),896,7.889338,29.183134,4537.118074
+isento,intragrupo,7+,sem ações,1418,9.907863,74.985706,5645.741136
+isento,modelo,1,1º tercil (menor),2,28.826868,30.682893,836.370857
+isento,modelo,1,2º tercil,2,71.235821,103.683241,6719.597024
+isento,modelo,1,3º tercil (maior),1,157.096217,157.096217,24679.221257
+isento,modelo,1,sem ações,30,36.613497,176.123408,10095.973881
+isento,modelo,2-3,1º tercil (menor),16,101.918124,478.440217,99657.971585
+isento,modelo,2-3,2º tercil,11,83.421657,255.022967,21033.528676
+isento,modelo,2-3,sem ações,27,28.484238,146.752648,6010.292818
+isento,modelo,4-6,1º tercil (menor),15,90.951907,323.455633,35628.504004
+isento,modelo,4-6,2º tercil,9,60.131704,130.191344,6939.458171
+isento,modelo,4-6,3º tercil (maior),4,22.212618,25.519706,437.701655
+isento,modelo,4-6,sem ações,37,8.769032,56.809477,1078.298442
+isento,modelo,7+,1º tercil (menor),43,334.901242,576.362636,143040.967662
+isento,modelo,7+,2º tercil,117,29.332676,65.030312,4719.470794
+isento,modelo,7+,3º tercil (maior),111,28.894439,78.159339,3103.89055
+isento,modelo,7+,sem ações,92,15.227907,75.424629,2749.242579
+isento,modelo_comum,1,1º tercil (menor),2,28.826868,30.682893,836.370857
+isento,modelo_comum,1,2º tercil,2,71.235821,103.683241,6719.597024
+isento,modelo_comum,1,sem ações,24,29.592682,163.57797,8509.846294
+isento,modelo_comum,2-3,1º tercil (menor),9,148.212512,641.219183,165221.406096
+isento,modelo_comum,2-3,2º tercil,1,10.268965,10.268965,105.451635
+isento,modelo_comum,2-3,sem ações,22,23.770877,87.282426,3014.450398
+isento,modelo_comum,4-6,1º tercil (menor),6,191.587163,317.069104,48924.571911
+isento,modelo_comum,4-6,2º tercil,3,126.500426,141.264098,16011.305558
+isento,modelo_comum,4-6,3º tercil (maior),4,22.212618,25.519706,437.701655
+isento,modelo_comum,4-6,sem ações,32,7.702408,55.283692,978.80282
+isento,modelo_comum,7+,1º tercil (menor),13,121.829214,657.050092,126263.356508
+isento,modelo_comum,7+,2º tercil,68,23.461046,53.511123,2169.333196
+isento,modelo_comum,7+,3º tercil (maior),62,28.652136,81.49321,3375.704551
+isento,modelo_comum,7+,sem ações,86,14.585886,72.827083,2560.371781
+isento,negocios,1,1º tercil (menor),2,46.930673,47.594646,2203.176888
+isento,negocios,1,2º tercil,4,8.210661,8.967035,69.350168
+isento,negocios,1,3º tercil (maior),9,11.222092,13.745723,118.597809
+isento,negocios,1,sem ações,532,10.40719,59.636532,940.247862
+isento,negocios,2-3,1º tercil (menor),73,18.007046,42.280316,689.048935
+isento,negocios,2-3,2º tercil,65,23.409101,66.002733,1484.964672
+isento,negocios,2-3,sem ações,322,11.152766,68.634067,1080.065796
+isento,negocios,4-6,1º tercil (menor),46,27.110714,69.653139,1466.004949
+isento,negocios,4-6,2º tercil,64,15.314557,58.875054,955.553923
+isento,negocios,4-6,3º tercil (maior),32,4.923869,27.581519,379.758821
+isento,negocios,4-6,sem ações,357,12.484791,52.125457,898.64621
+isento,negocios,7+,1º tercil (menor),80,25.213977,64.578277,1361.061299
+isento,negocios,7+,2º tercil,663,8.291683,32.780385,370.968181
+isento,negocios,7+,3º tercil (maior),850,7.49284,25.486867,252.668112
+isento,negocios,7+,sem ações,988,9.521419,38.366806,578.192372
+tributado,combinacao,1,1º tercil (menor),1,54.105259,54.105259,2927.37904
+tributado,combinacao,1,2º tercil,1,15.635013,15.635013,244.453625
+tributado,combinacao,1,3º tercil (maior),1,5.007219,5.007219,25.072244
+tributado,combinacao,1,sem ações,6,61.501575,94.213646,4532.434626
+tributado,combinacao,2-3,1º tercil (menor),7,64.130514,255.733264,30510.938181
+tributado,combinacao,2-3,2º tercil,2,10.631647,16.384361,164.74085
+tributado,combinacao,2-3,sem ações,5,24.790848,55.093179,1371.65743
+tributado,combinacao,4-6,1º tercil (menor),10,70.626762,479.420618,89835.323925
+tributado,combinacao,4-6,2º tercil,2,199.460466,290.168268,52640.579624
+tributado,combinacao,4-6,sem ações,19,10.983758,38.553929,620.286205
+tributado,combinacao,7+,1º tercil (menor),21,72.23352,288.549287,36855.105529
+tributado,combinacao,7+,2º tercil,32,21.41845,39.850816,619.097661
+tributado,combinacao,7+,3º tercil (maior),74,19.308486,43.113242,5221.831995
+tributado,combinacao,7+,sem ações,60,8.881973,43.65423,383.80768
+tributado,comparaveis,1,1º tercil (menor),1,83.825,83.825,7026.630625
+tributado,comparaveis,1,2º tercil,1,14.965,14.965,223.951225
+tributado,comparaveis,1,3º tercil (maior),1,2.72,2.72,7.3984
+tributado,comparaveis,1,sem ações,6,43.51,83.825,3268.924171
+tributado,comparaveis,2-3,1º tercil (menor),7,122.645,345.622647,46485.647102
+tributado,comparaveis,2-3,2º tercil,2,28.81,34.946,888.845
+tributado,comparaveis,2-3,sem ações,5,25.8,53.128,1359.187725
+tributado,comparaveis,4-6,1º tercil (menor),10,89.905,502.3805,99281.748652
+tributado,comparaveis,4-6,2º tercil,2,201.935,290.475,53026.69985
+tributado,comparaveis,4-6,sem ações,19,9.82,40.643,786.086608
+tributado,comparaveis,7+,1º tercil (menor),21,112.73,385.354762,67923.017595
+tributado,comparaveis,7+,2º tercil,32,14.475,40.6,569.26719
+tributado,comparaveis,7+,3º tercil (maior),74,13.615,44.461,9334.448247
+tributado,comparaveis,7+,sem ações,60,8.57,23.477,183.686396
+tributado,comparaveis_comum,1,1º tercil (menor),1,83.825,83.825,7026.630625
+tributado,comparaveis_comum,1,2º tercil,1,14.965,14.965,223.951225
+tributado,comparaveis_comum,1,3º tercil (maior),1,2.72,2.72,7.3984
+tributado,comparaveis_comum,1,sem ações,6,43.51,83.825,3268.924171
+tributado,comparaveis_comum,2-3,1º tercil (menor),7,122.645,345.622647,46485.647102
+tributado,comparaveis_comum,2-3,2º tercil,2,28.81,34.946,888.845
+tributado,comparaveis_comum,2-3,sem ações,5,25.8,53.128,1359.187725
+tributado,comparaveis_comum,4-6,1º tercil (menor),10,89.905,502.3805,99281.748652
+tributado,comparaveis_comum,4-6,2º tercil,2,201.935,290.475,53026.69985
+tributado,comparaveis_comum,4-6,sem ações,19,9.82,40.643,786.086608
+tributado,comparaveis_comum,7+,1º tercil (menor),21,112.73,385.354762,67923.017595
+tributado,comparaveis_comum,7+,2º tercil,32,14.475,40.6,569.26719
+tributado,comparaveis_comum,7+,3º tercil (maior),74,13.615,44.461,9334.448247
+tributado,comparaveis_comum,7+,sem ações,60,8.57,23.477,183.686396
+tributado,curva,1,1º tercil (menor),3,13.26,300.668,46335.371367
+tributado,curva,1,2º tercil,1,52.43,52.43,2748.9049
+tributado,curva,1,3º tercil (maior),2,29.05,38.314,977.9989
+tributado,curva,1,sem ações,28,44.735045,143.929,9057.109949
+tributado,curva,2-3,1º tercil (menor),22,46.385,153.991,31371.211117
+tributado,curva,2-3,2º tercil,10,27.780023,90.72,11127.461617
+tributado,curva,2-3,3º tercil (maior),3,101.24,111.568,9686.266833
+tributado,curva,2-3,sem ações,54,47.13,510.677,76131.440007
+tributado,curva,4-6,1º tercil (menor),34,45.817186,414.773049,35932.860577
+tributado,curva,4-6,2º tercil,7,23.17,168.05202,14713.576149
+tributado,curva,4-6,sem ações,73,39.600045,184.93,13341.80524
+tributado,curva,7+,1º tercil (menor),40,82.3425,295.249642,129176.331156
+tributado,curva,7+,2º tercil,77,18.153154,65.268,3682.16743
+tributado,curva,7+,3º tercil (maior),90,12.4,196.094991,21866.993784
+tributado,curva,7+,sem ações,108,20.245,240.388,23633.060834
+tributado,emissor,2-3,1º tercil (menor),15,10.1,26.138,294.784186
+tributado,emissor,2-3,2º tercil,7,3.68,18.997239,130.318789
+tributado,emissor,2-3,3º tercil (maior),3,3.039382,10.935876,59.115314
+tributado,emissor,2-3,sem ações,37,11.11,198.506,18556.107711
+tributado,emissor,4-6,1º tercil (menor),33,10.16,28.006,4319.486868
+tributado,emissor,4-6,2º tercil,6,7.24,218.54,15942.637028
+tributado,emissor,4-6,sem ações,66,9.948575,38.06,955.935488
+tributado,emissor,7+,1º tercil (menor),40,35.396627,144.534344,9214.261268
+tributado,emissor,7+,2º tercil,75,9.176022,36.637158,393.821949
+tributado,emissor,7+,3º tercil (maior),89,4.207388,20.898306,158.997158
+tributado,emissor,7+,sem ações,104,6.035227,38.778553,1160.500252
 tributado,indicativa,1,1º tercil (menor),4,2.762312,3.670861,7.643198
 tributado,indicativa,1,2º tercil,2,1.09563,1.289596,1.259191
 tributado,indicativa,1,3º tercil (maior),12,1.030441,3.591125,7.996513
-tributado,indicativa,1,sem ações,101,1.667124,14.696302,3931.887375
-tributado,indicativa,2-3,1º tercil (menor),78,5.137124,156.407703,8793.228302
+tributado,indicativa,1,sem ações,101,1.667124,14.696302,3931.887376
+tributado,indicativa,2-3,1º tercil (menor),78,5.137124,156.407703,8793.323545
 tributado,indicativa,2-3,2º tercil,24,0.503619,3.723061,15.597313
 tributado,indicativa,2-3,3º tercil (maior),9,1.755314,3.685269,5.022054
-tributado,indicativa,2-3,sem ações,182,1.622626,59.726926,13942.408987
+tributado,indicativa,2-3,sem ações,182,1.622626,59.726926,13942.408461
 tributado,indicativa,4-6,1º tercil (menor),86,3.528736,21.896271,1769.145786
-tributado,indicativa,4-6,2º tercil,33,3.576596,29.361273,551.77872
-tributado,indicativa,4-6,sem ações,203,1.379631,9.224733,3004.040454
-tributado,indicativa,7+,1º tercil (menor),156,7.298602,174.157794,11141.08392
-tributado,indicativa,7+,2º tercil,249,1.504415,12.275639,125.280299
-tributado,indicativa,7+,3º tercil (maior),372,1.236311,12.984298,2717.234076
+tributado,indicativa,4-6,2º tercil,33,3.576596,29.360061,551.754855
+tributado,indicativa,4-6,sem ações,203,1.373361,9.224733,3004.365956
+tributado,indicativa,7+,1º tercil (menor),156,7.298602,174.159592,11141.262791
+tributado,indicativa,7+,2º tercil,249,1.504415,12.275639,125.280302
+tributado,indicativa,7+,3º tercil (maior),372,1.198797,14.109659,2717.773054
 tributado,indicativa,7+,sem ações,359,1.544275,21.780645,13292.442627
 tributado,intragrupo,1,1º tercil (menor),3,0.419786,2.824013,3.98644
 tributado,intragrupo,1,2º tercil,2,1.118398,1.29415,1.299078
 tributado,intragrupo,1,3º tercil (maior),11,2.903963,8.127517,26.23044
 tributado,intragrupo,1,sem ações,78,1.604003,10.220008,1543.486024
-tributado,intragrupo,2-3,1º tercil (menor),68,5.050285,151.877455,5288.619597
+tributado,intragrupo,2-3,1º tercil (menor),68,10.467596,151.877455,5304.649964
 tributado,intragrupo,2-3,2º tercil,15,0.472421,2.155511,1.448929
 tributado,intragrupo,2-3,3º tercil (maior),2,0.245526,0.34064,0.074419
-tributado,intragrupo,2-3,sem ações,139,1.990267,52.697816,4899.800089
+tributado,intragrupo,2-3,sem ações,139,1.962733,52.303049,4542.509209
 tributado,intragrupo,4-6,1º tercil (menor),63,1.814372,44.057484,1911.885408
-tributado,intragrupo,4-6,2º tercil,28,2.833018,13.12442,76.040753
-tributado,intragrupo,4-6,sem ações,127,1.364135,11.464024,24072.344763
-tributado,intragrupo,7+,1º tercil (menor),135,8.646704,120.728915,7344.654858
-tributado,intragrupo,7+,2º tercil,190,1.634118,18.391963,128.704794
-tributado,intragrupo,7+,3º tercil (maior),295,1.176814,10.949879,55.289879
+tributado,intragrupo,4-6,2º tercil,28,2.833018,13.12442,76.040789
+tributado,intragrupo,4-6,sem ações,127,1.370909,11.464024,24072.765103
+tributado,intragrupo,7+,1º tercil (menor),135,8.646704,120.72503,7352.63207
+tributado,intragrupo,7+,2º tercil,190,1.634118,18.391963,128.670598
+tributado,intragrupo,7+,3º tercil (maior),295,1.176814,12.26327,56.553627
 tributado,intragrupo,7+,sem ações,276,1.730211,21.414541,3454.646476
-tributado,modelo,1,1º tercil (menor),3,55.668202,233.144339,27109.871864
-tributado,modelo,1,2º tercil,1,44.893813,44.893813,2015.454422
-tributado,modelo,1,3º tercil (maior),2,27.299676,41.66975,1067.927057
-tributado,modelo,1,sem ações,7,89.455956,153.568903,10712.404715
-tributado,modelo,2-3,1º tercil (menor),22,48.482308,118.534711,22050.271562
-tributado,modelo,2-3,2º tercil,10,12.993103,46.203789,2232.858605
-tributado,modelo,2-3,3º tercil (maior),3,6.529798,7.774609,41.376679
-tributado,modelo,2-3,sem ações,13,53.672366,83.241255,3217.200844
-tributado,modelo,4-6,1º tercil (menor),34,29.059986,380.134989,27953.053107
-tributado,modelo,4-6,2º tercil,7,18.248806,175.488543,15453.66967
-tributado,modelo,4-6,sem ações,20,17.864937,47.16363,756.587607
-tributado,modelo,7+,1º tercil (menor),40,96.302633,242.585693,17574.115464
-tributado,modelo,7+,2º tercil,77,29.480323,88.371396,2171.7306
-tributado,modelo,7+,3º tercil (maior),90,28.488023,82.277946,6347.340104
-tributado,modelo,7+,sem ações,66,19.44401,109.147431,58009.008735
-tributado,modelo_comum,1,1º tercil (menor),1,34.885447,34.885447,1216.994442
-tributado,modelo_comum,1,2º tercil,1,44.893813,44.893813,2015.454422
-tributado,modelo_comum,1,3º tercil (maior),1,9.337082,9.337082,87.1811
-tributado,modelo_comum,1,sem ações,6,109.457333,156.895679,12497.719274
-tributado,modelo_comum,2-3,1º tercil (menor),7,77.033543,221.562422,25513.822793
-tributado,modelo_comum,2-3,2º tercil,2,8.872576,13.320344,109.632985
-tributado,modelo_comum,2-3,sem ações,5,33.412904,65.670163,2101.260976
-tributado,modelo_comum,4-6,1º tercil (menor),8,256.760354,457.328642,103001.684817
-tributado,modelo_comum,4-6,2º tercil,2,199.054554,293.318601,53506.638327
-tributado,modelo_comum,4-6,sem ações,19,17.396652,38.676819,677.50341
-tributado,modelo_comum,7+,1º tercil (menor),21,92.071945,250.685003,25245.6758
-tributado,modelo_comum,7+,2º tercil,32,19.392428,41.108025,658.305695
-tributado,modelo_comum,7+,3º tercil (maior),74,26.010635,46.109154,1596.867099
-tributado,modelo_comum,7+,sem ações,60,18.590579,96.368563,1872.857169
+tributado,modelo,1,1º tercil (menor),3,55.713916,231.072056,26684.985556
+tributado,modelo,1,2º tercil,1,46.045472,46.045472,2120.185482
+tributado,modelo,1,3º tercil (maior),2,26.622894,42.568317,1106.054269
+tributado,modelo,1,sem ações,7,87.449092,153.595902,10701.963617
+tributado,modelo,2-3,1º tercil (menor),22,47.479963,113.115609,21009.363813
+tributado,modelo,2-3,2º tercil,10,12.624629,59.385942,8472.619733
+tributado,modelo,2-3,3º tercil (maior),3,4.383872,5.834964,24.515589
+tributado,modelo,2-3,sem ações,13,51.582637,80.726469,3082.707074
+tributado,modelo,4-6,1º tercil (menor),34,26.649544,388.007317,29028.177407
+tributado,modelo,4-6,2º tercil,7,15.762396,173.364524,15097.618883
+tributado,modelo,4-6,sem ações,20,17.260455,45.670948,736.66598
+tributado,modelo,7+,1º tercil (menor),40,95.593416,238.47709,17763.795387
+tributado,modelo,7+,2º tercil,77,26.599146,92.753581,2195.975627
+tributado,modelo,7+,3º tercil (maior),90,24.980333,64.833158,6891.815309
+tributado,modelo,7+,sem ações,66,19.029003,107.497651,58172.119124
+tributado,modelo_comum,1,1º tercil (menor),1,37.074703,37.074703,1374.533618
+tributado,modelo_comum,1,2º tercil,1,46.045472,46.045472,2120.185482
+tributado,modelo_comum,1,3º tercil (maior),1,6.691115,6.691115,44.771022
+tributado,modelo_comum,1,sem ações,6,108.881557,157.042186,12485.613894
+tributado,modelo_comum,2-3,1º tercil (menor),7,74.439103,215.591169,24292.166277
+tributado,modelo_comum,2-3,2º tercil,2,7.824445,13.124001,105.105214
+tributado,modelo_comum,2-3,sem ações,5,33.314973,63.08168,1965.099108
+tributado,modelo_comum,4-6,1º tercil (menor),10,62.005316,470.186027,86449.460526
+tributado,modelo_comum,4-6,2º tercil,2,196.655741,289.820607,52235.499737
+tributado,modelo_comum,4-6,sem ações,19,15.675079,39.458508,667.382052
+tributado,modelo_comum,7+,1º tercil (menor),21,95.10609,247.923372,25629.61442
+tributado,modelo_comum,7+,2º tercil,32,17.797532,42.012455,643.300624
+tributado,modelo_comum,7+,3º tercil (maior),74,23.263471,42.425874,2034.139201
+tributado,modelo_comum,7+,sem ações,60,17.567255,96.835722,1807.702608
 tributado,negocios,1,1º tercil (menor),2,1.30726,2.055565,2.583867
 tributado,negocios,1,2º tercil,1,2.927856,2.927856,8.572338
 tributado,negocios,1,3º tercil (maior),6,0.9,3.540845,4.596117
@@ -277,187 +277,187 @@ tributado,negocios,2-3,2º tercil,7,2.514271,7.081249,26.017154
 tributado,negocios,2-3,3º tercil (maior),9,1.989995,2.843673,4.606114
 tributado,negocios,2-3,sem ações,94,3.943616,46.611382,668.719919
 tributado,negocios,4-6,1º tercil (menor),32,5.322727,31.082813,297.725548
-tributado,negocios,4-6,2º tercil,18,3.062426,10.887567,75.639335
-tributado,negocios,4-6,sem ações,94,2.689195,27.349625,231.879008
-tributado,negocios,7+,1º tercil (menor),57,2.602444,32.907071,215.570338
-tributado,negocios,7+,2º tercil,136,4.033955,18.108676,133.325222
-tributado,negocios,7+,3º tercil (maior),235,2.643434,12.511986,57.978073
+tributado,negocios,4-6,2º tercil,18,3.062426,10.887697,75.639446
+tributado,negocios,4-6,sem ações,94,2.689195,27.349625,232.882405
+tributado,negocios,7+,1º tercil (menor),57,2.531279,32.579831,213.993675
+tributado,negocios,7+,2º tercil,136,4.033955,18.108676,133.232172
+tributado,negocios,7+,3º tercil (maior),237,2.671871,13.078667,58.338219
 tributado,negocios,7+,sem ações,168,4.460686,33.20742,310.840463
-isento,combinacao,todas,1º tercil (menor),35,75.306525,517.250971,91911.933222
-isento,combinacao,todas,2º tercil,69,19.863785,76.777181,3046.629541
-isento,combinacao,todas,3º tercil (maior),66,34.312439,83.837638,4100.114132
-isento,combinacao,todas,sem ações,164,13.679327,60.498425,2483.684919
-isento,comparaveis,todas,1º tercil (menor),35,133.79,521.970761,97022.194211
-isento,comparaveis,todas,2º tercil,69,30.147015,105.202983,3507.243361
-isento,comparaveis,todas,3º tercil (maior),66,38.549326,97.651967,7127.002127
-isento,comparaveis,todas,sem ações,164,10.777467,62.857016,2541.267842
-isento,comparaveis_comum,todas,1º tercil (menor),35,133.79,521.970761,97022.194211
-isento,comparaveis_comum,todas,2º tercil,69,30.147015,105.202983,3507.243361
-isento,comparaveis_comum,todas,3º tercil (maior),66,38.549326,97.651967,7127.002127
-isento,comparaveis_comum,todas,sem ações,164,10.777467,62.857016,2541.267842
-isento,curva,todas,1º tercil (menor),83,89.457598,537.236958,85770.25875
-isento,curva,todas,2º tercil,132,28.764502,176.953924,9575.935067
-isento,curva,todas,3º tercil (maior),116,43.251461,114.224173,5382.949029
-isento,curva,todas,sem ações,503,50.97666,370.704766,77162.867783
-isento,emissor,todas,1º tercil (menor),65,24.108576,250.104,17502.217715
-isento,emissor,todas,2º tercil,119,8.218658,56.440905,1825.287237
-isento,emissor,todas,3º tercil (maior),113,8.033792,36.373444,985.166511
-isento,emissor,todas,sem ações,337,10.004452,86.435563,12416.298521
-isento,indicativa,todas,1º tercil (menor),619,32.179351,192.841985,19664.45525
-isento,indicativa,todas,2º tercil,1003,12.607722,52.131125,6356.997999
-isento,indicativa,todas,3º tercil (maior),948,10.07803,37.371258,2047.264483
-isento,indicativa,todas,sem ações,3797,13.057898,130.10008,16514.06826
-isento,intragrupo,todas,1º tercil (menor),609,28.724934,176.562621,11960.680398
-isento,intragrupo,todas,2º tercil,991,11.308717,43.776539,12723.010842
-isento,intragrupo,todas,3º tercil (maior),940,8.056891,30.079692,36692.186208
-isento,intragrupo,todas,sem ações,3668,10.488116,97.368486,25130.648759
-isento,modelo,todas,1º tercil (menor),83,122.504209,513.44607,99702.439883
-isento,modelo,todas,2º tercil,132,28.423676,105.299238,6507.087053
-isento,modelo,todas,3º tercil (maior),116,27.73363,78.505627,3188.642621
-isento,modelo,todas,sem ações,186,17.868519,93.8526,3872.18905
-isento,modelo_comum,todas,1º tercil (menor),35,122.504209,512.608876,97703.318429
-isento,modelo_comum,todas,2º tercil,69,23.087014,62.909437,2950.419661
-isento,modelo_comum,todas,3º tercil (maior),66,25.929942,79.68219,3115.886825
-isento,modelo_comum,todas,sem ações,164,15.357455,76.578368,2981.785784
-isento,negocios,todas,1º tercil (menor),233,20.710339,55.847632,1064.254819
-isento,negocios,todas,2º tercil,764,8.858852,36.065826,483.042645
-isento,negocios,todas,3º tercil (maior),891,7.508382,24.974392,254.03127
-isento,negocios,todas,sem ações,2201,10.373071,50.033101,787.332359
-tributado,combinacao,todas,1º tercil (menor),37,73.430132,419.613987,49810.278325
-tributado,combinacao,todas,2º tercil,37,19.490286,42.431946,3463.276741
-tributado,combinacao,todas,3º tercil (maior),75,17.72927,41.011936,4208.617933
-tributado,combinacao,todas,sem ações,90,11.097307,47.727424,746.98471
-tributado,comparaveis,todas,1º tercil (menor),37,113.62,471.534,72752.947039
-tributado,comparaveis,todas,2º tercil,37,16.065,48.528,3478.250831
-tributado,comparaveis,todas,3º tercil (maior),75,13.06,44.243,9375.914625
-tributado,comparaveis,todas,sem ações,90,10.2,31.4275,567.314042
-tributado,comparaveis_comum,todas,1º tercil (menor),37,113.62,471.534,72752.947039
-tributado,comparaveis_comum,todas,2º tercil,37,16.065,48.528,3478.250831
-tributado,comparaveis_comum,todas,3º tercil (maior),75,13.06,44.243,9375.914625
-tributado,comparaveis_comum,todas,sem ações,90,10.2,31.4275,567.314042
-tributado,curva,todas,1º tercil (menor),99,52.199305,351.22,73939.243475
-tributado,curva,todas,2º tercil,95,18.975,73.869276,4594.096115
-tributado,curva,todas,3º tercil (maior),95,13.61,166.383938,21280.00448
-tributado,curva,todas,sem ações,264,37.705,228.627,29737.894801
-tributado,emissor,todas,1º tercil (menor),88,13.27613,93.287741,5567.597304
-tributado,emissor,todas,2º tercil,88,8.432757,34.432369,1440.847154
-tributado,emissor,todas,3º tercil (maior),92,3.938413,20.890386,149.644655
-tributado,emissor,todas,sem ações,208,8.384694,74.701385,4454.155133
-tributado,indicativa,todas,1º tercil (menor),324,4.728951,147.194574,7950.796326
-tributado,indicativa,todas,2º tercil,308,1.352168,13.508699,161.6245
-tributado,indicativa,todas,3º tercil (maior),393,1.25297,12.628835,2572.397539
-tributado,indicativa,todas,sem ações,845,1.526648,23.569851,9841.948137
-tributado,intragrupo,todas,1º tercil (menor),269,4.757449,117.334929,5470.688768
-tributado,intragrupo,todas,2º tercil,235,1.558735,17.575325,113.222911
-tributado,intragrupo,todas,3º tercil (maior),308,1.2021,10.45436,53.8935
-tributado,intragrupo,todas,sem ações,620,1.649506,25.057596,7761.506991
-tributado,modelo,todas,1º tercil (menor),99,56.211839,252.318566,22422.262769
-tributado,modelo,todas,2º tercil,95,22.20908,88.777543,3155.189309
-tributado,modelo,todas,3º tercil (maior),95,27.893235,70.845158,6037.058879
-tributado,modelo,todas,sem ações,106,21.121468,107.114513,37363.554459
-tributado,modelo_comum,todas,1º tercil (menor),37,89.534849,397.719149,41459.092549
-tributado,modelo_comum,todas,2º tercil,37,19.566784,45.460923,3521.994035
-tributado,modelo_comum,todas,3º tercil (maior),75,25.638428,46.025626,1576.737952
-tributado,modelo_comum,todas,sem ações,90,19.210282,96.368563,2341.51795
-tributado,negocios,todas,1º tercil (menor),119,4.027948,43.027681,526.372497
-tributado,negocios,todas,2º tercil,162,3.776245,17.911139,121.508831
-tributado,negocios,todas,3º tercil (maior),250,2.55303,11.235211,54.775516
-tributado,negocios,todas,sem ações,407,3.525765,33.395018,400.675104
-isento,combinacao,1,todas,27,33.342448,128.275135,7121.405461
-isento,combinacao,2-3,todas,33,35.522547,273.75871,45250.611666
-isento,combinacao,4-6,todas,45,17.723156,112.161281,3540.400002
-isento,combinacao,7+,todas,229,18.348027,76.777181,9869.872611
-isento,comparaveis,1,todas,27,22.639314,141.288574,7809.78856
-isento,comparaveis,2-3,todas,33,30.312766,298.746,44049.49397
-isento,comparaveis,4-6,todas,45,31.058419,135.802947,6662.615789
-isento,comparaveis,7+,todas,229,18.583923,94.994612,11181.708965
-isento,comparaveis_comum,1,todas,27,22.639314,141.288574,7809.78856
-isento,comparaveis_comum,2-3,todas,33,30.312766,298.746,44049.49397
-isento,comparaveis_comum,4-6,todas,45,31.058419,135.802947,6662.615789
-isento,comparaveis_comum,7+,todas,229,18.583923,94.994612,11181.708965
-isento,curva,1,todas,123,57.632998,182.662027,23666.390397
-isento,curva,2-3,todas,131,85.44816,421.361571,154091.534123
-isento,curva,4-6,todas,118,62.59775,493.635699,60033.653217
-isento,curva,7+,todas,462,35.675659,307.976779,38180.457617
-isento,emissor,2-3,todas,92,17.70207,91.114842,39731.773825
-isento,emissor,4-6,todas,102,15.868516,130.358367,6944.285516
-isento,emissor,7+,todas,440,7.53069,68.01298,2924.612353
-isento,indicativa,1,todas,1113,15.96372,141.539503,16461.904352
-isento,indicativa,2-3,todas,840,14.654582,132.395501,34316.627298
-isento,indicativa,4-6,todas,863,15.741134,154.117,13165.880845
-isento,indicativa,7+,todas,3551,12.926934,75.174783,6950.962845
-isento,intragrupo,1,todas,1056,12.704069,111.571455,68441.744569
-isento,intragrupo,2-3,todas,797,10.661949,105.488196,22825.806727
-isento,intragrupo,4-6,todas,842,11.83737,99.184628,31931.626569
-isento,intragrupo,7+,todas,3513,10.64808,63.953198,8314.646454
-isento,modelo,1,todas,34,35.525154,165.777593,9418.41188
-isento,modelo,2-3,todas,55,59.031929,258.434389,35788.806319
-isento,modelo,4-6,todas,65,30.924479,134.017657,9777.317823
-isento,modelo,7+,todas,363,25.461013,170.578333,20110.776029
-isento,modelo_comum,1,todas,27,27.245284,129.678575,7363.162807
-isento,modelo_comum,2-3,todas,33,28.502187,251.426381,46921.929142
-isento,modelo_comum,4-6,todas,45,20.04334,143.831998,8313.994783
-isento,modelo_comum,7+,todas,229,18.882429,76.031718,9591.692917
-isento,negocios,1,todas,541,10.438415,58.733003,922.965641
-isento,negocios,2-3,todas,468,14.431321,65.248262,1050.943567
-isento,negocios,4-6,todas,499,12.833493,54.059104,921.473789
-isento,negocios,7+,todas,2581,8.77081,33.180816,435.991831
-tributado,combinacao,1,todas,9,52.740344,75.477721,3197.945286
-tributado,combinacao,2-3,todas,14,49.778134,157.533437,16314.294113
-tributado,combinacao,4-6,todas,29,14.472285,443.697918,33641.823512
-tributado,combinacao,7+,todas,187,16.434342,53.032168,5995.732617
-tributado,comparaveis,1,todas,9,36.025,88.496,2876.442167
-tributado,comparaveis,2-3,todas,14,34.33,241.833039,24123.073159
-tributado,comparaveis,4-6,todas,29,22.22,466.01,36834.441759
-tributado,comparaveis,7+,todas,187,13.91,50.744,11459.873621
-tributado,comparaveis_comum,1,todas,9,36.025,88.496,2876.442167
-tributado,comparaveis_comum,2-3,todas,14,34.33,241.833039,24123.073159
-tributado,comparaveis_comum,4-6,todas,29,22.22,466.01,36834.441759
-tributado,comparaveis_comum,7+,todas,187,13.91,50.744,11459.873621
-tributado,curva,1,todas,34,44.275,141.235,11412.087812
-tributado,curva,2-3,todas,89,47.485,232.329,53995.688963
-tributado,curva,4-6,todas,115,42.275,221.978,19882.590501
-tributado,curva,7+,todas,315,18.165,225.85,32218.106912
-tributado,emissor,2-3,todas,62,11.58,164.77,12196.137512
-tributado,emissor,4-6,todas,106,9.905,49.600124,2806.382591
-tributado,emissor,7+,todas,308,6.802101,42.558363,1634.213013
-tributado,indicativa,1,todas,119,1.63299,10.59017,3338.232556
-tributado,indicativa,2-3,todas,293,1.723376,94.750571,11002.763745
-tributado,indicativa,4-6,todas,322,1.674782,17.869258,2422.905116
-tributado,indicativa,7+,todas,1136,1.582585,25.420382,6647.888966
+isento,combinacao,todas,1º tercil (menor),30,119.742279,567.868587,107292.947522
+isento,combinacao,todas,2º tercil,74,22.551406,76.421271,3120.351526
+isento,combinacao,todas,3º tercil (maior),66,33.570505,83.848408,4247.898945
+isento,combinacao,todas,sem ações,164,13.009332,56.711071,2505.948688
+isento,comparaveis,todas,1º tercil (menor),30,167.535629,554.102107,112301.489686
+isento,comparaveis,todas,2º tercil,74,30.449141,124.685477,4270.334612
+isento,comparaveis,todas,3º tercil (maior),66,38.329888,93.078365,6866.277321
+isento,comparaveis,todas,sem ações,164,10.164931,61.633497,2501.585192
+isento,comparaveis_comum,todas,1º tercil (menor),30,167.535629,554.102107,112301.489686
+isento,comparaveis_comum,todas,2º tercil,74,30.449141,124.685477,4270.334612
+isento,comparaveis_comum,todas,3º tercil (maior),66,38.329888,93.078365,6866.277321
+isento,comparaveis_comum,todas,sem ações,164,10.164931,61.633497,2501.585192
+isento,curva,todas,1º tercil (menor),76,144.247109,548.998309,95216.588049
+isento,curva,todas,2º tercil,139,29.368056,159.259195,9061.904478
+isento,curva,todas,3º tercil (maior),116,47.729553,113.087025,5300.352582
+isento,curva,todas,sem ações,503,53.66,378.694411,76849.464793
+isento,emissor,todas,1º tercil (menor),58,23.430283,259.763,20477.597348
+isento,emissor,todas,2º tercil,126,8.285247,53.784698,1566.57361
+isento,emissor,todas,3º tercil (maior),113,7.907854,35.66368,991.328078
+isento,emissor,todas,sem ações,337,9.186972,90.055779,11847.94836
+isento,indicativa,todas,1º tercil (menor),571,33.647727,207.700953,21178.782715
+isento,indicativa,todas,2º tercil,1051,13.569403,53.069061,6142.586482
+isento,indicativa,todas,3º tercil (maior),948,10.078036,37.353969,2046.89918
+isento,indicativa,todas,sem ações,3797,13.057902,130.107429,16514.453428
+isento,intragrupo,todas,1º tercil (menor),561,31.778703,190.016581,13030.639154
+isento,intragrupo,todas,2º tercil,1039,11.340934,44.560537,12187.84096
+isento,intragrupo,todas,3º tercil (maior),940,8.094384,30.186973,36746.475379
+isento,intragrupo,todas,sem ações,3668,10.451292,98.858957,25229.758062
+isento,modelo,todas,1º tercil (menor),76,138.063386,533.518108,108965.650745
+isento,modelo,todas,2º tercil,139,29.857928,104.609962,6183.03033
+isento,modelo,todas,3º tercil (maior),116,27.99285,79.315374,3197.947232
+isento,modelo,todas,sem ações,186,17.407621,90.381386,4075.185388
+isento,modelo_comum,todas,1º tercil (menor),30,138.051903,579.561431,114121.215422
+isento,modelo_comum,todas,2º tercil,74,25.601235,66.395814,2825.584049
+isento,modelo_comum,todas,3º tercil (maior),66,26.145376,81.039076,3197.64377
+isento,modelo_comum,todas,sem ações,164,15.227907,79.117799,3183.340751
+isento,negocios,todas,1º tercil (menor),201,20.82412,58.357387,1149.393321
+isento,negocios,todas,2º tercil,796,9.357333,37.215435,507.421432
+isento,negocios,todas,3º tercil (maior),891,7.462,25.481651,255.878291
+isento,negocios,todas,sem ações,2199,10.297099,50.698827,791.297776
+tributado,combinacao,todas,1º tercil (menor),39,68.425528,431.679346,48431.138504
+tributado,combinacao,todas,2º tercil,37,21.039936,44.485497,3396.384317
+tributado,combinacao,todas,3º tercil (maior),75,19.208605,43.088774,5152.541865
+tributado,combinacao,todas,sem ações,90,11.500702,47.368062,765.186596
+tributado,comparaveis,todas,1º tercil (menor),39,102.72,476.78781,70554.538881
+tributado,comparaveis,todas,2º tercil,37,15.275,49.962,3412.745703
+tributado,comparaveis,todas,3º tercil (maior),75,13.61,44.213,9210.087583
+tributado,comparaveis,todas,sem ações,90,10.2325,32.9315,581.847922
+tributado,comparaveis_comum,todas,1º tercil (menor),39,102.72,476.78781,70554.538881
+tributado,comparaveis_comum,todas,2º tercil,37,15.275,49.962,3412.745703
+tributado,comparaveis_comum,todas,3º tercil (maior),75,13.61,44.213,9210.087583
+tributado,comparaveis_comum,todas,sem ações,90,10.2325,32.9315,581.847922
+tributado,curva,todas,1º tercil (menor),99,51.67,349.734913,72908.517824
+tributado,curva,todas,2º tercil,95,20.2,73.627635,5268.899434
+tributado,curva,todas,3º tercil (maior),95,13.43,167.055803,21042.570935
+tributado,curva,todas,sem ações,263,37.630045,225.25,30003.875253
+tributado,emissor,todas,1º tercil (menor),88,13.177454,93.132725,5858.355456
+tributado,emissor,todas,2º tercil,88,9.043011,36.924665,1433.007953
+tributado,emissor,todas,3º tercil (maior),92,4.144594,20.118417,155.740141
+tributado,emissor,todas,sem ações,207,8.5902,63.27,4204.636492
+tributado,indicativa,todas,1º tercil (menor),324,4.728951,147.194937,7950.905377
+tributado,indicativa,todas,2º tercil,308,1.35215,13.508699,161.621946
+tributado,indicativa,todas,3º tercil (maior),393,1.218657,12.961975,2572.907717
+tributado,indicativa,todas,sem ações,845,1.526648,23.569851,9842.026222
+tributado,intragrupo,todas,1º tercil (menor),269,5.788583,117.328795,5478.744487
+tributado,intragrupo,todas,2º tercil,235,1.558735,17.575325,113.195267
+tributado,intragrupo,todas,3º tercil (maior),308,1.2021,11.411552,55.103908
+tributado,intragrupo,todas,sem ações,620,1.649506,24.522396,7681.490783
+tributado,modelo,todas,1º tercil (menor),99,55.713916,251.216001,22623.947554
+tributado,modelo,todas,2º tercil,95,20.686917,93.442011,3806.524614
+tributado,modelo,todas,3º tercil (maior),95,24.22798,52.619784,6553.147717
+tributado,modelo,todas,sem ações,106,21.837552,104.450031,37444.170935
+tributado,modelo_comum,todas,1º tercil (menor),39,90.042683,383.441994,40362.466811
+tributado,modelo_comum,todas,2º tercil,37,18.256198,46.162389,3442.892307
+tributado,modelo_comum,todas,3º tercil (maior),75,22.933481,42.300637,2007.614292
+tributado,modelo_comum,todas,sem ações,90,18.805705,96.835722,2287.573271
+tributado,negocios,todas,1º tercil (menor),119,4.027948,43.027681,525.617289
+tributado,negocios,todas,2º tercil,162,3.776245,17.911139,121.430727
+tributado,negocios,todas,3º tercil (maior),252,2.566323,11.132312,55.139642
+tributado,negocios,todas,sem ações,407,3.546756,33.395018,400.906848
+isento,combinacao,1,todas,28,31.911836,135.210616,7278.010731
+isento,combinacao,2-3,todas,32,37.659629,283.066854,46813.253393
+isento,combinacao,4-6,todas,45,15.391827,111.169788,3646.903653
+isento,combinacao,7+,todas,229,19.495496,74.649094,9934.988124
+isento,comparaveis,1,todas,28,30.009876,144.935707,7785.066333
+isento,comparaveis,2-3,todas,32,29.725935,307.087,45602.032028
+isento,comparaveis,4-6,todas,45,33.224159,136.206046,6886.905799
+isento,comparaveis,7+,todas,229,19.719123,89.623876,11184.830058
+isento,comparaveis_comum,1,todas,28,30.009876,144.935707,7785.066333
+isento,comparaveis_comum,2-3,todas,32,29.725935,307.087,45602.032028
+isento,comparaveis_comum,4-6,todas,45,33.224159,136.206046,6886.905799
+isento,comparaveis_comum,7+,todas,229,19.719123,89.623876,11184.830058
+isento,curva,1,todas,124,60.852454,180.997167,23929.340768
+isento,curva,2-3,todas,130,83.146195,425.862999,153575.062508
+isento,curva,4-6,todas,118,62.695308,495.707504,59515.982086
+isento,curva,7+,todas,462,35.961056,320.643746,38552.607873
+isento,emissor,2-3,todas,92,19.019561,90.111338,37720.437742
+isento,emissor,4-6,todas,102,15.940789,143.81554,7370.389247
+isento,emissor,7+,todas,440,7.525033,66.964739,2881.380945
+isento,indicativa,1,todas,1122,15.917422,139.106161,16342.948354
+isento,indicativa,2-3,todas,831,14.935014,132.399046,34669.617793
+isento,indicativa,4-6,todas,863,15.741192,154.13404,13165.737528
+isento,indicativa,7+,todas,3551,12.926969,75.174019,6951.70698
+isento,intragrupo,1,todas,1065,12.368865,110.097813,68138.688514
+isento,intragrupo,2-3,todas,788,10.678343,105.439525,23114.456502
+isento,intragrupo,4-6,todas,842,11.867426,100.187211,32002.592015
+isento,intragrupo,7+,todas,3513,10.690902,65.045915,8348.908991
+isento,modelo,1,todas,35,34.75505,173.279426,9790.582099
+isento,modelo,2-3,todas,54,57.401045,266.476655,36818.041979
+isento,modelo,4-6,todas,65,27.428165,127.348727,9823.546655
+isento,modelo,7+,todas,363,26.139755,171.87272,20111.299891
+isento,modelo_comum,1,todas,28,30.911723,149.904401,7833.865958
+isento,modelo_comum,2-3,todas,32,28.916482,259.545707,48544.250477
+isento,modelo_comum,4-6,todas,45,20.556147,137.57318,8325.641
+isento,modelo_comum,7+,todas,229,19.234217,80.698476,9687.440818
+isento,negocios,1,todas,547,10.397499,59.019885,924.978058
+isento,negocios,2-3,todas,460,14.433447,66.180539,1075.227092
+isento,negocios,4-6,todas,499,12.966967,53.37939,924.971258
+isento,negocios,7+,todas,2581,8.699661,33.259661,442.021994
+tributado,combinacao,1,todas,9,54.105259,78.319709,3376.834741
+tributado,combinacao,2-3,todas,14,48.909489,151.201756,15768.881152
+tributado,combinacao,4-6,todas,31,16.552741,450.436768,32755.478593
+tributado,combinacao,7+,todas,187,17.012953,55.073189,6434.290747
+tributado,comparaveis,1,todas,9,38.65,88.72,2985.725031
+tributado,comparaveis,2-3,todas,14,35.8,240.753755,23855.225596
+tributado,comparaveis,4-6,todas,31,25.455,465.78,35929.24296
+tributado,comparaveis,7+,todas,187,13.09,50.931,11477.915902
+tributado,comparaveis_comum,1,todas,9,38.65,88.72,2985.725031
+tributado,comparaveis_comum,2-3,todas,14,35.8,240.753755,23855.225596
+tributado,comparaveis_comum,4-6,todas,31,25.455,465.78,35929.24296
+tributado,comparaveis_comum,7+,todas,187,13.09,50.931,11477.915902
+tributado,curva,1,todas,34,43.965023,147.021,11685.591041
+tributado,curva,2-3,todas,89,46.13,311.348,55523.571029
+tributado,curva,4-6,todas,114,41.507209,226.427,20163.719958
+tributado,curva,7+,todas,315,18.77,186.63451,31653.905235
+tributado,emissor,2-3,todas,62,11.04,172.06,11162.698799
+tributado,emissor,4-6,todas,105,10.057149,43.231022,2869.434581
+tributado,emissor,7+,todas,308,7.618291,43.005731,1730.356721
+tributado,indicativa,1,todas,119,1.63299,10.59017,3338.232557
+tributado,indicativa,2-3,todas,293,1.732182,94.750859,11002.788773
+tributado,indicativa,4-6,todas,322,1.701647,17.869258,2423.107879
+tributado,indicativa,7+,todas,1136,1.574157,25.420382,6648.090026
 tributado,intragrupo,1,todas,94,1.621028,9.531704,1283.989385
-tributado,intragrupo,2-3,todas,224,2.14298,95.120189,4646.072445
-tributado,intragrupo,4-6,todas,218,1.526747,24.197931,14586.081223
-tributado,intragrupo,7+,todas,896,1.662194,22.948295,2216.267029
-tributado,modelo,1,todas,13,45.262269,166.876005,12343.673626
-tributado,modelo,2-3,todas,48,42.591559,106.541148,11445.464613
-tributado,modelo,4-6,todas,61,22.777748,198.022141,17601.823696
-tributado,modelo,7+,todas,273,29.522602,116.633262,19304.187035
-tributado,modelo_comum,1,todas,9,44.893813,146.915352,8700.660623
-tributado,modelo_comum,2-3,todas,14,44.131613,115.021611,13523.0236
-tributado,modelo_comum,4-6,todas,29,21.298958,434.657979,32548.252413
-tributado,modelo_comum,7+,todas,187,22.247184,97.524887,4180.559195
+tributado,intragrupo,2-3,todas,224,2.043873,91.866257,4429.227055
+tributado,intragrupo,4-6,todas,218,1.553496,24.197931,14586.326105
+tributado,intragrupo,7+,todas,896,1.662194,23.11758,2217.87778
+tributado,modelo,1,todas,13,46.554672,167.381039,12253.92277
+tributado,modelo,2-3,todas,48,38.44979,98.960302,12230.852915
+tributado,modelo,4-6,todas,61,21.627693,194.369785,18153.683338
+tributado,modelo,7+,todas,273,27.425606,115.814031,19557.747908
+tributado,modelo_comum,1,todas,9,46.045472,146.703333,8717.019276
+tributado,modelo_comum,2-3,todas,14,42.448805,107.357248,12862.919279
+tributado,modelo_comum,4-6,todas,31,21.627693,440.98766,31665.995604
+tributado,modelo_comum,7+,todas,187,22.169148,97.643156,4373.240535
 tributado,negocios,1,todas,60,2.329179,11.002466,437.309791
 tributado,negocios,2-3,todas,138,3.902164,51.026562,752.910725
-tributado,negocios,4-6,todas,144,3.220306,27.349625,226.981613
-tributado,negocios,7+,todas,596,3.454906,19.492066,161.519773
-isento,combinacao,todas,todas,334,20.150963,96.961338,12290.619642
-isento,comparaveis,todas,todas,334,20.34955,125.295448,13547.684598
-isento,comparaveis_comum,todas,todas,334,20.34955,125.295448,13547.684598
-isento,curva,todas,todas,834,47.787791,321.457925,57338.488594
-isento,emissor,todas,todas,634,9.810784,82.138478,8912.412855
-isento,indicativa,todas,todas,6367,13.858162,102.763477,13066.293499
-isento,intragrupo,todas,todas,6208,11.037966,78.142227,23608.639302
-isento,modelo,todas,todas,517,28.017157,184.938819,19776.301177
-isento,modelo_comum,todas,todas,334,20.78004,102.021678,12927.714074
-isento,negocios,todas,todas,4089,9.700823,41.847439,630.050462
-tributado,combinacao,todas,todas,239,16.781244,76.214563,9849.357767
-tributado,comparaveis,todas,todas,239,16.065,107.42,14957.348041
-tributado,comparaveis_comum,todas,todas,239,16.065,107.42,14957.348041
-tributado,curva,todas,todas,553,31.44,228.898,31878.533252
-tributado,emissor,todas,todas,476,8.264647,51.73,3270.955227
-tributado,indicativa,todas,todas,1870,1.628594,27.565221,6392.105221
-tributado,intragrupo,todas,todas,1432,1.719609,28.900516,4418.265499
-tributado,modelo,todas,todas,395,30.156059,120.57093,17857.22624
-tributado,modelo_comum,todas,todas,239,23.785141,106.120629,8340.134584
-tributado,negocios,todas,todas,938,3.367205,26.054919,276.216849
+tributado,negocios,4-6,todas,144,3.286315,27.349625,227.636623
+tributado,negocios,7+,todas,598,3.451126,19.490876,161.144767
+isento,combinacao,todas,todas,334,21.125257,97.309502,12398.297466
+isento,comparaveis,todas,todas,334,21.757347,127.459825,13618.21475
+isento,comparaveis_comum,todas,todas,334,21.757347,127.459825,13618.21475
+isento,curva,todas,todas,834,48.391567,325.120051,57273.605641
+isento,emissor,todas,todas,634,9.085728,81.964262,8659.097147
+isento,indicativa,todas,todas,6367,13.858243,102.764185,13066.559354
+isento,intragrupo,todas,todas,6208,11.000211,78.725317,23688.433433
+isento,modelo,todas,todas,517,29.332676,186.455227,19864.172212
+isento,modelo_comum,todas,todas,334,22.75498,101.583747,13071.383396
+isento,negocios,todas,todas,4087,9.646929,42.27226,636.894271
+tributado,combinacao,todas,todas,241,17.083582,72.23352,10248.083215
+tributado,comparaveis,todas,todas,241,15.92,102.72,15024.985432
+tributado,comparaveis_comum,todas,todas,241,15.92,102.72,15024.985432
+tributado,curva,todas,todas,552,30.305,225.305,31899.55098
+tributado,emissor,todas,todas,475,8.32,47.028681,3213.321741
+tributado,indicativa,todas,todas,1870,1.628594,27.565221,6392.266199
+tributado,intragrupo,todas,todas,1432,1.714376,28.509517,4385.390673
+tributado,modelo,todas,todas,395,28.440491,126.560287,18210.181768
+tributado,modelo_comum,todas,todas,241,22.5539,105.60951,8539.319034
+tributado,negocios,todas,todas,940,3.367205,26.052099,275.834587

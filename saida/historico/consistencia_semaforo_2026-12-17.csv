@@ -1,0 +1,7 @@
+meta,valor,semaforo
+"títulos públicos: |erro| <= 0,01 bp",0.0,verde
+debêntures %DI: mediana <= 1 bp e p90 <= 3 bp,0.3266717616150494,verde
+debêntures DI+: mediana <= 1 bp e p90 <= 3 bp,0.12520476921989554,verde
+debêntures IPCA+: mediana <= 1 bp e p90 <= 3 bp,0.0019363375242109615,verde
+debêntures PRE: mediana <= 1 bp e p90 <= 3 bp,7.948019020709298e-06,verde
+PLA (11 dias de histórico),0.5125861032728007,em acompanhamento
