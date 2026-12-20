@@ -1,0 +1,6 @@
+ticker_antigo,ticker_novo,data_troca,fonte,fator
+FICT3,FASA3,2026-08-31,"COTAHIST: ultimo pregao do antigo em 28/08; preco igual ao do Yahoo do novo nos 15 pregoes anteriores",1
+TRAD3,ECOM3,2026-07-07,"COTAHIST: ultimo pregao do antigo em 06/07; preco igual ao do Yahoo do novo nos 15 pregoes anteriores",1
+ODPV3,SAUD3,2026-05-05,"COTAHIST: ultimo pregao do antigo em 04/05; preco igual ao do Yahoo do novo nos 15 pregoes anteriores",1
+GUAR3,RIAA3,2026-02-05,"COTAHIST: ultimo pregao do antigo em 04/02; preco igual ao do Yahoo do novo nos 15 pregoes anteriores",1
+AZUL53,AZUL3,2026-04-20,"AGE de 25/03/2026: grupamento de 150000 para 1 e troca de codigo em 20/04/2026 (imprensa: aeroin.net, moneytimes.com.br)",0.0000066666666666666667

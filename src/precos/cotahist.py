@@ -4,7 +4,9 @@ Arquivos: COTAHIST_A{AAAA}.ZIP (anual) e COTAHIST_D{DDMMAAAA}.ZIP (diário), em 
 data/cotahist/series/<TICKER>.parquet: preco_fech é o preço de tela por ação (PREULT/100/FATCOT), sem ajuste.
 
 Para o KMV, `close` é a série ajustada PARA TRÁS por desdobramentos, grupamentos e bonificações (mesma convenção do close do Yahoo): o último preço é o de tela e
-os retornos não têm o salto do evento. Proventos em dinheiro não são ajustados. Decisões revisadas à mão em src/precos/eventos_manuais.csv prevalecem sobre a detecção.
+os retornos não têm o salto do evento. Proventos em dinheiro não são ajustados. Bonificação paga em OUTRA classe (classe nova da mesma raiz estreia no dia ex): fator 1 na classe que não recebeu.
+Troca de código com troca de ISIN: src/precos/depara_tickers.csv (ticker_antigo, ticker_novo, data_troca, fonte, fator = multiplicador da quantidade na troca).
+Decisões revisadas à mão em src/precos/eventos_manuais.csv prevalecem sobre a detecção.
 Eventos detectados em data/cotahist/eventos.csv (fator = multiplicador da
 quantidade de ações, como em splits_yahoo.csv: 10 = desdobramento 1:10; 0,1 = grupamento 10:1)."""
 import datetime as dt, io, os, urllib.error, urllib.request, zipfile
@@ -20,6 +22,7 @@ TPMERC_VISTA = '010'
 COLUNAS = ['date', 'codbdi', 'ticker', 'especi', 'preabe', 'premax', 'premin', 'preco_fech', 'volume', 'voltot', 'fatcot', 'codisi', 'dismes']
 COLUNAS_SERIE = ['ticker', 'date', 'preco_fech', 'volume', 'codisi', 'fonte', 'especi', 'dismes']
 MANUAIS = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'eventos_manuais.csv')
+DEPARA = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'depara_tickers.csv')
 JANELA_DIAS = 430            # dias corridos, a mesma janela pedida ao Yahoo
 ATRASO_ANUAL = 10            # dias úteis sem cobertura a partir dos quais o anual do ano corrente é baixado de novo (antes disso, só diários)
 
@@ -88,12 +91,43 @@ def coleta(hoje, raw, get=_get, log=print):
     D = pd.concat(partes, ignore_index=True) if partes else le_linhas([])
     return D[(D.date >= ini) & (D.date < hoje)].drop_duplicates(['ticker', 'date'], keep='last'), faltam
 
-def extrai(D, ticker):
-    """Linhas do ticker, emendadas para trás com as do código anterior de mesmo CODISI (troca de código de negociação)."""
+def le_depara(arq=DEPARA):
+    """ticker_novo -> (ticker_antigo, data_troca, fator)."""
+    if not os.path.exists(arq): return {}
+    X = pd.read_csv(arq, dtype={'ticker_antigo': str, 'ticker_novo': str})
+    return {x.ticker_novo: (x.ticker_antigo, pd.Timestamp(x.data_troca), float(x.fator)) for x in X.itertuples()}
+
+def antecessores(tickers, depara):
+    """Os tickers antigos (em cadeia) do de-para para os tickers pedidos."""
+    out, fila = set(), list(tickers)
+    while fila:
+        t = fila.pop()
+        if t in depara and depara[t][0] not in out: out.add(depara[t][0]); fila.append(depara[t][0])
+    return out
+
+def extrai(D, ticker, depara=None, _vistos=()):
+    """Linhas do ticker, emendadas para trás com as do código anterior de mesmo CODISI (troca de código de negociação) e, na falta dele, pelo de-para."""
+    depara = le_depara() if depara is None else depara
     g = D[D.ticker == ticker].sort_values('date')
     if g.empty: return g
     ant = D[(D.codisi == g.codisi.iloc[-1]) & (D.ticker != ticker) & (D.date < g.date.iloc[0])].drop_duplicates('date', keep='last')
-    return pd.concat([ant, g]).sort_values('date').assign(ticker=ticker)
+    g = pd.concat([ant, g]).sort_values('date')
+    if ticker in depara and ticker not in _vistos:
+        velho, troca, _ = depara[ticker]
+        if not (g.date < troca).any():
+            v = extrai(D, velho, depara, (*_vistos, ticker))
+            g = pd.concat([v[v.date < troca], g]).sort_values('date')
+    return g.assign(ticker=ticker)
+
+def estreias(D):
+    """{(raiz, data)} das classes de ação (final 3 a 8) que começam a negociar dentro da janela com ISIN novo."""
+    if D.empty: return {}
+    x = D[D.ticker.str.fullmatch(r'[A-Z0-9]{4}[3-8]')]
+    ini = x.groupby(['codisi']).date.min(); p = x.sort_values('date').drop_duplicates('ticker')
+    p = p[(p.date > D.date.min()) & (p.date.values == ini.reindex(p.codisi).values)]
+    out = {}
+    for t, d in zip(p.ticker, p.date): out.setdefault((t[:4], d), set()).add(t)
+    return out
 
 # ------------------------------------------------------------------ eventos societários e ajuste
 _FRACOES = sorted({float(n) for n in range(2, 11)} | {12.0, 15.0, 20.0, 25.0, 30.0, 40.0, 50.0, 60.0, 80.0, 100.0, 150.0, 200.0, 250.0, 500.0, 1000.0} | {1.5, 2.5})
@@ -109,9 +143,10 @@ def _fracao(f, tol, lado=0):
     c = min([x for x in cand + [1 / x for x in cand] if lado == 0 or (x - 1) * lado > 0], key=lambda x: abs(np.log(f / x)))  # lado: +1 só fatores > 1; -1 só < 1
     return c if abs(np.log(f / c)) <= tol else None
 
-def detecta_eventos(g, splits=()):
+def detecta_eventos(g, splits=(), novas=()):
     """g: série de um ticker (date, preco_fech, especi, dismes) em ordem de data. splits: [(data, fator)] do Yahoo, só como referência do fator exato.
     Fator implícito na série = preço anterior / preço do dia. Regras, na ordem:
+      0. Marcador de bonificação (B) com classe nova da mesma raiz estreando no dia (`novas`: datas): paga em outra classe, fator 1.
       1. ESPECI passa a marcar ex-bonificação/grupamento (B, G ou EX) com mudança do número de distribuição: é evento.
          Fator: o do Yahoo se compatível com o preço; senão a fração simples mais próxima.
       2. Split do Yahoo com |ln fator| > ln 1,4 entre os dois pregões e preço compatível.
@@ -133,7 +168,8 @@ def detecta_eventos(g, splits=()):
         # com o marcador da B3 a folga é maior: em grupamentos extremos de ações de centavos o preço do 1º dia se afasta muito do fator
         if fy is not None and abs(np.log(imp / fy)) > max(0.10, min(0.70 if marcado else 0.50, 0.6 * abs(np.log(fy)))): fy = None
         fator = origem = None
-        if marcado:
+        if marcado and 'B' in ex and x.date in novas: fator, origem = 1.0, f'{ex} bonificacao em outra classe'
+        elif marcado:
             if fy is not None: fator, origem = fy, f'{ex}+yahoo'
             else:
                 # sem o Yahoo: G (grupamento) só reduz a quantidade, com razão de pelo menos 1,5x; B (bonificação/desdobramento) só aumenta
@@ -149,6 +185,20 @@ def detecta_eventos(g, splits=()):
         if fator is not None: out.append(dict(data=x.date, fator=fator, razao_preco=x.preco_fech / ant.preco_fech, origem=origem))
         ant = x
     return out
+
+def eventos_serie(t, jan, splits, manuais, depara, novas):
+    """Eventos da série do ticker: detecção, grupamento da troca de código (de-para) e decisões manuais, nessa ordem de precedência."""
+    datas = {d for (raiz, d), ts in novas.items() if raiz == t[:4] and ts - {t}} if novas else set()
+    ev = detecta_eventos(jan, splits, datas)
+    if t in depara:
+        _, troca, fator = depara[t]; g = jan.sort_values('date'); a, b = g[g.date < troca], g[g.date >= troca]
+        if fator != 1 and len(a) and len(b):
+            d = b.date.iloc[0]; ev = sorted([e for e in ev if e['data'] != d] + [dict(data=d, fator=fator, razao_preco=b.preco_fech.iloc[0] / a.preco_fech.iloc[-1], origem='depara')], key=lambda e: e['data'])
+    return aplica_manuais(ev, manuais.get(t, {}))
+
+def estimado(origem):
+    """Fator tirado só do preço (sem o Yahoo nem decisão revisada)."""
+    return origem == 'preco' or (origem.endswith('+preco') and origem != 'yahoo+preco')
 
 def le_manuais(arq=MANUAIS):
     """ticker -> {data: (fator, motivo)}: decisões revisadas à mão, que prevalecem sobre a detecção (fator 1 = não ajustar)."""
@@ -181,8 +231,8 @@ def junta(velha, nova):
 
 def grava_eventos(arq, ticker_eventos):
     """ticker_eventos: {ticker: eventos}. Substitui no log as linhas dos tickers processados."""
-    cols = ['ticker', 'data', 'fator', 'razao_preco', 'origem']
-    L = [dict(ticker=t, data=f"{e['data']:%Y-%m-%d}", fator=round(e['fator'], 6), razao_preco=round(e['razao_preco'], 6), origem=e['origem'])
+    cols = ['ticker', 'data', 'fator', 'razao_preco', 'origem', 'flag']
+    L = [dict(ticker=t, data=f"{e['data']:%Y-%m-%d}", fator=round(e['fator'], 10), razao_preco=round(e['razao_preco'], 6), origem=e['origem'], flag='fator_estimado' if estimado(e['origem']) else '')
          for t, ev in ticker_eventos.items() for e in ev]
     novo = pd.DataFrame(L, columns=cols)
     if os.path.exists(arq):
@@ -220,11 +270,12 @@ class Precos:
             for y in self.yahoo(list(tickers), self.hoje.date(), esperados, esperas)[0]:
                 y = y.assign(date=pd.to_datetime(y.date)); y = y[y.date.isin(faltam)]
                 if len(y): Y[y.ticker.iloc[0]] = y
-        por_codisi = D[D.codisi.isin(D.codisi[D.ticker.isin(tickers)])]
+        depara, novas = le_depara(), estreias(D)
+        por_codisi = D[D.codisi.isin(D.codisi[D.ticker.isin(set(tickers) | antecessores(tickers, depara))])]
         splits, manuais = le_splits(self.base), le_manuais(); out, falhas, eventos = [], [], {}
         cobertos = D.date.unique()  # pregões com arquivo do COTAHIST: neles, linha antiga do Yahoo sai (quem não negociou não tem preço nesse dia)
         for t in tickers:
-            nova = extrai(por_codisi, t).assign(fonte='cotahist')
+            nova = extrai(por_codisi, t, depara).assign(fonte='cotahist')
             velha = pd.read_parquet(self._serie(t)) if os.path.exists(self._serie(t)) else None
             if velha is not None: velha = velha[(velha.fonte != 'yahoo') | ~velha.date.isin(cobertos)]
             if t in Y:
@@ -236,17 +287,17 @@ class Precos:
             if jan.empty: falhas.append(t); continue
             os.makedirs(os.path.dirname(self._serie(t)), exist_ok=True); S.to_parquet(self._serie(t), index=False)
             self.dias_yahoo |= set(jan.date[jan.fonte == 'yahoo'])
-            eventos[t] = aplica_manuais(detecta_eventos(jan, splits.get(t, ())), manuais.get(t, {}))
+            eventos[t] = eventos_serie(t, jan, splits.get(t, ()), manuais, depara, novas)
             out.append(ajusta(jan, eventos[t]))
         grava_eventos(os.path.join(self.pasta, 'eventos.csv'), eventos)
         return out, falhas
 
     def reajusta(self, tickers):
         """Recalcula o ajuste depois que a rodada atualiza o splits_yahoo.csv. Retorna {ticker: DataFrame no formato do pipeline}."""
-        splits, manuais = le_splits(self.base), le_manuais(); out, eventos = {}, {}
+        splits, manuais, depara, novas = le_splits(self.base), le_manuais(), le_depara(), estreias(self._coleta()[0]); out, eventos = {}, {}
         for t in tickers:
             if not os.path.exists(self._serie(t)): continue
             S = pd.read_parquet(self._serie(t)); jan = S[(S.date >= self.hoje - pd.Timedelta(days=JANELA_DIAS)) & (S.date < self.hoje)]
-            eventos[t] = aplica_manuais(detecta_eventos(jan, splits.get(t, ())), manuais.get(t, {})); out[t] = ajusta(jan, eventos[t])
+            eventos[t] = eventos_serie(t, jan, splits.get(t, ()), manuais, depara, novas); out[t] = ajusta(jan, eventos[t])
         grava_eventos(os.path.join(self.pasta, 'eventos.csv'), eventos)
         return out

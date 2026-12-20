@@ -1,3 +1,6 @@
 ticker,data,fator,motivo
 AXIA3,2025-12-22,1,bonificacao paga em outra classe (0.2628 AXIA7 PNC por acao); a quantidade de ON nao muda
 BAZA3,2026-06-10,1,sem bonificacao: dividendos e JCP em dinheiro (proventos nao sao ajustados)
+CYRE3,2026-01-02,1,bonificacao paga em outra classe (0.1896 CYRE4 PN por acao); a quantidade de ON nao muda
+RENT3,2025-12-30,1,bonificacao paga em outra classe (RENT4 PN); a quantidade de ON nao muda
+TRIS3,2025-12-29,1,dividendo em dinheiro de R$ 0.428 por acao (o marcador B e resto da bonificacao de 15/12)

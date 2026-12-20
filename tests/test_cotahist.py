@@ -192,7 +192,7 @@ def test_ponta_a_ponta_sem_o_diario_da_data_base(tmp_path):
     for t, o in zip(nomes, out):
         assert le(t).fonte['2026-03-04'] == 'yahoo' and set(le(t).fonte.iloc[:-1]) == {'cotahist'}
         assert max(o.date) == dt.date(2026, 3, 4) and o.close.iloc[-1] == 10.2
-    assert set(pd.read_csv(os.path.join(base, 'data', 'cotahist', 'eventos.csv')).columns) == {'ticker', 'data', 'fator', 'razao_preco', 'origem'}
+    assert set(pd.read_csv(os.path.join(base, 'data', 'cotahist', 'eventos.csv')).columns) == {'ticker', 'data', 'fator', 'razao_preco', 'origem', 'flag'}
 
     r2 = ch.Precos(dt.date(2026, 3, 6), yahoo, base=base, get=servidor({'2026-03-04': 10.3, '2026-03-05': 10.4}), log=quieto)
     out, falhas = r2.baixa_precos(list(nomes))
@@ -213,3 +213,40 @@ def test_backfill_remove_linha_yahoo_de_quem_nao_negociou(tmp_path):
     r.baixa_precos(['AAAA3', 'BBBB4'])
     S = pd.read_parquet(os.path.join(base, 'data', 'cotahist', 'series', 'BBBB4.parquet'))
     assert set(S.fonte) == {'cotahist'} and S.date.max() == pd.Timestamp('2026-03-02') and r.dias_yahoo == set()
+
+# ------------------------------------------------------------------ bonificação em outra classe, fator estimado e de-para
+def test_bonificacao_paga_em_outra_classe_nao_ajusta_a_classe_que_nao_recebeu():
+    dias = pd.bdate_range('2026-03-02', '2026-03-09')
+    L = [linha(d, 'AAAA3', 100 if d < dias[3] else 80, especi='ON      NM' if d < dias[3] else 'ON  EB  NM', dismes=100 if d < dias[3] else 101) for d in dias]
+    L += [linha(d, 'AAAA4', 79, especi='PN      NM', isin='BRAAAAACNPR1') for d in dias[3:]]   # classe nova estreia no dia ex
+    D = ch.le_linhas(L); novas = ch.estreias(D)
+    assert novas == {('AAAA', dias[3]): {'AAAA4'}}
+    ev = ch.eventos_serie('AAAA3', ch.extrai(D, 'AAAA3', {}).assign(fonte='cotahist'), (), {}, {}, novas)
+    assert [(e['data'], e['fator']) for e in ev] == [(dias[3], 1.0)] and 'outra classe' in ev[0]['origem']
+    so_on = ch.eventos_serie('AAAA3', ch.extrai(D[D.ticker == 'AAAA3'], 'AAAA3', {}).assign(fonte='cotahist'), (), {}, {}, {})
+    assert so_on[0]['fator'] == 1.25   # sem a classe nova, a bonificação é na própria classe
+
+def test_decisoes_revisadas():
+    M = ch.le_manuais()
+    for t, d in (('CYRE3', '2026-01-02'), ('RENT3', '2025-12-30'), ('TRIS3', '2025-12-29')): assert M[t][pd.Timestamp(d)][0] == 1
+
+def test_fator_estimado_so_quando_vem_do_preco():
+    assert all(ch.estimado(o) for o in ('EG+preco', 'EB+preco', 'preco', 'distribuicao+preco'))
+    assert not any(ch.estimado(o) for o in ('EG+yahoo', 'yahoo+preco', 'depara', 'manual: x', 'EGS sem fator'))
+
+def test_emenda_pelo_depara_com_e_sem_grupamento():
+    dias = pd.bdate_range('2026-03-02', '2026-03-06')
+    D = ch.le_linhas([linha(d, 'VELH3', 2, isin='BRVELHACNOR1') for d in dias[:3]] + [linha(d, 'NOVO3', 200, isin='BRNOVOACNOR1') for d in dias[3:]])
+    assert len(ch.extrai(D, 'NOVO3', {})) == 2                          # ISIN diferente: o CODISI não emenda
+    dp = {'NOVO3': ('VELH3', dias[3], 0.01)}
+    g = ch.extrai(D, 'NOVO3', dp).assign(fonte='cotahist')
+    assert list(g.ticker) == ['NOVO3'] * 5 and list(g.preco_fech) == [2, 2, 2, 200, 200]
+    ev = ch.eventos_serie('NOVO3', g, (), {}, dp, {})
+    assert [(e['data'], e['fator'], e['origem']) for e in ev] == [(dias[3], 0.01, 'depara')]
+    assert ch.ajusta(g, ev).close.tolist() == pytest.approx([200] * 5)
+    assert ch.antecessores(['NOVO3'], {**dp, 'VELH3': ('ANTI3', dias[1], 1.0)}) == {'VELH3', 'ANTI3'}
+
+def test_arquivo_de_depara():
+    M = ch.le_depara()
+    assert {M[n][0]: n for n in M} == {'FICT3': 'FASA3', 'TRAD3': 'ECOM3', 'ODPV3': 'SAUD3', 'GUAR3': 'RIAA3', 'AZUL53': 'AZUL3'}
+    assert M['AZUL3'][2] == pytest.approx(1 / 150000)

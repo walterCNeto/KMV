@@ -22,6 +22,9 @@ SAIDA = os.path.join(BASE, 'saida', 'compara_fontes')
 FONTES = ('yahoo', 'cotahist')
 METRICAS = ('preco', 'sigma_E', 'sigma_V', 'DD', 'EDF_pct')
 MIN_GRAU_IGUAL, TOL_PRECO, MIN_PRECO_OK, LIM_SIGMA = 0.95, 0.001, 0.99, 0.20
+# divergências de preço aceitas como explicadas (a B3 é a referência)
+DATAS_ERRO_YAHOO = {'2026-10-01': 'fechamento do Yahoo difere do oficial em ~150 papéis (PETR4 49,90 contra 49,77 da B3)'}
+SERIES_CORROMPIDAS = {'AZUL3': 'série do Yahoo corrompida (preços de até 32 milhões antes do grupamento de 20/04/2026)'}
 FUND_INV = {'fund_nro_acoes': 'nro_acoes', 'fund_div_bruta': 'div_bruta', 'fund_div_liquida': 'div_liquida', 'fund_vol_2m': 'vol_med_2m', 'fund_subsetor': 'subsetor'}
 
 def datas_base(n):
@@ -45,11 +48,12 @@ def precos_cotahist(d, tickers, manuais=None):
     D, _ = ch.coleta(pd.Timestamp(d) + pd.Timedelta(days=1), RAW, get=_sem_rede, log=lambda *a: None)
     if D.empty or D.date.max() < pd.Timestamp(d): raise SystemExit(f'data/cotahist/raw não cobre {d}: rode a coleta com fonte_precos=cotahist antes')
     splits = ch.le_splits(BASE); manuais = ch.le_manuais() if manuais is None else manuais
-    sub = D[D.codisi.isin(D.codisi[D.ticker.isin(tickers)])]; out, ev, sem = [], {}, []
+    depara, novas = ch.le_depara(), ch.estreias(D)
+    sub = D[D.codisi.isin(D.codisi[D.ticker.isin(set(tickers) | ch.antecessores(tickers, depara))])]; out, ev, sem = [], {}, []
     for t in sorted(tickers):
-        g = ch.extrai(sub, t).assign(fonte='cotahist')
+        g = ch.extrai(sub, t, depara).assign(fonte='cotahist')
         if g.empty: sem.append(t); continue
-        ev[t] = ch.aplica_manuais(ch.detecta_eventos(g, splits.get(t, ())), manuais.get(t, {}))
+        ev[t] = ch.eventos_serie(t, g, splits.get(t, ()), manuais, depara, novas)
         out.append(ch.ajusta(g, ev[t]))
     return pd.concat(out, ignore_index=True), ev, sem
 
@@ -98,6 +102,23 @@ def pares_preco(d, A, py, pc):
     M = y[['ticker', 'date', 'close']].merge(c[['ticker', 'date', 'close']], on=['ticker', 'date'], how='outer', suffixes=('_yahoo', '_cotahist'))
     M = T.merge(M, on='ticker'); M['dif_rel'] = M.close_cotahist / M.close_yahoo - 1
     return M.assign(data_base=d)
+
+def explica_precos(M, eventos, splits):
+    """Coluna `explicacao` nos pares com diferença > TOL_PRECO: data com erro do Yahoo, série corrompida ou evento registrado. "Evento registrado" só vale para pregão anterior
+    ao evento cuja razão COTAHIST/Yahoo é o degrau comum do trecho (a mediana dos pares do ticker entre dois eventos, ela própria fora da tolerância): ruído isolado não passa."""
+    M = M.copy(); M['explicacao'] = ''
+    razao = M.close_cotahist / M.close_yahoo; fora = razao.notna() & ((razao - 1).abs() > TOL_PRECO)
+    for (t, db), g in M.groupby(['ticker', 'data_base']):
+        datas = sorted({e['data'] for e in eventos[db].get(t, [])} | {pd.Timestamp(d) for d, _ in splits.get(t, ()) if pd.Timestamp(d) <= pd.Timestamp(db)})
+        if not datas: continue
+        trecho = pd.Series(np.searchsorted(np.array(datas, 'datetime64[ns]'), g.date.values.astype('datetime64[ns]'), side='right'), index=g.index)
+        for k, idx in trecho.groupby(trecho).groups.items():
+            if k >= len(datas): continue
+            med = razao[idx].median()
+            if abs(med - 1) > TOL_PRECO: M.loc[idx[(fora[idx] & ((razao[idx] / med - 1).abs() <= TOL_PRECO)).values], 'explicacao'] = f'evento registrado (degrau {med:.4f})'
+    M.loc[fora & M.ticker.isin(SERIES_CORROMPIDAS), 'explicacao'] = 'série do Yahoo corrompida'
+    M.loc[fora & M.date.dt.strftime('%Y-%m-%d').isin(DATAS_ERRO_YAHOO), 'explicacao'] = 'erro do Yahoo na data'
+    return M
 
 def eventos_na_janela(ticker, d, ev, splits):
     """Texto dos eventos (COTAHIST e splits do Yahoo) do ticker nos 380 dias até a data-base."""
@@ -168,7 +189,9 @@ def main(n=20):
     E['evento'] = [eventos_na_janela(x.ticker_yahoo if isinstance(x.ticker_yahoo, str) else x.ticker_cotahist, x.data_base, eventos[x.data_base], splits) for x in E.itertuples()]
     P = pd.concat(pares, ignore_index=True).sort_values('data_base').drop_duplicates(['cnpj', 'date'], keep='last')
     ambos = P.dropna(subset=['close_yahoo', 'close_cotahist'])
-    preco_ok = float((ambos.dif_rel.abs() <= TOL_PRECO).mean())
+    ambos = explica_precos(ambos, eventos, splits)
+    preco_bruto = float((ambos.dif_rel.abs() <= TOL_PRECO).mean()); nao_expl = ambos[ambos.explicacao == '']
+    preco_ok = float((nao_expl.dif_rel.abs() <= TOL_PRECO).mean())
     G = E.dropna(subset=['notches'])
     iguais, um, dois = (float(m.mean()) for m in (G.notches == 0, G.notches.abs() == 1, G.notches.abs() >= 2))
     dois_sem = G[(G.notches.abs() >= 2) & (G.evento == '')]
@@ -178,7 +201,9 @@ def main(n=20):
     c1 = iguais >= MIN_GRAU_IGUAL and dois_sem.empty; c2 = preco_ok >= MIN_PRECO_OK
     ok = lambda b: 'PASSA' if b else 'NÃO PASSA'
     resumo = [('datas-base comparadas', len(ds)), ('pares empresa × data-base', len(G)), ('graus idênticos (%)', 100 * iguais), ('1 notch (%)', 100 * um), ('2+ notches (%)', 100 * dois),
-              ('2+ notches sem evento (casos)', len(dois_sem)), ('pares empresa-dia de preço', len(ambos)), ('preço com dif. <= 0,1% (%)', 100 * preco_ok),
+              ('2+ notches sem evento (casos)', len(dois_sem)), ('pares empresa-dia de preço', len(ambos)), ('preço com dif. <= 0,1%, todos os pares (%)', 100 * preco_bruto),
+              *[(f'pares explicados: {k}', int(v)) for k, v in ambos.explicacao[ambos.explicacao != ''].str.replace(r' \(.*', '', regex=True).value_counts().items()],
+              ('pares não explicados', len(nao_expl)), ('preço com dif. <= 0,1%, pares não explicados (%)', 100 * preco_ok),
               ('pares só no Yahoo', int(P.close_cotahist.isna().sum())), ('pares só no COTAHIST', int(P.close_yahoo.isna().sum())),
               ('divergências de sigma_E > 20% (empresas)', int(S.cnpj.nunique())), ('das quais para revisão manual (empresas)', int(S.cnpj[S.revisao == 'REVISÃO MANUAL'].nunique())),
               ('reprodução da rodada gravada, mínima (%)', 100 * min(r['reproducao_yahoo'] for r in rep)),
