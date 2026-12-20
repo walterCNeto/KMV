@@ -159,13 +159,13 @@ def impacto_alertas(hist, d, edfs, escala):
 def reproducao(R, d):
     """Fração das empresas analisadas cujo grau e DD (±0,01) no reprocessamento Yahoo batem com o que a rodada gravou."""
     H = le_resultado(d); H = H[H.status == 'analisada'].set_index('cnpj').DD
-    x = R.set_index('cnpj').DD.reindex(H.index)
+    x = R[R.status == 'analisada'].set_index('cnpj').DD.reindex(H.index); H = H[x.notna()]; x = x[x.notna()]   # quem o filtro de liquidez tirou não entra
     return float(((x - H).abs() <= 0.01).mean())
 
 def main(n=20):
     escala = migracao.carrega_escala(); splits = ch.le_splits(BASE); ds = datas_base(n); atual = ds[-1]
     print(f'{len(ds)} data(s)-base disponível(is) (pedidas {n} + a atual): {ds[0]} a {atual}')
-    emp, pares, aus, mat, cont, rep, eventos = [], [], [], [], [], [], {}
+    emp, pares, aus, mat, cont, rep, eventos, anl = [], [], [], [], [], [], {}, []
     tk = tickers_empresa()
     with tempfile.TemporaryDirectory() as tmp:
         hist = historico_com_edf(os.path.join(tmp, 'historico'))
@@ -175,6 +175,9 @@ def main(n=20):
             pc, ev, sem = precos_cotahist(d, set(py.ticker) | extra); eventos[d] = ev
             R = {f: roda_motor(d, p, os.path.join(tmp, d, f)) for f, p in (('yahoo', py), ('cotahist', pc))}
             rep.append(dict(data_base=d, reproducao_yahoo=reproducao(R['yahoo'], d)))
+            q = {f: set(R[f].cnpj[R[f].status == 'analisada']) for f in FONTES}
+            anl.append(dict(data_base=d, yahoo=len(q['yahoo']), cotahist=len(q['cotahist']),
+                            **{f'so_{f}': ', '.join(sorted(R[f].ticker[R[f].cnpj.isin(q[f] - q[o])])) for f, o in (FONTES, FONTES[::-1])}))
             A, B = resume_resultado(R['yahoo'], py, escala), resume_resultado(R['cotahist'], pc, escala)
             C = compara_empresas(d, A, B, escala); emp.append(C); pares.append(pares_preco(d, A, py, pc))
             for t in sorted(set(py.ticker) & set(sem)): aus.append(dict(data_base=d, ticker=t, empresa='', ausente_em='cotahist'))
@@ -200,7 +203,8 @@ def main(n=20):
 
     c1 = iguais >= MIN_GRAU_IGUAL and dois_sem.empty; c2 = preco_ok >= MIN_PRECO_OK
     ok = lambda b: 'PASSA' if b else 'NÃO PASSA'
-    resumo = [('datas-base comparadas', len(ds)), ('pares empresa × data-base', len(G)), ('graus idênticos (%)', 100 * iguais), ('1 notch (%)', 100 * um), ('2+ notches (%)', 100 * dois),
+    u = anl[-1]; mesmo = all(not x['so_yahoo'] and not x['so_cotahist'] for x in anl)
+    resumo = [('datas-base comparadas', len(ds)), (f'analisadas Yahoo ({atual})', u['yahoo']), (f'analisadas COTAHIST ({atual})', u['cotahist']), ('mesmo conjunto analisado nas datas', 'sim' if mesmo else 'NÃO'), ('pares empresa × data-base', len(G)), ('graus idênticos (%)', 100 * iguais), ('1 notch (%)', 100 * um), ('2+ notches (%)', 100 * dois),
               ('2+ notches sem evento (casos)', len(dois_sem)), ('pares empresa-dia de preço', len(ambos)), ('preço com dif. <= 0,1%, todos os pares (%)', 100 * preco_bruto),
               *[(f'pares explicados: {k}', int(v)) for k, v in ambos.explicacao[ambos.explicacao != ''].str.replace(r' \(.*', '', regex=True).value_counts().items()],
               ('pares não explicados', len(nao_expl)), ('preço com dif. <= 0,1%, pares não explicados (%)', 100 * preco_ok),
@@ -214,7 +218,7 @@ def main(n=20):
                ausentes=pd.DataFrame(aus, columns=['data_base', 'ticker', 'empresa', 'ausente_em']), preco_divergente=ambos[ambos.dif_rel.abs() > TOL_PRECO],
                preco_por_ticker=ambos.assign(fora=ambos.dif_rel.abs() > TOL_PRECO).groupby('ticker').agg(pares=('fora', 'size'), fora=('fora', 'sum'), maior_dif=('dif_rel', lambda s: s.abs().max())).query('fora > 0').sort_values('fora', ascending=False).reset_index(),
                so_uma_fonte=P[P.close_yahoo.isna() | P.close_cotahist.isna()].assign(so_em=lambda x: np.where(x.close_cotahist.isna(), 'yahoo', 'cotahist')).groupby(['ticker', 'so_em']).date.agg(pregoes='size', primeiro='min', ultimo='max').sort_values('pregoes', ascending=False).reset_index(),
-               matriz_interna_x_mercado=pd.concat(mat, ignore_index=True), s2_s3=pd.concat(cont, ignore_index=True), reproducao=pd.DataFrame(rep))
+               matriz_interna_x_mercado=pd.concat(mat, ignore_index=True), s2_s3=pd.concat(cont, ignore_index=True), reproducao=pd.DataFrame(rep), analisadas=pd.DataFrame(anl))
     os.makedirs(SAIDA, exist_ok=True)
     tab = {k: v.round({c: 3 for c in v.select_dtypes('number')}) for k, v in tab.items()}
     with pd.ExcelWriter(os.path.join(SAIDA, 'compara_fontes.xlsx')) as x:

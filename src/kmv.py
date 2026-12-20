@@ -29,6 +29,10 @@ P = pd.read_csv(PRE, parse_dates=['date']).sort_values(['ticker', 'date'])
 cal = np.sort(P.date.unique())[-N_PREG:]; d_ult = cal[-1]
 P = P[P.date.isin(cal)]
 P_bruto = P.copy()
+# filtro de liquidez (src/parametros_liquidez.csv): pregões = datas com algum negócio no mercado
+LIQ = nuc.le_liquidez()
+NEGOCIOS = P_bruto[(P_bruto.volume > 0) & (P_bruto.close > 0)]
+PREGOES = np.sort(NEGOCIOS.date.unique())
 
 # --- (1) erro de dado: só pregões com volume > 0; descarta close <= 0,01 e aplica Hampel em duas passadas sobre ln(close):
 #     (1) mediana móvel centrada de 11 pregões, limite 1,0; (2) só pregões de baixo volume financeiro (< 5% da mediana do ticker),
@@ -85,6 +89,7 @@ for _, e in emp.iterrows():
     px = P[P.ticker.isin(t.ticker)]  # só pregões negociados, sem erros de preço
     liq = px.groupby('ticker').agg(vf=('vfin', 'sum'), dias=('volume', 'size'))
     if motivo is None and (liq.empty or liq.vf.max() <= 0): motivo = 'sem cotação'
+    if motivo is None and nuc.sem_negocio(NEGOCIOS.date[NEGOCIOS.ticker.isin(t.ticker)].values, PREGOES, LIQ): motivo = 'sem cotação'  # nenhuma classe negociou: preço parado
     for raiz in sorted({x[:4] for x in str(e.tickers).split(',')} & set(ovr_flag)): flags += ovr_flag[raiz]
     if motivo is None and t.remapeado_de.notna().any() and set(t.ticker[t.remapeado_de.notna()]) & set(liq.index): flags.append('ticker remapeado')
     if motivo is None:
@@ -92,6 +97,7 @@ for _, e in emp.iterrows():
         out['classe_sigma'] = t.set_index('ticker').classe[tmain]
         cov = liq.dias[tmain] / N_PREG; out['pct_pregoes'] = cov
         if cov < 0.8: flags.append('ilíquido')
+        if nuc.sigma_pouco_confiavel(NEGOCIOS.date[NEGOCIOS.ticker == tmain].values, PREGOES, LIQ): flags.append(nuc.FLAG_SIGMA)
         sb = P_bruto[(P_bruto.ticker == tmain) & (P_bruto.volume > 0) & (P_bruto.close > 0)].set_index('date').close.dropna()
         sE_bruta = np.std(np.diff(np.log(sb.values)), ddof=1) * np.sqrt(252) if len(sb) > 2 else np.nan
         s = px[px.ticker == tmain].set_index('date').close

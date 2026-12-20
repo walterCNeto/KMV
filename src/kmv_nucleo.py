@@ -1,6 +1,7 @@
 """Núcleo do KMV compartilhado pela rodada diária (kmv.py) e pelo painel trimestral (kmv_painel.py): limpeza de preços (Hampel), normalização da quantidade de ações,
 eventos societários, σ_E, resolução do KMV (iterativo, 2 equações, guarda σ_V > σ_E, quebra estrutural) e β para o PD_RW. As funções são as da rodada diária, só com o que antes
 vinha de variáveis globais passado como argumento. Os testes de tests/test_kmv_painel.py conferem que os dois caminhos dão o mesmo resultado."""
+import os
 import numpy as np, pandas as pd
 import merton
 
@@ -16,6 +17,22 @@ def beta(ret_a, ret_m):
     ok = np.isfinite(ret_a) & np.isfinite(ret_m)
     if ok.sum() < 30 or np.var(ret_m[ok]) <= 0: return np.nan
     return float(np.clip(np.cov(ret_a[ok], ret_m[ok])[0, 1] / np.var(ret_m[ok], ddof=1), BETA_MIN, BETA_MAX))
+
+LIQUIDEZ = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'parametros_liquidez.csv')
+FLAG_SIGMA, FLAG_PARADO = 'sigmaE_pouco_confiavel', 'preço parado'
+
+def le_liquidez(arq=LIQUIDEZ):
+    """Parâmetros do filtro de liquidez: pregoes_sem_negocio, janela_liquidez, cobertura_min."""
+    return pd.read_csv(arq).set_index('parametro').valor.astype(float).to_dict()
+
+def sem_negocio(datas, pregoes, par):
+    """True se nenhuma das `datas` com negócio cai nos últimos `pregoes_sem_negocio` pregões. pregoes: datas com negócio no mercado, em ordem, até a data-base."""
+    return not np.isin(np.asarray(datas, 'datetime64[ns]'), np.asarray(pregoes, 'datetime64[ns]')[-int(par['pregoes_sem_negocio']):]).any()
+
+def sigma_pouco_confiavel(datas, pregoes, par):
+    """True se o ticker negociou em menos de `cobertura_min` dos últimos `janela_liquidez` pregões."""
+    j = np.asarray(pregoes, 'datetime64[ns]')[-int(par['janela_liquidez']):]
+    return bool(np.isin(j, np.asarray(datas, 'datetime64[ns]')).mean() < par['cobertura_min'])
 
 def descartes(g):
     """(close<=0,01, descartados na passada 1, descartados na passada 2) -- conjuntos de datas. Erro de dado: só pregões com volume > 0; descarta close <= 0,01 e aplica Hampel em duas

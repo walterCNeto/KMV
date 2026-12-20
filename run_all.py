@@ -106,7 +106,7 @@ def baixa_precos(tickers, esperas=ESPERAS):
     return out, falhas
 
 ULT_DATA, ULT_RES = q.ultima_rodada(HIST)  # última rodada commitada (referência da comparação)
-ULT_CNPJS = set(ULT_RES.cnpj[ULT_RES.status == 'analisada']) if ULT_RES is not None else set()
+ULT_CNPJS = q.comparaveis(ULT_RES, HIST, ULT_DATA) if ULT_RES is not None else set()
 
 L, sem_preco = baixa_precos(tick)
 

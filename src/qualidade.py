@@ -1,6 +1,7 @@
 """Proteção contra rodada degradada (usado por run_all.py): cobertura de preços, empresas que chegam ao KMV e consenso de quantidade, comparados com a última rodada
 commitada em saida/historico. Funções puras, mais o registro da falha (saida/run.log e saida/historico/ultima_falha.txt)."""
 import datetime as dt, glob, os, re
+import kmv_nucleo as nuc
 import pandas as pd
 
 def ultima_rodada(hist):
@@ -9,6 +10,15 @@ def ultima_rodada(hist):
                 if (m := re.search(r'resultado_(\d{4}-\d{2}-\d{2})\.csv$', os.path.basename(f))))
     if not fs: return None, None
     return fs[-1][0], pd.read_csv(fs[-1][1], dtype={'cnpj': str})
+
+def comparaveis(R, hist, data):
+    """CNPJs analisados na rodada `data` que também passariam no filtro de liquidez com os preços daquela própria rodada: base das comparações de contagem.
+    Sem isso, uma rodada anterior ao filtro (ou a ele com outros parâmetros) faria a rodada atual parecer degradada. Não depende do download de hoje."""
+    A = R[R.status == 'analisada']; f = os.path.join(hist, f'precos_{data}.parquet')
+    if not os.path.exists(f): return set(A.cnpj)
+    P = pd.read_parquet(f); P = P[P.volume > 0]; datas = pd.to_datetime(P.date); pregoes = sorted(datas.unique()); par = nuc.le_liquidez()
+    tickers = lambda x: {t for v in (x.get('tickers_preco'), x.get('ticker')) if isinstance(v, str) for t in v.split(',')}
+    return {x['cnpj'] for x in A.to_dict('records') if not nuc.sem_negocio(datas[P.ticker.isin(tickers(x))].values, pregoes, par)}
 
 def cobertura_precos(esperados, frescos):
     """Fração dos tickers esperados (negociados nas últimas 2 semanas segundo o histórico) com preço baixado agora; 1 se não há esperados."""

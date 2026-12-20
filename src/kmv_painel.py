@@ -168,6 +168,9 @@ def estima(cal, px, tk, Q, esc, PL, D, r, cdi_pct, IB, premio=PREMIO):
     tmain = liq.vf.idxmax(); out['ticker'] = tmain; cov = liq.dias[tmain] / nuc.N_PREG; out['pct_pregoes'] = cov
     if liq.dias[tmain] < MIN_PREGOES: out['motivo'] = 'histórico curto'; out['flags'] = ''; return out
     if cov < 0.8: flags.append('ilíquido')
+    par = nuc.le_liquidez(); neg = px[px.volume > 0]  # no painel (backtest e calibragem) o filtro de liquidez só marca, não exclui
+    if nuc.sigma_pouco_confiavel(neg.date[neg.ticker == tmain].values, cal, par): flags.append(nuc.FLAG_SIGMA)
+    if nuc.sem_negocio(neg.date.values, cal, par): flags.append(nuc.FLAG_PARADO)
     s = px[px.ticker == tmain].set_index('date').close; lr = np.log(s).diff().dropna()
     if Q.empty: out['motivo'] = 'sem quantidade de ações'; return out
     qs, ds = list(Q.q), list(Q.ds)
