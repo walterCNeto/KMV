@@ -1,7 +1,7 @@
 """Proteção contra rodada degradada (usado por run_all.py): cobertura de preços, empresas que chegam ao KMV e consenso de quantidade, comparados com a última rodada
 commitada em saida/historico. Funções puras, mais o registro da falha (saida/run.log e saida/historico/ultima_falha.txt)."""
 import datetime as dt, glob, os, re
-import kmv_nucleo as nuc
+import cobertura
 import pandas as pd
 
 def ultima_rodada(hist):
@@ -10,15 +10,6 @@ def ultima_rodada(hist):
                 if (m := re.search(r'resultado_(\d{4}-\d{2}-\d{2})\.csv$', os.path.basename(f))))
     if not fs: return None, None
     return fs[-1][0], pd.read_csv(fs[-1][1], dtype={'cnpj': str})
-
-def comparaveis(R, hist, data):
-    """CNPJs analisados na rodada `data` que também passariam no filtro de liquidez com os preços daquela própria rodada: base das comparações de contagem.
-    Sem isso, uma rodada anterior ao filtro (ou a ele com outros parâmetros) faria a rodada atual parecer degradada. Não depende do download de hoje."""
-    A = R[R.status == 'analisada']; f = os.path.join(hist, f'precos_{data}.parquet')
-    if not os.path.exists(f): return set(A.cnpj)
-    P = pd.read_parquet(f); P = P[P.volume > 0]; datas = pd.to_datetime(P.date); pregoes = sorted(datas.unique()); par = nuc.le_liquidez()
-    tickers = lambda x: {t for v in (x.get('tickers_preco'), x.get('ticker')) if isinstance(v, str) for t in v.split(',')}
-    return {x['cnpj'] for x in A.to_dict('records') if not nuc.sem_negocio(datas[P.ticker.isin(tickers(x))].values, pregoes, par)}
 
 def cobertura_precos(esperados, frescos):
     """Fração dos tickers esperados (negociados nas últimas 2 semanas segundo o histórico) com preço baixado agora; 1 se não há esperados."""
@@ -36,12 +27,12 @@ def motivos_precos(cobertura, empresas, cobertura_min, empresas_min):
     return m
 
 def avalia_resultado(R, n_anterior, empresas_min, qtd_min):
-    """Depois do KMV: (motivos, razão de empresas analisadas, fração das analisadas com shares_yahoo e shares_fundamentus)."""
-    an = R[R.status == 'analisada']
-    razao = len(an) / n_anterior if n_anterior else 1.0
+    """Depois do KMV: (motivos, razão de empresas cobertas, fração das analisadas com shares_yahoo e shares_fundamentus). Cobertas: analisadas ou com EDF congelada."""
+    an = R[R.status == 'analisada']; n = len(an) + int(cobertura.congeladas(R).sum())
+    razao = n / n_anterior if n_anterior else 1.0
     qtd = float((an.get('shares_yahoo', pd.Series(dtype=float)).notna() & an.get('fund_nro_acoes', pd.Series(dtype=float)).notna()).mean()) if len(an) else 0.0
     m = []
-    if razao < empresas_min: m.append(f'empresas analisadas {len(an)} = {razao:.1%} < {empresas_min:.0%} da última rodada ({n_anterior})')
+    if razao < empresas_min: m.append(f'empresas analisadas ou com EDF congelada {n} = {razao:.1%} < {empresas_min:.0%} da última rodada ({n_anterior})')
     if qtd < qtd_min: m.append(f'consenso de quantidade ausente: só {qtd:.1%} das analisadas têm shares_yahoo e shares_fundamentus (mínimo {qtd_min:.0%})')
     return m, razao, qtd
 

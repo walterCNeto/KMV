@@ -20,14 +20,20 @@ def beta(ret_a, ret_m):
 
 LIQUIDEZ = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'parametros_liquidez.csv')
 FLAG_SIGMA, FLAG_PARADO = 'sigmaE_pouco_confiavel', 'preço parado'
+FLAG_DEFASADO, FLAG_CONGELADA, SEM_COTACAO = 'preco_defasado', 'edf_congelada', 'sem cotação'
 
 def le_liquidez(arq=LIQUIDEZ):
-    """Parâmetros do filtro de liquidez: pregoes_sem_negocio, janela_liquidez, cobertura_min."""
+    """Parâmetros de liquidez: pregoes_sem_negocio, pregoes_sem_cotacao, validade_edf_meses, janela_liquidez, cobertura_min."""
     return pd.read_csv(arq).set_index('parametro').valor.astype(float).to_dict()
 
-def sem_negocio(datas, pregoes, par):
-    """True se nenhuma das `datas` com negócio cai nos últimos `pregoes_sem_negocio` pregões. pregoes: datas com negócio no mercado, em ordem, até a data-base."""
-    return not np.isin(np.asarray(datas, 'datetime64[ns]'), np.asarray(pregoes, 'datetime64[ns]')[-int(par['pregoes_sem_negocio']):]).any()
+def pregoes_parados(datas, pregoes):
+    """Pregões do mercado depois do último negócio em `datas` (todos, se não há nenhum). pregoes: datas com negócio no mercado, em ordem, até a data-base."""
+    m = np.flatnonzero(np.isin(np.asarray(pregoes, 'datetime64[ns]'), np.asarray(datas, 'datetime64[ns]')))
+    return int(len(pregoes) - 1 - m[-1]) if len(m) else len(pregoes)
+
+def estado_liquidez(parados, par):
+    """'normal' (até pregoes_sem_negocio sem negócio), 'preco_defasado' (até pregoes_sem_cotacao) ou 'sem cotação'."""
+    return 'normal' if parados <= par['pregoes_sem_negocio'] else FLAG_DEFASADO if parados <= par['pregoes_sem_cotacao'] else SEM_COTACAO
 
 def sigma_pouco_confiavel(datas, pregoes, par):
     """True se o ticker negociou em menos de `cobertura_min` dos últimos `janela_liquidez` pregões."""

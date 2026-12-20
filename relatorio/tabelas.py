@@ -100,7 +100,7 @@ def auc(score, y):
 # ------------------------------------------------------------------ estatísticas -> macros
 y = A.conhecido.values.astype(bool); m_ok = ~A.inconsistente.values
 fl = A['flags'].fillna('')
-mot = R[R.status == 'excluída'].motivo_exclusao.value_counts()
+mot = R[R.status != 'analisada'].motivo_exclusao.value_counts()
 bal = A.data_balanco.mode().iloc[0]
 g5 = A.groupby('setor_c').filter(lambda d: len(d) >= 5)
 gs = g5[g5.setor_c != 'Holdings diversas'].groupby('setor_c').agg(n=('cnpj', 'size'), med=('PD_RN', 'median'), mean=('PD_RN', 'mean')).sort_values('med')
@@ -123,7 +123,7 @@ def put(nome_, v):
     M[nome_] = m3(v) if isinstance(v, (float, np.floating)) else str(v)
 
 for k, v in dict(
-        DataLonga=data_longa(DATA), DataCurta=f'{DATA[8:10]}/{DATA[5:7]}/{DATA[:4]}', NPreg=int(S.date.nunique()), NUniv=len(R), NAn=len(A), NExc=int((R.status == 'excluída').sum()),
+        DataLonga=data_longa(DATA), DataCurta=f'{DATA[8:10]}/{DATA[5:7]}/{DATA[:4]}', NPreg=int(S.date.nunique()), NUniv=len(R), NAn=len(A), NExc=int((R.status != 'analisada').sum()),
         NExcSemCotacao=int(mot.get('sem cotação', 0)), NExcFinanceira=int(mot.get('financeira', 0)), NExcCancelado=int(mot.get('registro CVM cancelado', 0)),
         NExcSemBalanco=int(mot.get('sem balanço', 0)), NExcDPNulo=int(mot.get('DP nulo', 0)),
         Cdi=par['cdi_pct'], DataCdi=par.get('data_cdi', ''), TaxaR=par['r_continuo'], Premio=par['premio'],
@@ -642,7 +642,7 @@ fs = fs[fs != ''].str.replace(r'\(\d+ pregões\)', '', regex=True).str.replace(r
 fc = fs.value_counts()
 rotf = {'qtd ITR corrigida (escala ×10^k)': 'Quantidade de ações normalizada (escala $\\times 10^k$)', 'ilíquido': 'Ilíquida (negociada em menos de 80\\% dos pregões)',
         'qtd substituída pelo Yahoo (grupamento/escala pós-ITR)': 'Quantidade substituída pela do Yahoo (grupamento ou escala posterior ao balanço)',
-        'preço defasado': 'Último preço anterior ao último pregão da amostra', 'emissão/conversão (sem confirmação de preço)': 'Emissão/conversão sem confirmação no preço',
+        'preco_defasado': 'Sem negócio há mais de 10 pregões', 'emissão/conversão (sem confirmação de preço)': 'Emissão/conversão sem confirmação no preço',
         'RJ/falência (CVM)': 'Em recuperação judicial ou falência (cadastro CVM)', 'σ_V≈0: verificar dados': 'Solução iterativa com $\\sigma_V<0{,}050$',
         'ON sem cotação: preço PN': 'ON sem cotação (preço da PN)', 'solução degenerada → σ_V ingênua (Bharath-Shumway)': 'Solução degenerada: $\\sigma_V$ ingênua',
         'PN sem cotação: preço ON': 'PN sem cotação (preço da ON)', 'várias classes PN: preço da mais líquida': 'Várias classes PN (preço da mais líquida)',

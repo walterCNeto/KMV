@@ -26,6 +26,7 @@ OVR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'overrides.csv')
 ovr = pd.read_csv(OVR, dtype=str).dropna(subset=['raiz']) if os.path.exists(OVR) else pd.DataFrame(columns=['raiz', 'flag'])
 ovr_flag = ovr.groupby('raiz').flag.apply(list).to_dict()
 P = pd.read_csv(PRE, parse_dates=['date']).sort_values(['ticker', 'date'])
+ULT_NEG = P[(P.volume > 0) & (P.close > 0)].groupby('ticker').date.max()  # último negócio por ticker, no arquivo inteiro
 cal = np.sort(P.date.unique())[-N_PREG:]; d_ult = cal[-1]
 P = P[P.date.isin(cal)]
 P_bruto = P.copy()
@@ -89,7 +90,11 @@ for _, e in emp.iterrows():
     px = P[P.ticker.isin(t.ticker)]  # só pregões negociados, sem erros de preço
     liq = px.groupby('ticker').agg(vf=('vfin', 'sum'), dias=('volume', 'size'))
     if motivo is None and (liq.empty or liq.vf.max() <= 0): motivo = 'sem cotação'
-    if motivo is None and nuc.sem_negocio(NEGOCIOS.date[NEGOCIOS.ticker.isin(t.ticker)].values, PREGOES, LIQ): motivo = 'sem cotação'  # nenhuma classe negociou: preço parado
+    # liquidez: vale o negócio de qualquer classe da empresa
+    estado = nuc.estado_liquidez(nuc.pregoes_parados(NEGOCIOS.date[NEGOCIOS.ticker.isin(t.ticker)].values, PREGOES), LIQ)
+    un = ULT_NEG[ULT_NEG.index.isin(t.ticker)].max()
+    out['data_ultimo_negocio'] = un.date().isoformat() if pd.notna(un) else None
+    if motivo is None and estado == nuc.SEM_COTACAO: motivo = nuc.SEM_COTACAO
     for raiz in sorted({x[:4] for x in str(e.tickers).split(',')} & set(ovr_flag)): flags += ovr_flag[raiz]
     if motivo is None and t.remapeado_de.notna().any() and set(t.ticker[t.remapeado_de.notna()]) & set(liq.index): flags.append('ticker remapeado')
     if motivo is None:
@@ -225,7 +230,6 @@ for _, e in emp.iterrows():
         out['data_preco'] = pd.Timestamp(px.date.max()).date().isoformat()
         E = Es.iloc[-1]; D = float(e.PC or 0) + 0.5 * float(e.PNC or 0)
         out.update(E=E, sigma_E=sE, PC=float(e.PC or 0), PNC=float(e.PNC or 0), DP=D, qt_on=qon, qt_pn=qpn)
-        if out['data_preco'] < pd.Timestamp(d_ult).date().isoformat(): flags.append('preço defasado')
         if D <= 0: motivo = 'DP nulo'
         elif not np.isfinite(sE) or sE <= 0: motivo = 'σ_E inválida'
     if motivo is None:
@@ -253,7 +257,9 @@ for _, e in emp.iterrows():
         for x in evs:
             TR.append(dict(base, tipo=x['tipo'], datas=f"{x['data'].date()}" + (f" (×10^{int(x['k'])})" if x['tipo'] == 'escala' else ''),
                            delta_qtd=x['dq'], truncou_janela=x.get('truncar', False)))
-    out['status'] = 'analisada' if motivo is None else 'excluída'; out['motivo_exclusao'] = motivo
+    out['status'] = 'analisada' if motivo is None else nuc.SEM_COTACAO if motivo == nuc.SEM_COTACAO else 'excluída'; out['motivo_exclusao'] = motivo
+    out['preco_defasado'] = motivo is None and estado == nuc.FLAG_DEFASADO
+    if out['preco_defasado']: flags.append(nuc.FLAG_DEFASADO)
     out['flags'] = '; '.join(flags); rows.append(out)
 
 R = pd.DataFrame(rows)

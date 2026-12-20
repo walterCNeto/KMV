@@ -1,4 +1,6 @@
 parametro,valor,descricao
-pregoes_sem_negocio,9999,"sem negocio nestes ultimos pregoes ate a data-base: sem cotacao (rodada diaria; no painel so a flag)"
+pregoes_sem_negocio,10,"ate este numero de pregoes sem negocio em nenhuma classe: normal; acima: flag preco_defasado"
+pregoes_sem_cotacao,60,"acima deste numero de pregoes sem negocio: status sem cotacao, fora do calculo do dia, com a ultima EDF valida congelada (no painel so a flag)"
+validade_edf_meses,12,"idade maxima da EDF congelada"
 janela_liquidez,252,"janela (pregoes) da cobertura de negocios do ticker de sigma_E"
 cobertura_min,0.60,"abaixo desta fracao de pregoes com negocio: flag sigmaE_pouco_confiavel (nao exclui)"

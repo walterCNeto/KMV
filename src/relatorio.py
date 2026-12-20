@@ -24,11 +24,11 @@ COLS = {'empresa': 'Empresa', 'razao_social': 'Razão social', 'cnpj': 'CNPJ', '
         'beta_V': 'β_V', 'mu_CAPM': 'μ CAPM', 'm_CAPM': 'm CAPM', 'DD_RW': 'DD_RW', 'PD_RW': 'PD_RW', 'EDF': 'EDF', 'EDF_DD_Z': 'EDF_DD_Z', 'edf_flag': 'Flag EDF', 'edf_dd_baixo': 'Flag EDF DD<1', 'pct_pregoes': '% pregões negociados',
         'metodo': 'Método', 'flags': 'Flags', 'situacao_emissor': 'Situação do emissor (CVM)'}
 A = R[R.status == 'analisada'].sort_values('PD_RN', ascending=False)[list(COLS)].rename(columns=COLS)
-X = R[R.status == 'excluída'][['empresa', 'cnpj', 'setor', 'tickers_fca', 'motivo_exclusao', 'flags', 'situacao_cvm', 'situacao_emissor']] \
+X = R[R.status != 'analisada'][['empresa', 'cnpj', 'setor', 'tickers_fca', 'motivo_exclusao', 'flags', 'situacao_cvm', 'situacao_emissor']] \
     .rename(columns={'empresa': 'Empresa', 'cnpj': 'CNPJ', 'setor': 'Setor (CVM)', 'tickers_fca': 'Tickers', 'motivo_exclusao': 'Motivo',
                      'flags': 'Flags', 'situacao_cvm': 'Situação CVM', 'situacao_emissor': 'Situação do emissor'})
 an = R[R.status == 'analisada']
-mot = R[R.status == 'excluída'].motivo_exclusao.value_counts().rename_axis('Motivo').reset_index(name='Empresas')
+mot = R[R.status != 'analisada'].motivo_exclusao.value_counts().rename_axis('Motivo').reset_index(name='Empresas')
 fl = an['flags'].fillna('').str.split('; ').explode().loc[lambda s: s != ''].value_counts().rename_axis('Flag').reset_index(name='Empresas')
 setor = an.groupby('setor').agg(Empresas=('cnpj', 'size'), PD_RN_mediana=('PD_RN', 'median'), PD_RN_media=('PD_RN', 'mean'),
                                 PD_RW_mediana=('PD_RW', 'median')).sort_values('Empresas', ascending=False).reset_index().rename(columns={'setor': 'Setor (CVM)'})
@@ -54,7 +54,7 @@ par = pd.DataFrame({'Parâmetro': ['Data de execução', 'Último pregão', 'CDI
                                   'Prêmio de risco (CAPM)', 'β_V mediana', 'β_V percentil 5', 'β_V percentil 95', 'Janela', 'Analisadas', 'Excluídas'],
                     'Valor': [pd.Timestamp.today().date().isoformat(), an.data_preco.max(), float(CDI), DCDI, np.log(1 + float(CDI) / 100), 1,
                               'PC + 0,5 × PNC', 'CAPM: μ = CDI + β_V × prêmio (β_V truncado em [0; 3]); m = ln(1 + μ)', PREMIO, bv.median(), bv.quantile(0.05), bv.quantile(0.95),
-                              '260 pregões até D-1', len(an), (R.status == 'excluída').sum()]})
+                              '260 pregões até D-1', len(an), (R.status != 'analisada').sum()]})
 
 # PD_RN "antes": resultado de referência (commit 0467f3b) em saida/historico/ref_*.csv, se existir
 import glob
@@ -139,7 +139,7 @@ with pd.ExcelWriter(path, engine='openpyxl') as xw:
                 if col[0].value in ('EDF', 'EDF_DD_Z'):
                     for c in col[1:]: c.number_format = '0.00%'
 print('planilha:', path)
-print('\nAnalisadas', len(an), '| Excluídas', (R.status == 'excluída').sum()); print(mot.to_string(index=False)); print(fl.to_string(index=False))
+print('\nAnalisadas', len(an), '| Excluídas', (R.status != 'analisada').sum()); print(mot.to_string(index=False)); print(fl.to_string(index=False))
 print('\nSetores'); print(setor.round(3).to_string(index=False))
 print('\nTop 30'); print(top[['Empresa', 'Ticker (σ_E)', 'DD', 'PD_RN', 'PD_RW', 'Flags']].round(3).to_string(index=False))
 print('\nTratamento de preço'); print(TRAT.round(3).to_string(index=False)); print('\nConsistência'); print(san.round(3).to_string(index=False)); print(grp.round(3).to_string(index=False))

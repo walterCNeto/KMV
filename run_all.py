@@ -51,6 +51,7 @@ def falha(motivos):
     data = globals().get('ULT_DATA') or q.ultima_rodada(HIST)[0]
     fontes.grava(HIST, hoje.isoformat()); q.registra_falha(BASE, motivos, data); sys.exit(2)
 import qualidade as q
+import cobertura
 
 # 1) CVM: FCA (ano e ano-1), ITR do ano, DFP do ano-1, cadastro
 def baixa_cvm():
@@ -106,7 +107,8 @@ def baixa_precos(tickers, esperas=ESPERAS):
     return out, falhas
 
 ULT_DATA, ULT_RES = q.ultima_rodada(HIST)  # última rodada commitada (referência da comparação)
-ULT_CNPJS = q.comparaveis(ULT_RES, HIST, ULT_DATA) if ULT_RES is not None else set()
+ULT_CNPJS = set(ULT_RES.cnpj[ULT_RES.status == 'analisada']) if ULT_RES is not None else set()  # quem precisa ter preço hoje
+ULT_COBERTAS = cobertura.cobertas(ULT_RES) if ULT_RES is not None else set()  # analisadas ou com EDF congelada
 
 L, sem_preco = baixa_precos(tick)
 
@@ -203,7 +205,9 @@ print('ibov:', len(_ib), 'pregões')
 # 4) Modelo + planilha
 def roda_kmv():
     subprocess.run([sys.executable, os.path.join(BASE, 'src', 'kmv.py'), WORK, precos, cdi['valor'], os.path.join(WORK, 'ibov.csv'), str(PREMIO)], check=True)
-    return q.avalia_resultado(pd.read_csv(os.path.join(WORK, 'resultado.csv'), dtype={'cnpj': str}), len(ULT_CNPJS), EMPRESAS_MIN, QTD_FONTES_MIN)
+    arq = os.path.join(WORK, 'resultado.csv')
+    R = cobertura.congela(pd.read_csv(arq, dtype={'cnpj': str}), HIST, max(PP.date).isoformat()); R.to_csv(arq, index=False)  # sem cotação: última EDF válida
+    return q.avalia_resultado(R, len(ULT_COBERTAS), EMPRESAS_MIN, QTD_FONTES_MIN)
 mot, razao, qtd = roda_kmv()
 print(f'analisadas: {razao:.1%} da última rodada; analisadas com shares_yahoo e shares_fundamentus: {qtd:.1%}')
 for tent in range(1, REPETICOES + 1):

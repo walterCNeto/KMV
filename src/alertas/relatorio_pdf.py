@@ -80,7 +80,8 @@ def _tabela_alertas(A):
     linhas = []
     for r in A.itertuples():
         motivos = '<br/>'.join(escape(m) for m in re.split(r'; (?=S\d |rating sem revisão)', r.motivos))
-        linhas.append([r.razao_social or fmt.VAZIO, _cnpj(r.cnpj), r.sinais.replace(';', ', '), r.rating_interno, r.rating_equivalente_interno, r.rating_mercado or fmt.VAZIO, _pct(r.pd_interna_12m), _pct(r.edf),
+        nome = escape(str(r.razao_social or fmt.VAZIO)) + (f'<br/><i>{escape(r.flag_mercado)}</i>' if r.flag_mercado else '')
+        linhas.append([Paragraph(nome, MIN), _cnpj(r.cnpj), r.sinais.replace(';', ', '), r.rating_interno, r.rating_equivalente_interno, r.rating_mercado or fmt.VAZIO, _pct(r.pd_interna_12m), _pct(r.edf),
                        _razao(r.razao_relativa), _num(r.ead_total), Paragraph(motivos, MIN)])
     return _tabela(cab, linhas, larg, direita=(6, 7, 8, 9), pequena=True)
 
@@ -184,6 +185,15 @@ def _alertas(R):
         F += [_p(frase), _tabela_alertas(X.head(nmax))]
     return F
 
+def _secao_cotacao(R):
+    """Tomadores cuja EDF vem de preço defasado ou congelado, com ou sem alerta."""
+    X = R[R.flag_mercado != ''].sort_values('ead_total', ascending=False, kind='stable')
+    if not len(X): return []
+    linhas = [[r.razao_social or fmt.VAZIO, _cnpj(r.cnpj), r.severidade, _pct(r.edf), r.flag_mercado] for r in X.itertuples()]
+    return [CondPageBreak(45 * mm), _p('Preço defasado e EDF congelada', H2),
+            _p('Em preco_defasado a ação não negocia há mais de 10 pregões. Em edf_congelada não há cotação para o cálculo do dia, e os sinais usam a última EDF válida.'),
+            _tabela(['Razão social', 'CNPJ', 'Severidade', 'EDF', 'Situação da cotação'], linhas, [50 * mm, 32 * mm, 20 * mm, 16 * mm, LARGURA_P - 118 * mm], direita=(3,), pequena=True)]
+
 def _secao_sinais(R):
     listas = R.sinais.str.split(';'); L, contagem = [], []
     for k in sinais.CODIGOS:
@@ -284,7 +294,7 @@ def gera(resultado, concordancia, resumo, params, origem, data_base, avisos, sim
     doc = BaseDocTemplate(bio, pagesize=RETRATO, title=f'Sinais de alerta, data-base {data_base}', author='Risco de Crédito — Visão de Mercado')
     doc.addPageTemplates([pagina('retrato', RETRATO, MARGEM), pagina('paisagem', PAISAGEM, MARGEM_P)])
     story = [*_cabecalho(data_base, gerado, origem, simulada), *_resumo(R),
-             NextPageTemplate('paisagem'), PageBreak(), *_alertas(R),
+             NextPageTemplate('paisagem'), PageBreak(), *_alertas(R), *_secao_cotacao(R),
              NextPageTemplate('retrato'), PageBreak(), *_secao_sinais(R), *_secao_concordancia(C, P, resumo), *_secao_dispersao(R, params), *_avisos(avisos),
              PageBreak(), *_apendice_metodo(params), PageBreak(), *_apendice_teoria()]
     doc.build(story)

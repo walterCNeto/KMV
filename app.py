@@ -92,6 +92,9 @@ def carrega(data):
     R['raiz'] = R.ticker.fillna(R.tickers_fca.fillna('').str.split(',').str[0]).str[:4]
     R['caso_conhecido'] = conhecidos.caso_conhecido(R, data)  # inclui default nos 24 meses até a data da rodada
     R['ilíquido'] = R['flags'].str.contains('ilíquido')
+    for c_ in ('preco_defasado', 'edf_congelada'): R[c_] = R[c_].eq(True) if c_ in R else False      # rodadas anteriores: sem as colunas
+    if 'edf_ultima' not in R: R['edf_ultima'] = np.nan
+    for c_ in ('data_edf_ultima', 'data_ultimo_negocio'): R[c_] = R[c_].astype(object).fillna('') if c_ in R else ''
     R['qtd_yahoo'] = R['flags'].str.contains('qtd substituída pelo Yahoo|evento pós-ITR registrado no Yahoo|evento registrado no Yahoo e não refletido|qtd manual')
     if 'fator_qtd_yahoo' not in R: R['fator_qtd_yahoo'] = np.nan
     R['rotulo'] = R.empresa.fillna('') + ' (' + R.ticker.fillna(R.tickers_fca.fillna('').str.split(',').str[0]) + ')'
@@ -297,7 +300,7 @@ if _fontes is not None and len(fontes.fora_do_normal(_fontes)):      # faixa de 
     st.warning('**Fontes em contingência nesta rodada**\n\n' + '\n'.join(f'- {a}' for a in fontes.avisos(_fontes)).replace('$', '&#36;'))
 busca = sb.text_input('Buscar (nome, ticker ou CNPJ)', key='busca')
 setores = sb.multiselect('Setor', sorted(R.setor.dropna().unique()), key='setor')
-status = sb.multiselect('Status', ['analisada', 'excluída'], default=['analisada'], key='status')
+status = sb.multiselect('Status', ['analisada', 'sem cotação', 'excluída'], default=['analisada', 'sem cotação'], key='status')
 todas_flags = sorted({f for l in R.lista_flags for f in l})
 flags_sel = sb.multiselect('Flags', todas_flags, key='flags')
 modo_flag = sb.radio('Modo das flags', ['contém alguma', 'não contém'], key='modo_flag')
@@ -355,7 +358,7 @@ with tabs[0]:
             for col, (titulo, texto) in zip(st.columns(3), linha):
                 col.markdown(f'**{titulo}**  \n{texto}')
         st.markdown('*Cobertura direta: companhias abertas não financeiras com ações líquidas; demais PJ via PD interna do banco no layout da provisão.*')
-    cartoes([('Analisadas',f'{len(FA)}', ''), ('Excluídas', f'{int((F.status == "excluída").sum())}', ''),
+    cartoes([('Analisadas',f'{len(FA)}', ''), ('Excluídas', f'{int((F.status == "excluída").sum())}', ''), ('EDF congelada', f'{int(F.edf_congelada.sum())}', ''),
              (f'{metrica} mediana', fmt.pct(med), fmt.exato(med, 'pct')), ('EDF mediana', fmt.pct(med_e), fmt.exato(med_e, 'pct')), ('% ilíquidos', fmt.pct(il), fmt.exato(il, 'pct')),
              ('CDI a.a.', fmt.pct(params['cdi_pct'] / 100) if params else '–', fmt.exato(params['cdi_pct'] / 100, 'pct') if params else ''),
              ('r contínuo', fmt.pct(params.get('r_continuo')), fmt.exato(params.get('r_continuo'), 'pct')),
@@ -381,7 +384,7 @@ with tabs[1]:
     T = F.copy()
     if RC is not None:
         T['PD_comparação'] = T.cnpj.map(RC.set_index('cnpj')[metrica]); T[f'Δ{metrica}'] = T[metrica] - T['PD_comparação']
-    cols = ['empresa', 'ticker', 'E', 'DP', 'V', 'sigma_E', 'sigma_V', 'alavancagem_DP_V', 'beta_V', 'DD', 'PD_RN', 'DD_RW', 'PD_RW', 'EDF', 'setor', 'status', 'metodo', 'qtd_yahoo', 'fator_qtd_yahoo'] + (['PD_comparação', f'Δ{metrica}'] if RC is not None else []) + ['flags']
+    cols = ['empresa', 'ticker', 'E', 'DP', 'V', 'sigma_E', 'sigma_V', 'alavancagem_DP_V', 'beta_V', 'DD', 'PD_RN', 'DD_RW', 'PD_RW', 'EDF', 'setor', 'status', 'preco_defasado', 'edf_congelada', 'data_ultimo_negocio', 'edf_ultima', 'data_edf_ultima', 'metodo', 'qtd_yahoo', 'fator_qtd_yahoo'] + (['PD_comparação', f'Δ{metrica}'] if RC is not None else []) + ['flags']
     T = T[[c for c in cols if c in T]].sort_values(metrica, ascending=False)
     mostra(T, height=520)
     st.caption('Valores monetários na tela em R&#36; mi/bi conforme a escala; no CSV/XLSX, E, DP e V vão em R&#36; e as probabilidades como fração (0–1), sem arredondar.')
@@ -401,11 +404,20 @@ with tabs[1]:
 
 # ---------------------------------------------------------------- 3. empresa
 with tabs[2]:
-    if A.empty: st.info('Sem empresas analisadas nesta rodada.')
+    AC = R[(R.status == 'analisada') | R.edf_congelada]; row = None
+    if AC.empty: st.info('Sem empresas cobertas nesta rodada.')
     else:
-        opts = A.sort_values('empresa').rotulo.tolist()
+        opts = AC.sort_values('empresa').rotulo.tolist()
         sel = st.selectbox('Empresa', opts, index=0, key='empresa_sel')
-        row = A[A.rotulo == sel].iloc[0]
+        row = AC[AC.rotulo == sel].iloc[0]
+        dia = lambda d: datetime.date.fromisoformat(d).strftime('%d/%m/%Y') if d else 'sem registro'
+        if row.edf_congelada:
+            st.warning(f'**edf_congelada**: sem cotação para o cálculo desta rodada. Último negócio em {dia(row.data_ultimo_negocio)}; a EDF abaixo é a da rodada de {dia(row.data_edf_ultima)}.')
+            cartoes([('EDF congelada', fmt.pct(row.edf_ultima), fmt.exato(row.edf_ultima, 'pct')), ('Data da EDF', dia(row.data_edf_ultima), ''), ('Último negócio', dia(row.data_ultimo_negocio), '')])
+            st.caption('Flags: ' + (row['flags'] if row['flags'] else '—'))
+            row = None
+        elif row.preco_defasado: st.warning(f'**preco_defasado**: último negócio em {dia(row.data_ultimo_negocio)}.')
+    if row is not None:
         ex = lambda v, t: fmt.exato(v, t)
         cartoes([('E', fmt.brl(row.E), ex(row.E, 'brl')), ('DP', fmt.brl(row.DP), ex(row.DP, 'brl')), ('V', fmt.brl(row.V), ex(row.V, 'brl')), ('DD', fmt.num(row.DD), ex(row.DD, 'num')),
                  ('σ_E', fmt.pct(row.sigma_E), ex(row.sigma_E, 'pct')), ('σ_V', fmt.pct(row.sigma_V), ex(row.sigma_V, 'pct')), ('β_V', fmt.num(row.beta_V), ex(row.beta_V, 'num')),
@@ -585,9 +597,9 @@ with tabs[5]:
         TR = TR.copy(); TR['PD_RN antes (ref)'] = TR.cnpj.map(ref_pd()); TR['PD_RN depois'] = TR.cnpj.map(R.set_index('cnpj').PD_RN)
         mostra(TR.drop(columns=[c for c in ('cnpj', 'datas_pass1', 'datas_pass2', 'datas_close_baixo') if c in TR]), rotulos={'PD_RN antes (ref)': 'PD_RN antes (%)', 'PD_RN depois': 'PD_RN depois (%)'})
     st.subheader('Exclusões')
-    X = R[R.status == 'excluída']
+    X = R[R.status != 'analisada']
     st.dataframe(X.motivo_exclusao.value_counts().rename_axis('Motivo').reset_index(name='Empresas'), hide_index=True)
-    st.dataframe(X[['empresa', 'cnpj', 'setor', 'tickers_fca', 'motivo_exclusao', 'flags', 'situacao_cvm', 'situacao_emissor']], hide_index=True, width='stretch')
+    st.dataframe(X[['empresa', 'cnpj', 'setor', 'tickers_fca', 'motivo_exclusao', 'edf_congelada', 'flags', 'situacao_cvm', 'situacao_emissor']], hide_index=True, width='stretch')
 
 # ---------------------------------------------------------------- 7. eventos de crédito
 @st.cache_data
@@ -1046,8 +1058,8 @@ def _al_calcula(dados, dt, envio=None):
 ROT_AL = {'cnpj': 'CNPJ', 'razao_social': 'Razão social', 'casamento': 'Casamento', 'setor': 'Setor', 'rating_interno': 'Rating interno', 'pd_interna_12m': 'PD interna', 'rating_equivalente_interno': 'Equivalente interno',
           'edf': 'EDF', 'rating_mercado': 'Rating de mercado', 'gap_notches': 'Gap (notches)', 'gap_setor': 'Mediana do gap', 'gap_relativo': 'Gap relativo', 'razao_edf_pd': 'EDF / PD interna', 'razao_relativa': 'Razão relativa ao setor', 'edf_variacao_janela': 'EDF atual / início da janela',
           'pd_implicita_spread': 'PD implícita no spread', 'escore_atual': 'Z″-EM atual', 'escore_anterior': 'Z″-EM anterior', 'sinais': 'Sinais', 'severidade': 'Severidade', 'motivos': 'Motivos', 'ead_total': 'EAD (R$)',
-          'contexto_setor': 'EDF mediana do setor na janela'}
-ORDEM_AL = ['severidade', 'sinais', 'razao_social', 'ead_total', 'motivos', 'cnpj', 'casamento', 'setor', 'rating_interno', 'pd_interna_12m', 'rating_equivalente_interno', 'edf', 'rating_mercado', 'gap_notches',
+          'contexto_setor': 'EDF mediana do setor na janela', 'flag_mercado': 'Cotação'}
+ORDEM_AL = ['severidade', 'sinais', 'razao_social', 'ead_total', 'flag_mercado', 'motivos', 'cnpj', 'casamento', 'setor', 'rating_interno', 'pd_interna_12m', 'rating_equivalente_interno', 'edf', 'rating_mercado', 'gap_notches',
             'gap_setor', 'gap_relativo', 'razao_edf_pd', 'razao_relativa', 'edf_variacao_janela', 'pd_implicita_spread', 'escore_atual', 'escore_anterior', 'contexto_setor']
 FMT_AL = {'PD interna': '{:.2%}', 'EDF': '{:.2%}', 'PD implícita no spread': '{:.2%}', 'Gap (notches)': '{:+.0f}', 'Mediana do gap': '{:+.1f}', 'Gap relativo': '{:+.1f}', 'EDF / PD interna': '{:.2f}x', 'Razão relativa ao setor': '{:.2f}x', 'EDF atual / início da janela': '{:.2f}x',
           'Z″-EM atual': '{:.2f}', 'Z″-EM anterior': '{:.2f}', 'EAD (R$)': '{:,.0f}', 'EDF mediana do setor na janela': '{:+.0%}'}
@@ -1084,6 +1096,10 @@ with tabs[12]:
                 cartoes([('Sem alerta (avaliados)', str(int(n_sev.get('sem alerta', 0))), 'com rating de mercado e sem sinal'),
                          ('Não avaliados pelo mercado', str(int(n_sev.get('não avaliado', 0))), 'sem rating de mercado; só S1 e S5 podem ser testados'),
                          ('Cobertura do mercado', fmt.pct(rs0['cobertura']), f'dos tomadores; {fmt.pct(rs0["cobertura_ead"])} da EAD')], 3)
+                Q_ = R[R.flag_mercado != '']
+                if len(Q_):
+                    with st.expander(f'Preço defasado ou EDF congelada: {len(Q_)} tomador(es), com ou sem alerta'):
+                        st.dataframe(Q_[['razao_social', 'severidade', 'flag_mercado', 'edf', 'ead_total']].rename(columns=ROT_AL).style.format(FMT_AL, decimal=',', thousands='.', na_rep='–'), hide_index=True, width='stretch')
                 st.markdown('**Alertas** (ordenados por severidade e EAD)')
                 f1, f2 = st.columns(2)
                 sev_f = f1.multiselect('Severidade', list(al_sinais.SEVERIDADES), default=list(al_sinais.SEVERIDADES[:4]), key='al_sev')

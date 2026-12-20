@@ -14,7 +14,7 @@ def test_avalia_resultado_consenso_ausente():
     R = pd.DataFrame(dict(status=['analisada'] * 10 + ['excluída'], shares_yahoo=[1.0] * 6 + [None] * 4 + [None], fund_nro_acoes=[1.0] * 10 + [None]))
     m, razao, qtd = q.avalia_resultado(R, 10, 0.95, 0.9)
     assert razao == 1.0 and qtd == 0.6 and len(m) == 1 and 'consenso' in m[0]
-    assert q.avalia_resultado(R, 20, 0.95, 0.5)[0][0].startswith('empresas analisadas 10')
+    assert q.avalia_resultado(R, 20, 0.95, 0.5)[0][0].startswith('empresas analisadas ou com EDF congelada 10')
 
 def test_registra_falha_e_le_falha(tmp_path):
     (tmp_path / 'saida').mkdir()

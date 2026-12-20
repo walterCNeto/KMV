@@ -7,7 +7,8 @@ import json, os, re
 from dataclasses import dataclass, field, fields
 import numpy as np, pandas as pd
 from scipy.stats import norm
-import migracao
+import cobertura, migracao
+import kmv_nucleo as nuc
 from provisao import pd as pdm
 from aplicacoes import calibra_spread as cs, curvas as cv
 
@@ -21,7 +22,7 @@ ZONAS = ('distress', 'cinzenta', 'segura')       # zonas do Z″-EM, da pior par
 SEM_PERSISTENCIA = 'S2 sem persistência verificável'
 CATEGORIAS = {'pedido_rj': 'pedido de RJ', 'deferimento_rj': 'deferimento de RJ', 'plano_rj_aprovado_homologado': 'plano de RJ', 'encerramento_rj': 'encerramento de RJ', 'rec_extrajudicial': 'recuperação extrajudicial',
               'falencia': 'falência', 'pedido_falencia_credor': 'pedido de falência', 'chapter_11': 'Chapter 11', 'vencimento_antecipado': 'vencimento antecipado', 'inadimplemento': 'inadimplemento'}
-COLUNAS_SAIDA = ['cnpj', 'razao_social', 'casamento', 'setor', 'rating_interno', 'pd_interna_12m', 'rating_equivalente_interno', 'edf', 'rating_mercado', 'gap_notches', 'gap_setor', 'gap_relativo', 'razao_edf_pd', 'razao_relativa',
+COLUNAS_SAIDA = ['cnpj', 'razao_social', 'casamento', 'setor', 'rating_interno', 'pd_interna_12m', 'rating_equivalente_interno', 'edf', 'rating_mercado', 'flag_mercado', 'gap_notches', 'gap_setor', 'gap_relativo', 'razao_edf_pd', 'razao_relativa',
                  'edf_variacao_janela', 'pd_implicita_spread', 'escore_atual', 'escore_anterior', 'sinais', 'severidade', 'motivos', 'ead_total', 'contexto_setor']
 
 def _vazio_papeis(): return pd.DataFrame(columns=['cnpj', 'cnpj_kmv', 'papel', 'degrau', 'indexador', 'incentivada', 'duration', 'spread_bps', 'lgd'])
@@ -36,11 +37,13 @@ class Base(pdm.Base):
     escores: pd.DataFrame = field(default_factory=_vazio_escores)
     detalhe: dict = field(default_factory=dict)      # raiz do CNPJ -> descrição do último evento formal no IPE
     avisos: list = field(default_factory=list)
+    flags_mercado: dict = field(default_factory=dict)   # cnpj14 -> texto de preco_defasado ou edf_congelada
 
 def carrega_base(hist, data=None):
     """Lê saida/historico/ e a calibragem de spread (somente leitura)."""
     B0 = pdm.carrega_base(hist, data); B = Base(**{f.name: getattr(B0, f.name) for f in fields(pdm.Base)})
     if not B.data: return B
+    _cotacao(B, hist)
     fm, fi = os.path.join(hist, f'marcacao_{B.data}.csv'), os.path.join(hist, f'marcacao_insumos_{B.data}.parquet')
     if os.path.exists(fm) and os.path.exists(fi) and os.path.exists(ARQ_CALIBRAGEM):
         M = pd.read_csv(fm, dtype={'cnpj': str, 'degrau': str}, usecols=['papel', 'cnpj', 'degrau', 'indexador', 'duration', 'spread_bps'])
@@ -65,6 +68,22 @@ def carrega_base(hist, data=None):
         for c, cat, d in zip(pdm.cnpj14(V.cnpj).values, V.categorias.fillna(''), V.data_entrega):
             B.detalhe[c[:8]] = f'{CATEGORIAS.get(cat.split("|")[0], cat.split("|")[0])}, documento de {pd.Timestamp(d):%d/%m/%Y}'
     return B
+
+def _cotacao(B, hist):
+    """Marca preco_defasado e inclui em B.edf quem está sem cotação com EDF congelada (ainda válida), para continuar elegível aos sinais."""
+    R = pd.read_csv(os.path.join(hist, f'resultado_{B.data}.csv'), dtype={'cnpj': str})
+    R['cnpj'] = pdm.cnpj14(R.cnpj).values; R = R[R.cnpj != ''].drop_duplicates('cnpj')
+    dia = lambda d: f'{pd.Timestamp(d):%d/%m/%Y}' if pd.notna(d) else 'sem registro'
+    if 'preco_defasado' in R:
+        for x in R[R.preco_defasado.eq(True)].itertuples(): B.flags_mercado[x.cnpj] = f'preco_defasado (último negócio {dia(x.data_ultimo_negocio)})'
+    C = R[cobertura.congeladas(R) & ~R.cnpj.isin(B.edf.index)]
+    if len(C): C = C[pd.to_datetime(C.data_edf_ultima) >= pd.Timestamp(B.data) - pd.DateOffset(months=int(nuc.le_liquidez()['validade_edf_meses']))]
+    if not len(C): return
+    for x in C.itertuples(): B.flags_mercado[x.cnpj] = f'edf_congelada (EDF de {dia(x.data_edf_ultima)}; último negócio {dia(x.data_ultimo_negocio)})'
+    e = pd.Series(C.edf_ultima.astype(float).values, index=C.cnpj.values)
+    B.edf = pd.concat([B.edf, e]); B.setor = pd.concat([B.setor, pd.Series(C.setor.values, index=C.cnpj.values)])
+    B.grau = pd.concat([B.grau, pd.Series(migracao.edf_para_grau(e.values, migracao.carrega_escala()), index=e.index)])
+    B.nomes = {**B.nomes, **dict(zip(C.cnpj, C.empresa))}
 
 # ------------------------------------------------------------------ formatação dos motivos
 def _n(x, c=2): return f'{x:.{c}f}'.replace('.', ',')
@@ -230,7 +249,7 @@ def avalia(tomadores, base, params):
         if sinais and pd.notna(rev) and rev < db - pd.DateOffset(months=params['meses_sem_revisao']): motivos.append(f'rating sem revisão desde {rev:%d/%m/%Y}')
         if casamento == 'nenhum': sem_casamento += 1
         linhas.append(dict(cnpj=c, razao_social=nome, casamento=casamento, setor=setor[i] or nomes_setor.get(sk, ''), rating_interno=t.rating_interno, pd_interna_12m=float(t.pd_interna_12m),
-                           rating_equivalente_interno=graus[int(equiv[i])], edf=edf[i], rating_mercado=graus[int(mercado[i])] if np.isfinite(mercado[i]) else '', gap_notches=gap[i], gap_setor=gap_setor[i],
+                           rating_equivalente_interno=graus[int(equiv[i])], edf=edf[i], rating_mercado=graus[int(mercado[i])] if np.isfinite(mercado[i]) else '', flag_mercado=getattr(base, 'flags_mercado', {}).get(ck, ''), gap_notches=gap[i], gap_setor=gap_setor[i],
                            gap_relativo=rel[i], razao_edf_pd=rz[i], razao_relativa=rrel[i], edf_variacao_janela=variacao, pd_implicita_spread=pdi, escore_atual=atual, escore_anterior=anterior, sinais=';'.join(sinais),
                            severidade=com_cobertura(severidade(sinais, s2_ok), bool(np.isfinite(mercado[i]))), motivos='; '.join(motivos), ead_total=float(t.ead_total), contexto_setor=contexto))
     if sem_casamento: avisos.append(f'{sem_casamento} tomador(es) sem casamento no mercado não recebem S2, S3, S4 nem S6; S1 e S5 dependem de evento ou balanço pelo CNPJ.')

@@ -11,7 +11,7 @@ import numpy as np, pandas as pd
 
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(BASE, 'src'))
-import edf, migracao
+import cobertura, edf, migracao
 from precos import cotahist as ch
 from provisao import pd as pdm
 from alertas import layout, sinais, simulada
@@ -71,7 +71,7 @@ def roda_motor(d, precos, pasta):
     r = subprocess.run([sys.executable, os.path.join(BASE, 'src', 'kmv.py'), pasta, arq, str(p['cdi_pct']), os.path.join(pasta, 'ibov.csv'), str(p['premio'])],
                        capture_output=True, text=True, encoding='utf-8', errors='replace', env=dict(os.environ, PYTHONIOENCODING='utf-8'))
     if r.returncode: raise RuntimeError(f'kmv.py falhou em {d}:\n{r.stderr[-2000:]}')
-    return pd.read_csv(os.path.join(pasta, 'resultado.csv'), dtype={'cnpj': str})
+    return cobertura.congela(pd.read_csv(os.path.join(pasta, 'resultado.csv'), dtype={'cnpj': str}), HIST, d)
 
 def resume_resultado(R, precos, escala):
     """Uma linha por empresa: ticker, preço (close do ticker de σ_E na data-base ou o último anterior), métricas e grau."""
@@ -159,7 +159,7 @@ def impacto_alertas(hist, d, edfs, escala):
 def reproducao(R, d):
     """Fração das empresas analisadas cujo grau e DD (±0,01) no reprocessamento Yahoo batem com o que a rodada gravou."""
     H = le_resultado(d); H = H[H.status == 'analisada'].set_index('cnpj').DD
-    x = R[R.status == 'analisada'].set_index('cnpj').DD.reindex(H.index); H = H[x.notna()]; x = x[x.notna()]   # quem o filtro de liquidez tirou não entra
+    x = R[R.status == 'analisada'].set_index('cnpj').DD.reindex(H.index); H = H[x.notna()]; x = x[x.notna()]   # quem ficou sem cotação não entra
     return float(((x - H).abs() <= 0.01).mean())
 
 def main(n=20):
@@ -185,7 +185,7 @@ def main(n=20):
                 falta = 'cotahist' if x.status_yahoo == 'analisada' else 'yahoo'
                 aus.append(dict(data_base=d, ticker=x.ticker_yahoo if isinstance(x.ticker_yahoo, str) else x.ticker_cotahist,
                                 empresa=x.empresa_yahoo if isinstance(x.empresa_yahoo, str) else x.empresa_cotahist, ausente_em=falta))
-            m, c = impacto_alertas(hist, d, {f: R[f].set_index('cnpj').EDF for f in FONTES}, escala); mat.append(m); cont.append(c)
+            m, c = impacto_alertas(hist, d, {f: R[f].set_index('cnpj').pipe(lambda x: x.EDF.fillna(x.edf_ultima)) for f in FONTES}, escala); mat.append(m); cont.append(c)
             print(f'  {d}: reprodução Yahoo {rep[-1]["reproducao_yahoo"]:.1%}; graus iguais {(C.notches.dropna() == 0).mean():.1%}', flush=True)
 
     E = pd.concat(emp, ignore_index=True)
