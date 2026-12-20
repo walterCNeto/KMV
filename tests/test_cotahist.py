@@ -149,3 +149,67 @@ def test_fonte_precos(tmp_path, monkeypatch):
     assert precos.fonte_precos(str(f)) == 'cotahist'
     monkeypatch.setenv('KMV_FONTE_PRECOS', 'bloomberg')
     with pytest.raises(ValueError): precos.fonte_precos()
+
+# ------------------------------------------------------------------ decisões revisadas à mão e classes de ação
+def test_evento_manual_prevalece_e_nao_cria_evento():
+    g = _serie(fator=1.25, especi='ON EB NM', semente=3)
+    ev = ch.detecta_eventos(g); assert ev and ev[0]['fator'] != 1
+    m = {g.date[60]: (1.0, 'paga em outra classe'), g.date[10]: (2.0, 'sem evento detectado nesta data')}
+    r = ch.aplica_manuais(ev, m)
+    assert [(e['data'], e['fator']) for e in r] == [(g.date[60], 1.0)] and r[0]['origem'] == 'manual: paga em outra classe'
+    assert ch.ajusta(g, r).close.tolist() == pytest.approx(g.preco_fech.tolist())
+
+def test_arquivo_de_eventos_manuais():
+    M = ch.le_manuais()
+    assert M['AXIA3'][pd.Timestamp('2025-12-22')][0] == 1 and M['BAZA3'][pd.Timestamp('2026-06-10')][0] == 1
+
+def test_classes_de_acao_e_lote_de_mil_ficam_e_nao_sao_excluidas():
+    """AXIA7 (PNC), GOLL54 (PN cotada por lote de mil) e B1003 (ON) são ações, não recibos nem direitos: passam pelo filtro."""
+    D = ch.le_linhas([linha('2026-03-02', 'AXIA7', 48, especi='PNC     NM'), linha('2026-03-02', 'GOLL54', 500, especi='PN  *P  N2', fatcot=1000), linha('2026-03-02', 'B1003', 3)])
+    assert list(D.ticker) == ['AXIA7', 'GOLL54', 'B1003'] and D.preco_fech.tolist() == pytest.approx([48, 0.5, 3])
+
+# ------------------------------------------------------------------ ponta a ponta: arquivo diário da data-base ausente
+def test_ponta_a_ponta_sem_o_diario_da_data_base(tmp_path):
+    """Dia 1: sem o arquivo de 04/03, os preços entram pelo Yahoo (fonte='yahoo') e a série ajustada segue contínua. Dia 2: o COTAHIST substitui no backfill."""
+    base = str(tmp_path); quieto = lambda *a: None
+    nomes = ('AAAA3', 'BBBB4')
+    def servidor(dias):
+        arqs = {ch.nome_anual(2025): zipa([linha('2025-12-30', t, 10.0) for t in nomes]),
+                ch.nome_anual(2026): zipa([linha(d, t, 10.0) for d in pd.bdate_range('2026-01-02', '2026-03-03') for t in nomes])}
+        arqs.update({ch.nome_diario(d): zipa([linha(d, t, p) for t in nomes]) for d, p in dias.items()})
+        def get(url):
+            n = url.split('/')[-1]
+            if n not in arqs: raise urllib.error.HTTPError(url, 404, 'não existe', {}, None)
+            return arqs[n]
+        return get
+    def yahoo(tickers, hoje, esperados, esperas):
+        return [pd.DataFrame(dict(ticker=t, date=[dt.date(2026, 3, 4)], close=[10.2], adjclose=[10.2], volume=[5.0])) for t in tickers], []
+    le = lambda t: pd.read_parquet(os.path.join(base, 'data', 'cotahist', 'series', f'{t}.parquet')).set_index('date')
+
+    r1 = ch.Precos(dt.date(2026, 3, 5), yahoo, base=base, get=servidor({}), log=quieto)
+    out, falhas = r1.baixa_precos(list(nomes))
+    assert falhas == [] and r1.dias_yahoo == {pd.Timestamp('2026-03-04')}
+    for t, o in zip(nomes, out):
+        assert le(t).fonte['2026-03-04'] == 'yahoo' and set(le(t).fonte.iloc[:-1]) == {'cotahist'}
+        assert max(o.date) == dt.date(2026, 3, 4) and o.close.iloc[-1] == 10.2
+    assert set(pd.read_csv(os.path.join(base, 'data', 'cotahist', 'eventos.csv')).columns) == {'ticker', 'data', 'fator', 'razao_preco', 'origem'}
+
+    r2 = ch.Precos(dt.date(2026, 3, 6), yahoo, base=base, get=servidor({'2026-03-04': 10.3, '2026-03-05': 10.4}), log=quieto)
+    out, falhas = r2.baixa_precos(list(nomes))
+    assert falhas == [] and r2.dias_yahoo == set()
+    for t, o in zip(nomes, out):
+        assert le(t).fonte['2026-03-04'] == 'cotahist' and le(t).preco_fech['2026-03-04'] == 10.3 and set(le(t).fonte) == {'cotahist'}
+        assert not le(t).index.duplicated().any() and o.close.iloc[-1] == 10.4
+
+def test_backfill_remove_linha_yahoo_de_quem_nao_negociou(tmp_path):
+    """O Yahoo devolve preço no dia para papel sem negócio; quando o arquivo da B3 chega sem esse papel, a linha sai (não fica 'contingência' para sempre)."""
+    base = str(tmp_path); quieto = lambda *a: None
+    def servidor(diarios):
+        sem_bbbb = _servidor(diarios)          # os arquivos só têm AAAA3
+        anual = zipa([linha(d, t, 10.0) for d in pd.bdate_range('2026-01-02', '2026-03-02') for t in ('AAAA3', 'BBBB4')])
+        return lambda url: anual if url.endswith(ch.nome_anual(2026)) else sem_bbbb(url)
+    ch.Precos(HOJE, _yahoo([]), base=base, get=servidor({'2026-03-03': 10.1}), log=quieto).baixa_precos(['AAAA3', 'BBBB4'])
+    r = ch.Precos(HOJE + dt.timedelta(days=1), _yahoo([]), base=base, get=servidor({'2026-03-03': 10.1, '2026-03-04': 10.5, '2026-03-05': 10.7}), log=quieto)
+    r.baixa_precos(['AAAA3', 'BBBB4'])
+    S = pd.read_parquet(os.path.join(base, 'data', 'cotahist', 'series', 'BBBB4.parquet'))
+    assert set(S.fonte) == {'cotahist'} and S.date.max() == pd.Timestamp('2026-03-02') and r.dias_yahoo == set()

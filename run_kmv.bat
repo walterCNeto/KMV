@@ -14,6 +14,10 @@ git add src/aplicacoes/calibragem_spread.json src/aplicacoes/tolerancias_marcaca
 C:\Users\Lenovo\anaconda3\envs\capitalrm\python.exe src\provisao\painel_mensal.py >> saida\run.log 2>&1
 if errorlevel 1 echo %date% %time% AVISO: painel_mensal.py falhou; a rodada segue sem atualizar kmv_mensal.parquet >> saida\run.log
 git add saida/historico >> saida\run.log 2>&1
+rem series do COTAHIST: DESATIVADO ate a validacao da troca de fonte (tools\compara_fontes_precos.py). Para ativar, tire o "rem " das duas linhas abaixo;
+rem o git add so roda com fonte_precos == "cotahist" (src\precos\config.json ou KMV_FONTE_PRECOS)
+rem C:\Users\Lenovo\anaconda3\envs\capitalrm\python.exe -c "import sys; sys.path.insert(0,'src'); import precos; sys.exit(precos.fonte_precos()!='cotahist')" >> saida\run.log 2>&1
+rem if not errorlevel 1 git add data/cotahist >> saida\run.log 2>&1
 rem candidata de recalibragem na primeira rodada apos 15/01, 15/04, 15/07 e 15/10 (so gera; promover e manual); falha nao interrompe a rodada
 C:\Users\Lenovo\anaconda3\envs\capitalrm\python.exe src\recalibragem.py candidata --se-devida >> saida\run.log 2>&1
 if errorlevel 1 echo %date% %time% AVISO: recalibragem.py falhou; a rodada segue sem candidata nova >> saida\run.log

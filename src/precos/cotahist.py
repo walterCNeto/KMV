@@ -4,7 +4,8 @@ Arquivos: COTAHIST_A{AAAA}.ZIP (anual) e COTAHIST_D{DDMMAAAA}.ZIP (diário), em 
 data/cotahist/series/<TICKER>.parquet: preco_fech é o preço de tela por ação (PREULT/100/FATCOT), sem ajuste.
 
 Para o KMV, `close` é a série ajustada PARA TRÁS por desdobramentos, grupamentos e bonificações (mesma convenção do close do Yahoo): o último preço é o de tela e
-os retornos não têm o salto do evento. Proventos em dinheiro não são ajustados. Eventos detectados em data/cotahist/eventos.csv (fator = multiplicador da
+os retornos não têm o salto do evento. Proventos em dinheiro não são ajustados. Decisões revisadas à mão em src/precos/eventos_manuais.csv prevalecem sobre a detecção.
+Eventos detectados em data/cotahist/eventos.csv (fator = multiplicador da
 quantidade de ações, como em splits_yahoo.csv: 10 = desdobramento 1:10; 0,1 = grupamento 10:1)."""
 import datetime as dt, io, os, urllib.error, urllib.request, zipfile
 import numpy as np, pandas as pd
@@ -18,6 +19,7 @@ CODBDI = ('02', '05', '06', '07', '08', '09', '11')
 TPMERC_VISTA = '010'
 COLUNAS = ['date', 'codbdi', 'ticker', 'especi', 'preabe', 'premax', 'premin', 'preco_fech', 'volume', 'voltot', 'fatcot', 'codisi', 'dismes']
 COLUNAS_SERIE = ['ticker', 'date', 'preco_fech', 'volume', 'codisi', 'fonte', 'especi', 'dismes']
+MANUAIS = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'eventos_manuais.csv')
 JANELA_DIAS = 430            # dias corridos, a mesma janela pedida ao Yahoo
 ATRASO_ANUAL = 10            # dias úteis sem cobertura a partir dos quais o anual do ano corrente é baixado de novo (antes disso, só diários)
 
@@ -148,6 +150,17 @@ def detecta_eventos(g, splits=()):
         ant = x
     return out
 
+def le_manuais(arq=MANUAIS):
+    """ticker -> {data: (fator, motivo)}: decisões revisadas à mão, que prevalecem sobre a detecção (fator 1 = não ajustar)."""
+    if not os.path.exists(arq): return {}
+    M = {}
+    for t, d, f, m in pd.read_csv(arq, dtype={'ticker': str})[['ticker', 'data', 'fator', 'motivo']].itertuples(index=False): M.setdefault(t, {})[pd.Timestamp(d)] = (float(f), m)
+    return M
+
+def aplica_manuais(eventos, manuais):
+    """Troca o fator dos eventos detectados pelo revisado (manuais: {data: (fator, motivo)} do ticker). Só altera evento detectado: não cria evento."""
+    return [dict(e, fator=manuais[e['data']][0], origem=f"manual: {manuais[e['data']][1]}") if e['data'] in manuais else e for e in eventos]
+
 def ajusta(g, eventos):
     """Série no formato do pipeline (ticker, date, close, adjclose, volume): preços anteriores a cada evento divididos pelo fator e quantidade negociada
     multiplicada por ele (o volume financeiro não muda). O último preço é o de tela."""
@@ -208,10 +221,12 @@ class Precos:
                 y = y.assign(date=pd.to_datetime(y.date)); y = y[y.date.isin(faltam)]
                 if len(y): Y[y.ticker.iloc[0]] = y
         por_codisi = D[D.codisi.isin(D.codisi[D.ticker.isin(tickers)])]
-        splits = le_splits(self.base); out, falhas, eventos = [], [], {}
+        splits, manuais = le_splits(self.base), le_manuais(); out, falhas, eventos = [], [], {}
+        cobertos = D.date.unique()  # pregões com arquivo do COTAHIST: neles, linha antiga do Yahoo sai (quem não negociou não tem preço nesse dia)
         for t in tickers:
             nova = extrai(por_codisi, t).assign(fonte='cotahist')
             velha = pd.read_parquet(self._serie(t)) if os.path.exists(self._serie(t)) else None
+            if velha is not None: velha = velha[(velha.fonte != 'yahoo') | ~velha.date.isin(cobertos)]
             if t in Y:
                 codisi = nova.codisi.iloc[-1] if len(nova) else (velha.codisi.iloc[-1] if velha is not None and len(velha) else '')
                 y = Y[t].assign(preco_fech=Y[t].close, codisi=codisi, fonte='yahoo', especi='', dismes='')[COLUNAS_SERIE]
@@ -221,17 +236,17 @@ class Precos:
             if jan.empty: falhas.append(t); continue
             os.makedirs(os.path.dirname(self._serie(t)), exist_ok=True); S.to_parquet(self._serie(t), index=False)
             self.dias_yahoo |= set(jan.date[jan.fonte == 'yahoo'])
-            eventos[t] = detecta_eventos(jan, splits.get(t, ()))
+            eventos[t] = aplica_manuais(detecta_eventos(jan, splits.get(t, ())), manuais.get(t, {}))
             out.append(ajusta(jan, eventos[t]))
         grava_eventos(os.path.join(self.pasta, 'eventos.csv'), eventos)
         return out, falhas
 
     def reajusta(self, tickers):
         """Recalcula o ajuste depois que a rodada atualiza o splits_yahoo.csv. Retorna {ticker: DataFrame no formato do pipeline}."""
-        splits = le_splits(self.base); out, eventos = {}, {}
+        splits, manuais = le_splits(self.base), le_manuais(); out, eventos = {}, {}
         for t in tickers:
             if not os.path.exists(self._serie(t)): continue
             S = pd.read_parquet(self._serie(t)); jan = S[(S.date >= self.hoje - pd.Timedelta(days=JANELA_DIAS)) & (S.date < self.hoje)]
-            eventos[t] = detecta_eventos(jan, splits.get(t, ())); out[t] = ajusta(jan, eventos[t])
+            eventos[t] = aplica_manuais(detecta_eventos(jan, splits.get(t, ())), manuais.get(t, {})); out[t] = ajusta(jan, eventos[t])
         grava_eventos(os.path.join(self.pasta, 'eventos.csv'), eventos)
         return out
