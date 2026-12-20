@@ -23,3 +23,5 @@ relatorio/*.bbl
 relatorio/*.blg
 relatorio/*.lof
 relatorio/*.lot
+# COTAHIST da B3: zips e cache de leitura (as series em data/cotahist/series/ sao versionaveis)
+data/cotahist/raw/

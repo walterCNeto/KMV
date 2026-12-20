@@ -7,13 +7,14 @@ import pandas as pd
 # ------------------------------------------------------------------ tolerâncias (dias úteis 'du' ou corridos 'dc') e criticidade
 TOLERANCIA = {
     'precos_yahoo': (0, 'du'),        # sem tolerância: vale a guarda de cobertura (src/qualidade.py)
+    'precos_cotahist': (0, 'du'),     # idem; pregões sem arquivo entram pelo Yahoo (src/precos/cotahist.py)
     'acoes_yahoo': (10, 'du'), 'fundamentus': (10, 'du'),
     'cdi_sgs': (5, 'du'), 'ibovespa': (5, 'du'),
     'cvm': (45, 'dc'),                # ITR, DFP, FCA, IPE e cadastro
     'anbima_ettj': (3, 'du'), 'anbima_titulos': (3, 'du'), 'anbima_debentures': (3, 'du'), 'snd': (3, 'du'), 'anbima_cri_cra': (3, 'du'), 'b3_negocios': (3, 'du'),
     'cvm_securit': (90, 'dc'), 'b3_isin': (30, 'dc'),      # informe mensal de CRI/CRA e base de ISINs (cadastro_cri_cra.py)
 }
-FONTES_KMV = ('precos_yahoo', 'acoes_yahoo', 'fundamentus', 'cdi_sgs', 'ibovespa', 'cvm')      # as demais são das aplicações
+FONTES_KMV = ('precos_yahoo', 'precos_cotahist','acoes_yahoo', 'fundamentus', 'cdi_sgs', 'ibovespa', 'cvm')      # as demais são das aplicações
 ESPERAS = (10, 30, 60, 120)           # s antes de cada nova tentativa
 
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

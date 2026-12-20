@@ -85,7 +85,7 @@ try: cdi, _ = fontes.busca('cdi_sgs', chama_cdi, reserva_cdi, data_dado=lambda v
 except fontes.FonteDegradada as e: falha([str(e)])
 print('CDI', cdi)
 
-# 3) Preços yfinance (até D-1)
+# 3) Preços até D-1: COTAHIST da B3 (Yahoo como contingência) ou Yahoo, conforme fonte_precos (src/precos/config.json)
 tkdf = pd.read_csv(os.path.join(WORK, 'tickers.csv'), dtype={'ticker': str})
 tick = sorted(tkdf.ticker)
 
@@ -95,8 +95,11 @@ HP = py.historico_precos(HIST)
 # tickers que deveriam ter cotação: negociados nas últimas 2 semanas segundo o histórico (só para estes vale esperar e tentar de novo)
 ESPERADOS = {t for t, g in HP.items() if pd.Timestamp(max(g.date)).date() >= hoje - dt.timedelta(days=14)}
 import zlib
+from precos import cotahist, fonte_precos
+FONTE = fonte_precos(); FONTE_REG = 'precos_' + FONTE; print('fonte de preços:', FONTE)
+CH = cotahist.Precos(hoje, py.baixa_precos, base=BASE) if FONTE == 'cotahist' else None
 def baixa_precos(tickers, esperas=ESPERAS):
-    out, falhas = py.baixa_precos(tickers, hoje, ESPERADOS, esperas)
+    out, falhas = CH.baixa_precos(tickers, ESPERADOS, esperas) if CH else py.baixa_precos(tickers, hoje, ESPERADOS, esperas)
     if SIMULA_SEM_PRECO:  # teste: descarta de forma determinística essa fração dos tickers
         perde = lambda t: zlib.crc32(t.encode()) % 100 < SIMULA_SEM_PRECO * 100
         falhas += [x.ticker.iloc[0] for x in out if perde(x.ticker.iloc[0])]; out = [x for x in out if not perde(x.ticker.iloc[0])]
@@ -168,8 +171,10 @@ for tent in range(1, REPETICOES + 1):
     mot, cob, emp, fresco = avalia_precos()
     print(f'  cobertura {cob:.1%}; empresas {emp:.1%}')
 if mot:
-    fontes.registra('precos_yahoo', 'falha', max(PP.date) if len(PP) else None, mensagem='; '.join(mot)); falha(mot)
-fontes.registra('precos_yahoo', 'ok', max(PP.date), mensagem=f'{len(recuperados)} tickers com o preço do histórico' if recuperados else '')
+    fontes.registra(FONTE_REG, 'falha', max(PP.date) if len(PP) else None, mensagem='; '.join(mot)); falha(mot)
+msg = [f'{len(recuperados)} tickers com o preço do histórico'] if recuperados else []
+if CH and CH.dias_yahoo: msg.append('pregões pelo Yahoo (COTAHIST indisponível): ' + ', '.join(f'{d:%d/%m/%Y}' for d in sorted(CH.dias_yahoo)[-5:]))
+fontes.registra(FONTE_REG, 'contingência' if CH and CH.dias_yahoo else 'ok', max(PP.date), mensagem='; '.join(msg))
 
 # 3c) Ações em circulação (yfinance) e Fundamentus (terceira fonte; cache de 7 dias; falha de rede não interrompe), 3d) Ibovespa (^BVSP) para o β_V do CAPM
 def quantidades():
@@ -179,6 +184,9 @@ def quantidades():
             T = fontes.fora_do_normal(fontes.tabela(BASE))
             falha(fontes.avisos(T[T.status == 'falha']) or [f'{s} terminou com código {r.returncode}'])
 quantidades()
+if CH:  # o splits_yahoo.csv acabou de ser atualizado: refaz o ajuste dos preços do COTAHIST (os recuperados do histórico ficam como estão)
+    aj = CH.reajusta([t for t in sorted(set(PP.ticker)) if t not in rec])
+    if aj: PP = pd.concat([PP[~PP.ticker.isin(aj)]] + list(aj.values()), ignore_index=True); PP.to_csv(precos, index=False)
 def chama_ibov():
     d = yf.download('^BVSP', start=hoje - dt.timedelta(days=430), end=hoje, auto_adjust=False, progress=False)
     if d is None or d.empty: raise ValueError('Ibovespa sem dados')

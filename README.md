@@ -12,6 +12,8 @@ Saída: `saida/KMV_B3_<último pregão>.xlsx`, com as abas Resultado, Excluídas
 
 **Dados:** CVM (FCA valor_mobiliario, ITR do ano corrente → DFP do ano anterior, BPP consolidado → individual, composição de capital sem tesouraria, cad_cia_aberta), yfinance `.SA` (260 pregões até D-1) e BCB SGS 4389 (CDI, convertido para taxa contínua).
 
+**Fonte dos preços (`fonte_precos`):** `"yahoo"` (padrão) ou `"cotahist"`, em `src/precos/config.json` (a variável de ambiente `KMV_FONTE_PRECOS` tem prioridade). Vale para a rodada diária; o painel trimestral, o Ibovespa, as ações em circulação e os splits continuam no Yahoo. Com `cotahist` (`src/precos/cotahist.py`): arquivos anuais e diários da B3 em `data/cotahist/raw/` (fora do git), mercado à vista (TPMERC 010), CODBDI 02, 05–09 e 11, preço por ação = PREULT/100/FATCOT, séries do universo em `data/cotahist/series/`. Pregão sem arquivo da B3 entra pelo Yahoo (`fonte = yahoo` na linha) e é substituído numa rodada seguinte. Desdobramentos, grupamentos e bonificações ajustam os preços anteriores (o último é o de tela); os eventos detectados ficam em `data/cotahist/eventos.csv`.
+
 **Modelo:**
 - E = Σ qtd × preço por classe (ON, PN); as units não entram em E, mas podem ser a classe mais líquida usada para σ_E.
 - **Preço via unit:** `build_cvm.py` interpreta `Composicao_BDR_Unit` do FCA (`qtd_on_unit`, `qtd_pn_unit`; NaN se não interpretável). Quando falta a cotação de ON ou PN e há unit cotada, o preço é derivado dia a dia: com uma classe cotada, P_falta = (P_unit − a·P_outra)/b; sem nenhuma, P_ON = P_PN = P_unit/(a+b). Flag `preço derivado da unit`; vale antes do fallback "ON sem cotação: preço PN".

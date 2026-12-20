@@ -1,0 +1,151 @@
+"""Leitor do COTAHIST, ajuste de eventos e contingência pelo Yahoo (sem rede; linhas sintéticas no layout da B3)."""
+import datetime as dt, io, os, sys, urllib.error, zipfile
+import numpy as np, pandas as pd, pytest
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
+import kmv_nucleo as nuc
+import precos
+from precos import cotahist as ch
+
+def linha(data, ticker, preco, tpmerc='010', codbdi='02', especi='ON      NM', fatcot=1, volume=1000, isin='BRAAAAACNOR1', dismes=100):
+    l = [' '] * 245
+    def poe(i, j, v): assert len(v) == j - i + 1, (i, j, v); l[i - 1:j] = v
+    num = lambda v, n: f'{int(round(v)):0{n}d}'
+    poe(1, 2, '01'); poe(3, 10, f'{pd.Timestamp(data):%Y%m%d}'); poe(11, 12, codbdi); poe(13, 24, f'{ticker:<12}'); poe(25, 27, tpmerc); poe(40, 49, f'{especi:<10}')
+    for i, j, m in ((57, 69, 0.99), (70, 82, 1.01), (83, 95, 0.98), (109, 121, 1.0)): poe(i, j, num(preco * m * 100, 13))
+    poe(153, 170, num(volume, 18)); poe(171, 188, num(volume * preco * 100 / fatcot, 18)); poe(211, 217, num(fatcot, 7)); poe(231, 242, isin); poe(243, 245, num(dismes, 3))
+    return ''.join(l) + '\n'
+
+def zipa(linhas):
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, 'w') as z: z.writestr('COTAHIST.TXT', ('00COTAHIST\n' + ''.join(linhas) + '99COTAHIST\n').encode('latin1'))
+    return b.getvalue()
+
+# ------------------------------------------------------------------ parsing
+def test_posicoes_e_divisao_por_100():
+    D = ch.le_linhas([linha('2026-03-02', 'AAAA3', 12.34, volume=500)])
+    x = D.iloc[0]
+    assert (x.ticker, x.codbdi, x.especi, x.codisi, x.dismes, x.fatcot) == ('AAAA3', '02', 'ON NM', 'BRAAAAACNOR1', '100', 1)
+    assert x.date == pd.Timestamp('2026-03-02') and x.preco_fech == pytest.approx(12.34) and x.volume == 500
+    assert x.preabe == pytest.approx(12.22) and x.premax == pytest.approx(12.46) and x.premin == pytest.approx(12.09) and x.voltot == pytest.approx(6170)
+
+def test_fatcot_1000():
+    x = ch.le_linhas([linha('2026-03-02', 'AAAA3', 2500.0, fatcot=1000)]).iloc[0]  # cotado por lote de mil
+    assert x.fatcot == 1000 and x.preco_fech == pytest.approx(2.5) and x.premax == pytest.approx(2.525)
+
+def test_filtro_exclui_fracionario_opcoes_e_termo():
+    D = ch.le_linhas([linha('2026-03-02', 'AAAA3', 10), linha('2026-03-02', 'AAAA3F', 10, codbdi='96', tpmerc='020'), linha('2026-03-02', 'AAAAC100', 1, codbdi='78', tpmerc='070'),
+                      linha('2026-03-02', 'AAAAO100', 1, codbdi='82', tpmerc='080'), linha('2026-03-02', 'AAAA3T', 10, codbdi='62', tpmerc='030'), '00HEADER\n', '99TRAILER\n'])
+    assert list(D.ticker) == ['AAAA3']
+
+def test_mantem_situacoes_especiais():
+    D = ch.le_linhas([linha('2026-03-02', f'T{c}3', 1, codbdi=c) for c in ('05', '06', '07', '08', '09', '11', '12')])
+    assert list(D.codbdi) == ['05', '06', '07', '08', '09', '11']  # 12 (fundo imobiliário) fora
+
+def test_emenda_por_codisi():
+    D = ch.le_linhas([linha('2026-03-02', 'VELH3', 10), linha('2026-03-03', 'NOVO3', 11), linha('2026-03-03', 'OUTR3', 1, isin='BROUTRACNOR1')])
+    g = ch.extrai(D, 'NOVO3')
+    assert list(g.ticker) == ['NOVO3', 'NOVO3'] and list(g.preco_fech) == [10, 11]
+
+# ------------------------------------------------------------------ eventos
+def _serie(n=120, k=60, fator=10.0, especi='ON EB NM', preco=100.0, semente=1):
+    """Passeio aleatório com um evento de `fator` (quantidade) no pregão k."""
+    d = pd.bdate_range('2026-01-05', periods=n)
+    p = preco * np.exp(np.cumsum(np.random.default_rng(semente).normal(0, 0.02, n))); p[k:] /= fator
+    e = ['ON NM'] * n; e[k] = especi
+    dm = ['100'] * k + ['101'] * (n - k)
+    return pd.DataFrame(dict(ticker='AAAA3', date=d, preco_fech=p, volume=1000.0, especi=e, dismes=dm, fonte='cotahist'))
+
+def _sigma(s):
+    lr = np.log(s).diff().dropna()
+    return np.std(lr, ddof=1) * np.sqrt(252), lr
+
+@pytest.mark.parametrize('fator,especi', [(10.0, 'ON EB NM'), (0.1, 'ON EG NM')])
+def test_desdobramento_nao_gera_retorno_nem_salto_de_sigma(fator, especi):
+    g = _serie(fator=fator, especi=especi); sem = _serie(fator=1.0, especi='ON NM'); sem['dismes'] = '100'
+    ev = ch.detecta_eventos(g)
+    assert [(e['data'], e['fator']) for e in ev] == [(g.date[60], fator)]
+    A = ch.ajusta(g, ev)
+    sE, lr = _sigma(A.close); sE0, lr0 = _sigma(sem.preco_fech)
+    assert lr.abs().max() < 0.10 and sE == pytest.approx(sE0, rel=1e-9)
+    assert _sigma(g.preco_fech)[0] > 3 * sE0  # sem o ajuste, σ_E explodiria
+    assert A.close.iloc[-1] == g.preco_fech.iloc[-1]  # E usa o preço de tela
+    assert np.allclose(A.close * A.volume, g.preco_fech * g.volume)  # volume financeiro preservado
+    # e o KMV vê o mesmo σ_E (mesma função da rodada, sem mudança de quantidade)
+    s = A.set_index(pd.DatetimeIndex(A.date)).close
+    assert nuc.eventos_sigma([1e6, 1e6], [s.index[0], s.index[-1]], np.log(s).diff().dropna(), s, s.index.values, [])[4] == pytest.approx(sE0, rel=1e-9)
+
+def test_bonificacao_usa_fator_do_yahoo_e_sem_ele_fracao_simples():
+    g = _serie(fator=1.10, especi='ON EDB NM', semente=3)
+    g.loc[60:, 'preco_fech'] = g.preco_fech[59] / 1.10 * g.preco_fech[60:] / g.preco_fech[60]  # dia do evento sem movimento de mercado
+    assert [(e['fator'], e['origem']) for e in ch.detecta_eventos(g, [(g.date[60], 1.1022)])] == [(1.1022, 'EDB+yahoo')]
+    assert [(e['fator'], e['origem']) for e in ch.detecta_eventos(g)] == [(1.10, 'EDB+preco')]
+
+def test_queda_sem_marcador_nao_e_evento():
+    g = _serie(fator=2.0, especi='ON NM'); g['dismes'] = '100'   # -50% sem evento
+    assert ch.detecta_eventos(g) == []
+    g = _serie(fator=2.0, especi='ON ED NM')                      # queda grande no dia ex-dividendo
+    assert ch.detecta_eventos(g) == []
+
+def test_extremo_sem_marcador_perto_de_fracao():
+    g = _serie(fator=20.0, especi='ON NM'); g['dismes'] = '100'
+    assert [e['fator'] for e in ch.detecta_eventos(g)] == [20.0]
+
+def test_marcador_de_grupamento_nao_vira_bonificacao():
+    g = _serie(fator=1.09, especi='ON EGS NM')  # queda de ~8% com marcador de grupamento: não há fator de grupamento possível
+    assert [(e['fator'], e['origem']) for e in ch.detecta_eventos(g)] == [(1.0, 'EGS sem fator')]
+
+# ------------------------------------------------------------------ contingência e backfill
+HOJE = dt.date(2026, 3, 5)  # quinta; o anual vai até segunda 02/03
+def _servidor(diarios):
+    """get(url) falso: anuais e os diários informados; o resto é 404."""
+    anual = {2025: zipa([linha('2025-12-30', 'AAAA3', 9.0)]), 2026: zipa([linha(d, 'AAAA3', 10.0) for d in pd.bdate_range('2026-01-02', '2026-03-02')])}
+    arquivos = {ch.nome_anual(a): b for a, b in anual.items()}
+    arquivos.update({ch.nome_diario(d): zipa([linha(d, 'AAAA3', p)]) for d, p in diarios.items()})
+    def get(url):
+        n = url.split('/')[-1]
+        if n not in arquivos: raise urllib.error.HTTPError(url, 404, 'não existe', {}, None)
+        return arquivos[n]
+    return get
+
+def _yahoo(chamadas):
+    def f(tickers, hoje, esperados, esperas):
+        chamadas.append(list(tickers))
+        d = [x.date() for x in pd.bdate_range('2026-03-02', '2026-03-04')]
+        return [pd.DataFrame(dict(ticker=t, date=d, close=[99.0, 10.4, 10.6], adjclose=1.0, volume=7.0)) for t in tickers], []
+    return f
+
+def test_dia_sem_arquivo_cai_no_yahoo_e_o_backfill_substitui(tmp_path):
+    base, chamadas = str(tmp_path), []
+    r1 = ch.Precos(HOJE, _yahoo(chamadas), base=base, get=_servidor({'2026-03-03': 10.1}), log=lambda *a: None)
+    out, falhas = r1.baixa_precos(['AAAA3'])
+    arq = os.path.join(base, 'data', 'cotahist', 'series', 'AAAA3.parquet')
+    S = pd.read_parquet(arq).set_index('date')
+    assert falhas == [] and chamadas == [['AAAA3']] and r1.dias_yahoo == {pd.Timestamp('2026-03-04')}
+    assert S.fonte['2026-03-04'] == 'yahoo' and S.preco_fech['2026-03-04'] == 10.6
+    assert S.fonte['2026-03-03'] == 'cotahist' and S.preco_fech['2026-03-03'] == 10.1
+    assert S.preco_fech['2026-03-02'] == 10.0  # dia coberto pelo COTAHIST: o Yahoo (99) não entra
+    assert list(out[0].columns) == ['ticker', 'date', 'close', 'adjclose', 'volume'] and out[0].close.iloc[-1] == 10.6 and max(out[0].date) == dt.date(2026, 3, 4)
+
+    r2 = ch.Precos(HOJE + dt.timedelta(days=1), _yahoo(chamadas), base=base, get=_servidor({'2026-03-03': 10.1, '2026-03-04': 10.5, '2026-03-05': 10.7}), log=lambda *a: None)
+    r2.baixa_precos(['AAAA3'])
+    S = pd.read_parquet(arq).set_index('date')
+    assert S.fonte['2026-03-04'] == 'cotahist' and S.preco_fech['2026-03-04'] == 10.5 and set(S.fonte) == {'cotahist'}
+    assert len(chamadas) == 1 and r2.dias_yahoo == set() and not S.index.duplicated().any()
+
+def test_linha_cotahist_gravada_nao_e_trocada_por_yahoo(tmp_path):
+    base = str(tmp_path); quieto = lambda *a: None
+    ch.Precos(HOJE, _yahoo([]), base=base, get=_servidor({'2026-03-03': 10.1, '2026-03-04': 10.5}), log=quieto).baixa_precos(['AAAA3'])
+    for f in os.listdir(os.path.join(base, 'data', 'cotahist', 'raw')):
+        if f.startswith('COTAHIST_D'): os.remove(os.path.join(base, 'data', 'cotahist', 'raw', f))  # cache perdido e diários fora do ar
+    ch.Precos(HOJE, _yahoo([]), base=base, get=_servidor({}), log=quieto).baixa_precos(['AAAA3'])
+    S = pd.read_parquet(os.path.join(base, 'data', 'cotahist', 'series', 'AAAA3.parquet')).set_index('date')
+    assert S.fonte['2026-03-04'] == 'cotahist' and S.preco_fech['2026-03-04'] == 10.5
+
+# ------------------------------------------------------------------ chave de configuração
+def test_fonte_precos(tmp_path, monkeypatch):
+    monkeypatch.delenv('KMV_FONTE_PRECOS', raising=False)
+    assert precos.fonte_precos() == 'yahoo'  # default desta fase
+    f = tmp_path / 'c.json'; f.write_text('{"fonte_precos": "cotahist"}')
+    assert precos.fonte_precos(str(f)) == 'cotahist'
+    monkeypatch.setenv('KMV_FONTE_PRECOS', 'bloomberg')
+    with pytest.raises(ValueError): precos.fonte_precos()
