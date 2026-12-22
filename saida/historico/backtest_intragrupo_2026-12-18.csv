@@ -1,0 +1,33 @@
+alvo,classe,amostra,preco,papeis,n,mediana_abs_bp,p90_abs_bp,vies_mediano_bp
+indicativa do dia,isento,cobertura própria,(i) só negócios extragrupo,801,7777,12.770103465862643,136.42318652627822,3.776315666074339
+indicativa do dia,isento,cobertura própria,(ii) só negócios intragrupo,885,9900,11.359121788687041,92.83102150341763,2.149557730316239
+indicativa do dia,isento,cobertura própria,(iv) todos os negócios (regra anterior do degrau 1),887,9983,10.283964422882761,90.1554152926522,2.296489061669618
+indicativa do dia,isento,comum,(i) só negócios extragrupo,797,7694,12.78474995113165,136.09225884294892,3.8644727060302806
+indicativa do dia,isento,comum,(ii) só negócios intragrupo,797,7694,11.994750974328547,90.39230697435447,2.5451662212434485
+indicativa do dia,isento,comum,(iv) todos os negócios (regra anterior do degrau 1),797,7694,10.581785991661885,85.6235187222772,2.667899279906594
+indicativa do dia,tributado,cobertura própria,(i) só negócios extragrupo,357,2571,3.7242126241928943,32.29479094422311,-0.5391371538603664
+indicativa do dia,tributado,cobertura própria,(ii) só negócios intragrupo,473,4269,1.5518135662490806,24.811337405578822,-0.0187518689291295
+indicativa do dia,tributado,cobertura própria,(iv) todos os negócios (regra anterior do degrau 1),489,4707,1.9381266132960207,21.666956493504593,-0.09440253122104991
+indicativa do dia,tributado,comum,(i) só negócios extragrupo,325,2133,3.8791425959882844,37.115919453829534,-0.3876139583531142
+indicativa do dia,tributado,comum,(ii) só negócios intragrupo,325,2133,2.1015106357333764,37.755676368847205,-0.18499825537887205
+indicativa do dia,tributado,comum,(iv) todos os negócios (regra anterior do degrau 1),325,2133,3.068434000559428,32.26639646393781,-0.4532474282797949
+negócio extragrupo do dia,isento,cobertura própria,(i) só negócios extragrupo,675,6118,14.142285747773618,73.33883601020106,3.5707486265320245
+negócio extragrupo do dia,isento,cobertura própria,(ii) só negócios intragrupo,826,7711,19.50542000484684,115.59576438744955,0.816560567364931
+negócio extragrupo do dia,isento,cobertura própria,(iii) indicativa ANBIMA da véspera,764,4106,13.47051808982415,121.84767333937363,-1.4431989214756493
+negócio extragrupo do dia,isento,cobertura própria,(iii b) indicativa ANBIMA do próprio dia,774,4550,12.937461775318624,114.8716147519718,-1.884272356205372
+negócio extragrupo do dia,isento,cobertura própria,(iv) todos os negócios (regra anterior do degrau 1),839,7839,17.143031390038246,114.09966938017065,1.6322550318918871
+negócio extragrupo do dia,isento,comum,(i) só negócios extragrupo,566,3197,11.293686461582887,53.656651792484354,1.0418781508517725
+negócio extragrupo do dia,isento,comum,(ii) só negócios intragrupo,566,3197,14.781101218216463,56.666338621752814,0.4931137959686609
+negócio extragrupo do dia,isento,comum,(iii) indicativa ANBIMA da véspera,566,3197,11.688875603055322,62.011925155363414,-0.3936201414658491
+negócio extragrupo do dia,isento,comum,(iii b) indicativa ANBIMA do próprio dia,566,3197,11.408399014199048,61.268409611202614,-0.8702743156624857
+negócio extragrupo do dia,isento,comum,(iv) todos os negócios (regra anterior do degrau 1),566,3197,12.59501519011252,53.95214814807531,0.9016778760187449
+negócio extragrupo do dia,tributado,cobertura própria,(i) só negócios extragrupo,246,929,4.152490353738813,35.07103117124013,0.0807415997078067
+negócio extragrupo do dia,tributado,cobertura própria,(ii) só negócios intragrupo,275,1081,6.24947826101581,70.05042775845948,0.14669154825334374
+negócio extragrupo do dia,tributado,cobertura própria,(iii) indicativa ANBIMA da véspera,307,833,3.4248274899750726,30.075098205886658,0.40926361347470674
+negócio extragrupo do dia,tributado,cobertura própria,(iii b) indicativa ANBIMA do próprio dia,316,906,3.5457103042672884,26.632142932700837,0.6178302003249883
+negócio extragrupo do dia,tributado,cobertura própria,(iv) todos os negócios (regra anterior do degrau 1),336,1364,4.632794547473246,45.36639168809152,-0.011967736004312002
+negócio extragrupo do dia,tributado,comum,(i) só negócios extragrupo,131,354,3.2999245390428484,25.137685952845427,-0.04496460926492318
+negócio extragrupo do dia,tributado,comum,(ii) só negócios intragrupo,131,354,5.18308256327029,34.1386181169359,0.3442980634905837
+negócio extragrupo do dia,tributado,comum,(iii) indicativa ANBIMA da véspera,131,354,3.4725937872560877,31.132819050764333,0.027474628280401703
+negócio extragrupo do dia,tributado,comum,(iii b) indicativa ANBIMA do próprio dia,131,354,3.736522706169225,28.053582789337803,0.3152417266186447
+negócio extragrupo do dia,tributado,comum,(iv) todos os negócios (regra anterior do degrau 1),131,354,3.5707112593562584,31.201078869990937,-0.269052218653691

@@ -1,76 +1,76 @@
 {
- "data": "2026-12-17",
- "fonte_curva": "ETTJ ANBIMA de 17/12/2026",
+ "data": "2026-12-18",
+ "fonte_curva": "ETTJ ANBIMA de 18/12/2026",
  "flag_curva": "",
- "fonte_debentures": "ANBIMA mercado secundário de 17/12/2026 + SND",
+ "fonte_debentures": "ANBIMA mercado secundário de 18/12/2026 + SND",
  "forma": "q",
- "n_papeis": 397,
- "n_emissores": 110,
+ "n_papeis": 400,
+ "n_emissores": 112,
  "alpha": -0.6432235731138032,
  "beta": 0.9355732716296266,
  "kappa": 0.0,
- "erro_log": 0.47480114588325206,
+ "erro_log": 0.4820773069752976,
  "l": [
   {
    "indexador": "DI",
    "faixa": "todas",
-   "l": 0.005524256857245483,
-   "n": 376,
+   "l": 0.005520039314004273,
+   "n": 379,
    "agregado": false
   },
   {
    "indexador": "DI",
    "faixa": "< 1",
-   "l": 0.004972725360289666,
+   "l": 0.004999482813095603,
    "n": 36,
    "agregado": false
   },
   {
    "indexador": "DI",
    "faixa": "1-3",
-   "l": 0.00532264328855762,
-   "n": 201,
+   "l": 0.005320269578408025,
+   "n": 204,
    "agregado": false
   },
   {
    "indexador": "DI",
    "faixa": "3-5",
-   "l": 0.006001504474549443,
+   "l": 0.005995145162126624,
    "n": 138,
    "agregado": false
   },
   {
    "indexador": "DI",
    "faixa": "> 5",
-   "l": 0.005524256857245483,
+   "l": 0.005520039314004273,
    "n": 1,
    "agregado": true
   },
   {
    "indexador": "IPCA",
    "faixa": "todas",
-   "l": 0.02705910394998548,
+   "l": 0.027181861802271338,
    "n": 21,
    "agregado": false
   },
   {
    "indexador": "IPCA",
    "faixa": "1-3",
-   "l": 0.02705910394998548,
+   "l": 0.027181861802271338,
    "n": 3,
    "agregado": true
   },
   {
    "indexador": "IPCA",
    "faixa": "3-5",
-   "l": 0.028566927778521503,
+   "l": 0.02858708944252698,
    "n": 17,
    "agregado": false
   },
   {
    "indexador": "IPCA",
    "faixa": "> 5",
-   "l": 0.02705910394998548,
+   "l": 0.027181861802271338,
    "n": 1,
    "agregado": true
   }
@@ -79,56 +79,56 @@
   {
    "indexador": "IPCA",
    "faixa": "todas",
-   "l": 0.00271199701528024,
-   "n": 329,
+   "l": 0.0026268437960417354,
+   "n": 331,
    "agregado": false
   },
   {
    "indexador": "IPCA",
    "faixa": "< 1",
-   "l": 0.010704968392823089,
-   "n": 8,
+   "l": 0.010240082108688195,
+   "n": 10,
    "agregado": false
   },
   {
    "indexador": "IPCA",
    "faixa": "1-3",
-   "l": 0.0023009782633060492,
+   "l": 0.0026709080234057357,
    "n": 59,
    "agregado": false
   },
   {
    "indexador": "IPCA",
    "faixa": "3-5",
-   "l": 0.0015315222654796576,
-   "n": 80,
+   "l": 0.001129219187884059,
+   "n": 81,
    "agregado": false
   },
   {
    "indexador": "IPCA",
    "faixa": "> 5",
-   "l": 0.0033340794141067946,
-   "n": 182,
+   "l": 0.0032736445984144226,
+   "n": 181,
    "agregado": false
   },
   {
    "indexador": "PRE",
    "faixa": "todas",
-   "l": 0.0010972710551986685,
+   "l": 0.0012028228112684197,
    "n": 15,
    "agregado": false
   },
   {
    "indexador": "PRE",
    "faixa": "1-3",
-   "l": 0.0008852001097267227,
+   "l": 0.0005271668433084448,
    "n": 6,
    "agregado": false
   },
   {
    "indexador": "PRE",
    "faixa": "3-5",
-   "l": 0.0011710119866874733,
+   "l": 0.0014546804897759855,
    "n": 9,
    "agregado": false
   }
@@ -140,22 +140,22 @@
   "origem": "última calibragem diária (calibragem_spread.json de 2026-12-15, 399 papéis de 110 emissores)"
  },
  "metricas": {
-  "n": 397,
-  "emissores": 110,
-  "rmse_log": 0.4794212089846481,
-  "rmse_bps": 119.85865353588467,
-  "erro_abs_medio_bps": 60.98323065833086,
-  "spearman": 0.7195697438095245,
-  "spearman_entre": 0.7036359128102248,
-  "spearman_dentro": 0.4902336795696579
+  "n": 400,
+  "emissores": 112,
+  "rmse_log": 0.48674496251449867,
+  "rmse_bps": 121.2770246401798,
+  "erro_abs_medio_bps": 61.78525799182879,
+  "spearman": 0.7139808573410334,
+  "spearman_entre": 0.7053095323023487,
+  "spearman_dentro": 0.49075490738631183
  },
  "porte": {
-  "gamma": -0.2607860257372128,
-  "media_lnE": 23.070156132099154
+  "gamma": -0.26770520842982987,
+  "media_lnE": 23.04027607404886
  },
  "comparacao_kappa": {
   "kappa": 0.0,
-  "erro_log": 0.7164522710316604,
+  "erro_log": 0.7262550579010922,
   "no_limite": true
  }
 }
