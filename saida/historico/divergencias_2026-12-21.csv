@@ -1,0 +1,32 @@
+tipo,cnpj,ticker,setor,altman_zem,zona_altman_zem,PD_RN,EDF,liquidez,vies_escore
+balanço_distress,88.610.191/0001-54,MNDL3,Têxtil e Vestuário,3.2870957768231484,distress,0.009927007208909978,0.02110931133579174,ilíquido,
+balanço_distress,03.014.553/0001-91,TPIS3,Emp. Adm. Part. - Serviços Transporte e Logística,-2.9561169110192473,distress,0.007381245429150896,0.019915015602803027,líquido,
+balanço_distress,28.594.234/0001-23,AURE3,Energia Elétrica,4.037027104917476,distress,0.006967002282815108,0.019694803702058887,líquido,setor de utilidade/energia
+balanço_distress,29.780.061/0001-09,SCAR3,Emp. Adm. Part. - Sem Setor Principal,4.144607231010659,distress,0.0054953451969186,0.018829427869736105,líquido,
+balanço_distress,09.114.805/0001-30,OPCT3,Petróleo e Gás,4.142850953984701,distress,0.0017928275523521732,0.015446977428849516,líquido,setor de utilidade/energia
+balanço_distress,82.640.558/0001-04,CTKA4,Têxtil e Vestuário,3.293100122158248,distress,0.00035649293597966,0.011983832562346074,ilíquido,
+balanço_distress,59.105.999/0001-86,WHRL4,"Máquinas, Equipamentos, Veículos e Peças",3.332872250330191,distress,4.100431839412066e-05,0.008887868241973606,líquido,
+balanço_distress,02.302.101/0001-42,EMAE4,Energia Elétrica,3.6024880982845024,distress,1.3807930394414264e-08,0.003698971743590709,líquido,setor de utilidade/energia
+balanço_distress,03.303.999/0001-36,DTCY3,Telecomunicações,-72.83229667047807,distress,3.943401483660336e-14,0.001304324441869509,ilíquido,balanço atípico (|Z″-EM| > 20)
+mercado_vê_risco,07.415.333/0001-20,SIMH3,Serviços Transporte e Logística,4.380829825409925,cinzenta,0.6339459564164444,0.08469294904356302,líquido,
+mercado_vê_risco,96.418.264/0218-02,LJQQ3,Comércio (Atacado e Varejo),4.955320302168355,cinzenta,0.6281807633883647,0.08404921882671107,líquido,
+mercado_vê_risco,12.420.164/0001-57,VVEO3,Comércio (Atacado e Varejo),5.176020718261672,cinzenta,0.41946110487053756,0.06430272617523482,líquido,
+mercado_vê_risco,13.217.485/0001-11,SBFG3,Comércio (Atacado e Varejo),5.7853463619285135,cinzenta,0.4187708638596893,0.06424479850385309,líquido,
+mercado_vê_risco,05.197.443/0001-38,HAPV3,Serviços Médicos,5.892512365413507,segura,0.41517936267597194,0.0639438280320037,líquido,
+mercado_vê_risco,49.263.189/0001-02,HBOR3,"Construção Civil, Mat. Constr. e Decoração",6.163913081917046,segura,0.383749768251622,0.061338138379769855,líquido,
+mercado_vê_risco,23.373.000/0001-32,VAMO3,Serviços Transporte e Logística,4.893800196192615,cinzenta,0.3785805701767342,0.060913743021033355,líquido,
+mercado_vê_risco,04.149.454/0001-80,ECOR3,Serviços Transporte e Logística,4.777077545330902,cinzenta,0.37324682785869556,0.06047686175164862,líquido,
+mercado_vê_risco,14.785.152/0001-51,HBRE3,"Construção Civil, Mat. Constr. e Decoração",5.144885650126623,cinzenta,0.32651154435984847,0.05668067573086033,líquido,
+mercado_vê_risco,47.960.950/0001-21,MGLU3,Comércio (Atacado e Varejo),4.293929422374753,cinzenta,0.3217100378989846,0.056292591932307505,líquido,
+mercado_vê_risco,52.548.435/0001-79,JSLG3,Serviços Transporte e Logística,4.618949260666957,cinzenta,0.3125185400165795,0.055549930746245535,líquido,
+mercado_vê_risco,52.017.473/0001-03,AZTE3,Petróleo e Gás,14.053184800095584,segura,0.2991299160808386,0.054467868973195555,líquido,
+mercado_vê_risco,09.288.252/0001-32,ANIM3,Educação,5.033565083569739,cinzenta,0.2893671756967824,0.05367785438960484,líquido,
+mercado_vê_risco,35.654.688/0001-08,AMOB3,Serviços Transporte e Logística,4.448837535295897,cinzenta,0.24760813217226146,0.050272556337842,líquido,
+mercado_vê_risco,08.402.943/0001-52,RIAA3,Têxtil e Vestuário,6.699228953907374,segura,0.24176415404574686,0.04979049893532714,líquido,
+mercado_vê_risco,00.242.184/0001-04,ARML3,Serviços Transporte e Logística,5.403038374002887,cinzenta,0.2410459477931916,0.04973112867822954,líquido,
+mercado_vê_risco,06.626.253/0001-51,PGMN3,Comércio (Atacado e Varejo),6.444115699826754,segura,0.22758202131494137,0.048612353114603366,líquido,
+mercado_vê_risco,00.336.701/0001-04,TELB4,Telecomunicações,6.222124533201605,segura,0.21839262209453025,0.04784158536009611,líquido,
+mercado_vê_risco,50.746.577/0001-15,CSAN3,"Agricultura (Açúcar, Álcool e Cana)",4.1554759365098475,cinzenta,0.21509575657072877,0.04756343340586566,líquido,
+mercado_vê_risco,08.343.492/0001-20,MRVE3,"Construção Civil, Mat. Constr. e Decoração",5.434205509787761,cinzenta,0.21159997273111292,0.047267483315372096,líquido,
+mercado_vê_risco,92.781.335/0001-02,TASA4,"Máquinas, Equipamentos, Veículos e Peças",6.733203384661786,segura,0.20734438609378425,0.04690571857121685,líquido,
+mercado_vê_risco,24.230.275/0001-80,PLPL3,"Construção Civil, Mat. Constr. e Decoração",9.021194962820761,segura,0.20015183882001636,0.046290282016198794,líquido,
