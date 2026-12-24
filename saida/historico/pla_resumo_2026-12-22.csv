@@ -1,0 +1,57 @@
+nivel,corte,grupo,metodo,amostra,empates_pct,n,spearman,ks,zona,mediana_abs_residuo_bp
+papel-dia,total,todos,reavaliação completa,todos os pares,1.8088196461579085,15148,0.5334291567322247,0.07070240295748617,em acompanhamento,4.753657955581382
+papel-dia,total,todos,reavaliação completa,sem empates,1.8088196461579085,14874,0.5362496380071199,0.07583703106091166,em acompanhamento,4.846551891440784
+papel-dia,indexador,%DI,reavaliação completa,todos os pares,10.256410256410255,39,-0.08663967611336032,0.2820512820512821,em acompanhamento,1.1337457360114875
+papel-dia,indexador,%DI,reavaliação completa,sem empates,10.256410256410255,35,-0.12268907563025211,0.2571428571428571,em acompanhamento,1.2682372732304759
+papel-dia,indexador,DI+,reavaliação completa,todos os pares,3.837703237146624,6827,0.16679791108802142,0.08861871978907282,em acompanhamento,2.277923583951994
+papel-dia,indexador,DI+,reavaliação completa,sem empates,3.837703237146624,6565,0.17094298541899455,0.1003808073115004,em acompanhamento,2.355701205057058
+papel-dia,indexador,IPCA+,reavaliação completa,todos os pares,0.10003751406777542,7997,0.5400689189038589,0.10616481180442672,em acompanhamento,8.336475616738216
+papel-dia,indexador,IPCA+,reavaliação completa,sem empates,0.10003751406777542,7989,0.5398733872029983,0.10627112279384154,em acompanhamento,8.352831284950653
+papel-dia,indexador,PRE,reavaliação completa,todos os pares,0.0,285,0.3232796114189739,0.09473684210526317,em acompanhamento,17.539559148901127
+papel-dia,indexador,PRE,reavaliação completa,sem empates,0.0,285,0.3232796114189739,0.09473684210526317,em acompanhamento,17.539559148901127
+papel-dia,papéis do emissor,1,reavaliação completa,todos os pares,0.16286644951140067,1842,0.5320475008670214,0.20466883821932685,em acompanhamento,5.9195646848259615
+papel-dia,papéis do emissor,1,reavaliação completa,sem empates,0.16286644951140067,1839,0.5320793640105276,0.20500271886895052,em acompanhamento,5.921568648486799
+papel-dia,papéis do emissor,2-3,reavaliação completa,todos os pares,1.29926375054136,2309,0.41223974356641113,0.04114335210047643,em acompanhamento,5.767589339715677
+papel-dia,papéis do emissor,2-3,reavaliação completa,sem empates,1.29926375054136,2279,0.4143241059647416,0.04475647213690215,em acompanhamento,5.852766905335432
+papel-dia,papéis do emissor,4-6,reavaliação completa,todos os pares,3.2329169728141074,2722,0.427408668924796,0.059515062454077894,em acompanhamento,5.575462979441141
+papel-dia,papéis do emissor,4-6,reavaliação completa,sem empates,3.2329169728141074,2634,0.431523750469236,0.061503416856491966,em acompanhamento,5.827921530227103
+papel-dia,papéis do emissor,7+,reavaliação completa,todos os pares,1.848942598187311,8275,0.6012324705111293,0.07190332326283988,em acompanhamento,4.147174068532159
+papel-dia,papéis do emissor,7+,reavaliação completa,sem empates,1.848942598187311,8122,0.6051180091062428,0.07695148978084215,em acompanhamento,4.241808598501587
+papel-dia,valor de mercado,1º tercil (menor),reavaliação completa,todos os pares,2.8115015974440896,1565,0.34911118956590115,0.06645367412140576,em acompanhamento,3.7706600029683943
+papel-dia,valor de mercado,1º tercil (menor),reavaliação completa,sem empates,2.8115015974440896,1521,0.3542437891102816,0.07297830374753453,em acompanhamento,3.94171606781631
+papel-dia,valor de mercado,2º tercil,reavaliação completa,todos os pares,1.578728707935189,2407,0.5947741402841696,0.0818446198587453,em acompanhamento,4.305538802616677
+papel-dia,valor de mercado,2º tercil,reavaliação completa,sem empates,1.578728707935189,2369,0.5990303320616811,0.08653440270156185,em acompanhamento,4.362064645047252
+papel-dia,valor de mercado,3º tercil (maior),reavaliação completa,todos os pares,1.3627254509018036,2495,0.586694120305258,0.08857715430861726,em acompanhamento,3.559037327852863
+papel-dia,valor de mercado,3º tercil (maior),reavaliação completa,sem empates,1.3627254509018036,2461,0.589377280966566,0.09223892726533928,em acompanhamento,3.601657136239375
+papel-dia,valor de mercado,sem ações,reavaliação completa,todos os pares,1.820066812579196,8681,0.5232774101656986,0.07188111968667205,em acompanhamento,5.588251894666831
+papel-dia,valor de mercado,sem ações,reavaliação completa,sem empates,1.820066812579196,8523,0.5250871006074681,0.07849348820837732,em acompanhamento,5.725687695191631
+"carteira (1 unidade de cada), R$",total,todos,reavaliação completa,todos os pares,1.8088196461579085,13,0.9175824175824175,0.15384615384615385,em acompanhamento,
+mediana por papel (4+ dias),total,todos,reavaliação completa,todos os pares,1.8088196461579085,1175,0.4010989010989011,0.3076923076923077,,
+papel-dia,total,todos,sensibilidades,todos os pares,1.8088196461579085,15148,0.5336587923809591,0.07109849485080541,em acompanhamento,4.758718354513995
+papel-dia,total,todos,sensibilidades,sem empates,1.8088196461579085,14874,0.5365267446245249,0.07624041952400162,em acompanhamento,4.872796217103426
+papel-dia,indexador,%DI,sensibilidades,todos os pares,10.256410256410255,39,-0.2840080971659919,0.20512820512820512,em acompanhamento,1.096555458676988
+papel-dia,indexador,%DI,sensibilidades,sem empates,10.256410256410255,35,-0.31484593837535013,0.20000000000000007,em acompanhamento,1.1643122212793235
+papel-dia,indexador,DI+,sensibilidades,todos os pares,3.837703237146624,6827,0.1668074662148002,0.08905815145744836,em acompanhamento,2.282143107197979
+papel-dia,indexador,DI+,sensibilidades,sem empates,3.837703237146624,6565,0.17092256259726415,0.10099009900990097,em acompanhamento,2.3533095779372224
+papel-dia,indexador,IPCA+,sensibilidades,todos os pares,0.10003751406777542,7997,0.5430129112150269,0.11791921970739028,em acompanhamento,8.304894884937099
+papel-dia,indexador,IPCA+,sensibilidades,sem empates,0.10003751406777542,7989,0.5428194638631223,0.11803730128927281,em acompanhamento,8.329745532255414
+papel-dia,indexador,PRE,sensibilidades,todos os pares,0.0,285,0.3181356819607375,0.09122807017543866,em acompanhamento,16.983991389058914
+papel-dia,indexador,PRE,sensibilidades,sem empates,0.0,285,0.3181356819607375,0.09122807017543866,em acompanhamento,16.983991389058914
+papel-dia,papéis do emissor,1,sensibilidades,todos os pares,0.16286644951140067,1842,0.5336873155737848,0.20358306188925085,em acompanhamento,5.961700578682226
+papel-dia,papéis do emissor,1,sensibilidades,sem empates,0.16286644951140067,1839,0.5337188701602039,0.2039151712887439,em acompanhamento,5.976924548646308
+papel-dia,papéis do emissor,2-3,sensibilidades,todos os pares,1.29926375054136,2309,0.4147705185282504,0.04244261585101777,em acompanhamento,5.7242075817208296
+papel-dia,papéis do emissor,2-3,sensibilidades,sem empates,1.29926375054136,2279,0.4168844955069702,0.046072838964458074,em acompanhamento,5.781274332601835
+papel-dia,papéis do emissor,4-6,sensibilidades,todos os pares,3.2329169728141074,2722,0.4292024325820403,0.06429096252755329,em acompanhamento,5.510382068827836
+papel-dia,papéis do emissor,4-6,sensibilidades,sem empates,3.2329169728141074,2634,0.43335209081626797,0.06643887623386491,em acompanhamento,5.750241589405061
+papel-dia,papéis do emissor,7+,sensibilidades,todos os pares,1.848942598187311,8275,0.5995875448379683,0.07178247734138973,em acompanhamento,4.148367017698879
+papel-dia,papéis do emissor,7+,sensibilidades,sem empates,1.848942598187311,8122,0.6035084667321623,0.07682836739719281,em acompanhamento,4.242100130970731
+papel-dia,valor de mercado,1º tercil (menor),sensibilidades,todos os pares,2.8115015974440896,1565,0.348198856782847,0.06645367412140576,em acompanhamento,3.7927739126866875
+papel-dia,valor de mercado,1º tercil (menor),sensibilidades,sem empates,2.8115015974440896,1521,0.353314943580522,0.07297830374753453,em acompanhamento,3.9546806389778055
+papel-dia,valor de mercado,2º tercil,sensibilidades,todos os pares,1.578728707935189,2407,0.5910820690944553,0.08101371001246363,em acompanhamento,4.280717467427641
+papel-dia,valor de mercado,2º tercil,sensibilidades,sem empates,1.578728707935189,2369,0.5953352579005795,0.08611228366399326,em acompanhamento,4.325517165366537
+papel-dia,valor de mercado,3º tercil (maior),sensibilidades,todos os pares,1.3627254509018036,2495,0.5861352215256496,0.09018036072144289,em acompanhamento,3.5020110589434483
+papel-dia,valor de mercado,3º tercil (maior),sensibilidades,sem empates,1.3627254509018036,2461,0.5888700163275435,0.09386428281186507,em acompanhamento,3.583898174266324
+papel-dia,valor de mercado,sem ações,sensibilidades,todos os pares,1.820066812579196,8681,0.5246036520748802,0.07257228429904383,em acompanhamento,5.593848666856598
+papel-dia,valor de mercado,sem ações,sensibilidades,sem empates,1.820066812579196,8523,0.5264766623575049,0.07825882905080372,em acompanhamento,5.731377073374786
+"carteira (1 unidade de cada), R$",total,todos,sensibilidades,todos os pares,1.8088196461579085,13,0.8571428571428571,0.15384615384615385,em acompanhamento,
+mediana por papel (4+ dias),total,todos,sensibilidades,todos os pares,1.8088196461579085,1175,0.40659340659340654,0.3076923076923077,,
