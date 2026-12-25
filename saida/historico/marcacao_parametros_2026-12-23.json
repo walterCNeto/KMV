@@ -1,0 +1,9 @@
+{
+ "data": "2026-12-23",
+ "tratamento_default": "valor_justo",
+ "ordem_fontes": "negocios_primeiro",
+ "modo_qp": "congelado",
+ "alpha_qp": -0.6432235731138032,
+ "beta_qp": 0.9355732716296266,
+ "calibragem_qp": "2026-12-15"
+}
