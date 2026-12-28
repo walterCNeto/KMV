@@ -23,7 +23,7 @@ SEM_PERSISTENCIA = 'S2 sem persistência verificável'
 CATEGORIAS = {'pedido_rj': 'pedido de RJ', 'deferimento_rj': 'deferimento de RJ', 'plano_rj_aprovado_homologado': 'plano de RJ', 'encerramento_rj': 'encerramento de RJ', 'rec_extrajudicial': 'recuperação extrajudicial',
               'falencia': 'falência', 'pedido_falencia_credor': 'pedido de falência', 'chapter_11': 'Chapter 11', 'vencimento_antecipado': 'vencimento antecipado', 'inadimplemento': 'inadimplemento'}
 COLUNAS_SAIDA = ['cnpj', 'razao_social', 'casamento', 'setor', 'rating_interno', 'pd_interna_12m', 'rating_equivalente_interno', 'edf', 'rating_mercado', 'flag_mercado', 'gap_notches', 'gap_setor', 'gap_relativo', 'razao_edf_pd', 'razao_relativa',
-                 'edf_variacao_janela', 'pd_implicita_spread', 'pd_implicita_inf', 'pd_implicita_sup', 'grau_implicito_spread', 'n_papeis_spread', 'flags_spread', 'pd_implicita_alfabeta', 'escore_atual', 'escore_anterior', 'sinais', 'severidade', 'motivos', 'ead_total', 'contexto_setor']
+                 'edf_variacao_janela', 'pd_implicita_spread', 'pd_implicita_inf', 'pd_implicita_sup', 'grau_implicito_spread', 'n_papeis_spread', 'flags_spread', 'pd_q_max_excluido', 'pd_implicita_alfabeta', 'escore_atual', 'escore_anterior', 'sinais', 'severidade', 'motivos', 'ead_total', 'contexto_setor']
 
 def _vazio_papeis(): return pd.DataFrame(columns=['cnpj', 'cnpj_kmv', 'papel', 'tipo', 'degrau', 'indexador', 'incentivada', 'duration', 'spread_bps', 'lgd', 'n_negocios', 'dias_com_negocio', 'volume_janela', 'pct_par', 'default_origem', 'sem_vna'])
 def _vazio_escores(): return pd.DataFrame(columns=['cnpj', 'data_balanco', 'dt_receb', 'altman_zem', 'zona_altman_zem'])
@@ -120,7 +120,7 @@ def motivo_s4(a, interno):
     quais = ', '.join([f'{a["n"]} papel' if a['n'] == 1 else f'{a["n"]} papéis'] + ([a['flags']] if a['flags'] else []))
     return (f'S4 spread de {_n(a["spread_bps"], 3)} bps ({quais}) implica PD de {pp(a["pd"])} (faixa {pp(a["inf"])} a {pp(a["sup"])}), '
             f'grau {pdi_.rotulo_grau(a["pd"])}, contra interno {interno}'
-            + (f', sem {" e ".join(f"{p} ({m})" for p, m in a["excluidos"])}, excluído(s) da mediana como papel discrepante' if a.get('excluidos') else ''))
+            + (f', sem {" e ".join(f"{p} ({m})" for p, m in a["excluidos"])}, excluído(s) da mediana como papel discrepante (PD_Q máxima excluída {pp(a["pd_max_excluido"])})' if a.get('excluidos') else ''))
 
 def balancos(base, cnpj):
     """Os dois últimos balanços com Z″-EM do tomador (CNPJ exato; sem ele, a mesma raiz); None se não há dois ou se o último tem mais de 15 meses."""
@@ -258,7 +258,7 @@ def avalia(tomadores, base, params):
         linhas.append(dict(cnpj=c, razao_social=nome, casamento=casamento, setor=setor[i] or nomes_setor.get(sk, ''), rating_interno=t.rating_interno, pd_interna_12m=float(t.pd_interna_12m),
                            rating_equivalente_interno=graus[int(equiv[i])], edf=edf[i], rating_mercado=graus[int(mercado[i])] if np.isfinite(mercado[i]) else '', flag_mercado=getattr(base, 'flags_mercado', {}).get(ck, ''), gap_notches=gap[i], gap_setor=gap_setor[i],
                            gap_relativo=rel[i], razao_edf_pd=rz[i], razao_relativa=rrel[i], edf_variacao_janela=variacao, pd_implicita_spread=sp['pd'] if sp else np.nan, pd_implicita_inf=sp['inf'] if sp else np.nan, pd_implicita_sup=sp['sup'] if sp else np.nan,
-                           grau_implicito_spread=pdi_.rotulo_grau(sp['pd']) if sp else '', n_papeis_spread=sp['n'] if sp else 0, flags_spread=sp['flags'] if sp else '', pd_implicita_alfabeta=sp['alfabeta'] if sp else np.nan, escore_atual=atual, escore_anterior=anterior, sinais=';'.join(sinais),
+                           grau_implicito_spread=pdi_.rotulo_grau(sp['pd']) if sp else '', n_papeis_spread=sp['n'] if sp else 0, flags_spread=sp['flags'] if sp else '', pd_q_max_excluido=sp['pd_max_excluido'] if sp else np.nan, pd_implicita_alfabeta=sp['alfabeta'] if sp else np.nan, escore_atual=atual, escore_anterior=anterior, sinais=';'.join(sinais),
                            severidade=com_cobertura(severidade(sinais, s2_ok), bool(np.isfinite(mercado[i]))), motivos='; '.join(motivos), ead_total=float(t.ead_total), contexto_setor=contexto))
     if sem_casamento: avisos.append(f'{sem_casamento} tomador(es) sem casamento no mercado não recebem S2, S3, S4 nem S6; S1 e S5 dependem de evento ou balanço pelo CNPJ.')
     if nao_reacao: avisos.append(f'S3 não avaliado em {len(nao_reacao)} tomador(es) com EDF em alta, sem data de revisão nem rating anterior.')

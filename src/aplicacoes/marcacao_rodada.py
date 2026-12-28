@@ -81,6 +81,7 @@ def papeis_debentures(d, Rd, snd, agenda, data, dia, curva, cdi, ipca, lgd):
             r['pu_par'] = inst['saldo'] * inst['acumulado']; fluxos[x.papel] = F
             r['taxa_emissao'] = 100 * (inst['p'] if x.indexador == '%DI' else inst['c'])
             if not r['duration'] > 0: r['duration'] = mc.duration(F, curva, x.indexador)
+            if inst.get('periodicidade_inferida'): r['flags'].append('periodicidade_inferida')
         except (ValueError, KeyError) as e:
             r['flags'].append(str(e).strip("'")); r['falta_cadastro'] = not np.isfinite(x.taxa_indicativa) and 'indexador não precificado' not in r['flags'][-1]
         if not str(x.vencimento).strip() and x.papel in S.index and pd.notna(S.data_vencimento[x.papel]): r['vencimento'] = f'{S.data_vencimento[x.papel]:%d/%m/%Y}'
@@ -400,7 +401,7 @@ def backtest_resumo(B):
 # ------------------------------------------------------------------ marcação
 COLUNAS = ['data', 'papel', 'tipo', 'emissor', 'cnpj', 'indexador', 'classe', 'vencimento', 'duration', 'grau', 'setor', 'degrau', 'nivel_cpc46', 'nivel_cpc46_com_intragrupo', 'metodo', 'peso_comparaveis', 'peso_modelo', 'n_negocios',
            'dias_com_negocio', 'volume_janela', 'dias_extra', 'volume_extra', 'pct_intragrupo', 'celula_curva', 'n_celula', 'sem_vna',
-           'n_comparaveis', 'n_emissor', 'dispersao_bps', 'spread_bps', 'filtro_2b', 'premio_isencao_bps', 'premio_nivel', 'default_origem', 'default_evento', 'alerta_snd', 'alerta_snd_evento', 'iminencia_default', 'iminencia_motivo', 'fator_sugerido', 'pd_12m', 'pd_p_inf', 'pd_p_sup', 'pd_p_alfabeta', 'pd_grau', 'spread_credito_bps', 'pd_flags', 'pd_emissor_12m', 'pd_emissor_inf', 'pd_emissor_sup', 'n_papeis_pd', 'aviso_6g', 'emissao_implicita', 'emissao_cadastro', 'dif_emissao_pp', 'flag_emissao',
+           'n_comparaveis', 'n_emissor', 'dispersao_bps', 'spread_bps', 'filtro_2b', 'premio_isencao_bps', 'premio_nivel', 'default_origem', 'default_evento', 'alerta_snd', 'alerta_snd_evento', 'iminencia_default', 'iminencia_motivo', 'fator_sugerido', 'pd_12m', 'pd_p_inf', 'pd_p_sup', 'pd_p_alfabeta', 'pd_grau', 'spread_credito_bps', 'pd_flags', 'pd_emissor_12m', 'pd_emissor_inf', 'pd_emissor_sup', 'n_papeis_pd', 'pd_q_max_excluido', 'aviso_6g', 'emissao_implicita', 'emissao_cadastro', 'dif_emissao_pp', 'flag_emissao',
            'desvio_emissor_bps', 'p90_emissor_bps', 'flag_desvio_emissor', 'taxa_pct', 'taxa_pct_di', 'taxa_di_mais', 'pu', 'pu_par', 'pct_par', 'p90_bps', 'pu_min', 'pu_max', 'faixa_pu',
            'pu_modelo', 'dif_modelo_pu', 'dif_modelo_bps', 'teto_resgate', 'pu_sem_teto', 'ordem_fontes', 'faixa_papeis', 'faixa_valor', 'flags']
 

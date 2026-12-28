@@ -107,6 +107,16 @@ def precifica(inst, data, curva, l, Q, lgd, taxa_mercado=None):
     return r, F
 
 # ------------------------------------------------------------------ termos do SND -> instrumento
+PERIODOS_MESES = (1, 3, 6, 12)      # mensal, trimestral, semestral, anual
+
+def periodicidade_agenda(agenda):
+    """Periodicidade dos juros (meses) pelo intervalo modal entre as datas de juros da agenda; None com menos de duas datas ou fora de PERIODOS_MESES."""
+    d = np.unique(agenda.data[agenda.evento.str.upper().str.startswith('JUROS')].values.astype('datetime64[D]'))
+    if len(d) < 2: return None
+    v, n = np.unique(np.round(np.diff(d).astype(int) / 30.44).astype(int), return_counts=True)
+    m = int(v[n == n.max()].min())
+    return m if m in PERIODOS_MESES else None
+
 def data_cupom_anterior(proximo, cada, unidade, inicio, carencia):
     if pd.isna(inicio): inicio = None
     if (pd.notna(carencia) and proximo <= carencia) or not (cada and cada > 0): return inicio
@@ -151,7 +161,7 @@ def eventos_do_papel(agenda, vencimento):
     E['incorpora'] = E.index.isin(inc) & ~E.juros & ~E.vencimento
     return E.reset_index().sort_values('data').reset_index(drop=True)
 
-AJUSTES = frozenset(('arred', 'incorp', 'ipca', 'vna', 'taxa_agenda', 'vne', 'repac'))      # correções desligáveis, para medir antes × depois
+AJUSTES = frozenset(('arred', 'incorp', 'ipca', 'vna', 'taxa_agenda', 'vne', 'repac', 'periodicidade'))      # correções desligáveis, para medir antes × depois
 TOL_PAR = 1e-4      # divergência relativa (1 bp) entre o PU par calculado e o da ANBIMA a partir da qual o VNA do SND é considerado desatualizado
 
 def aniversarios(data, dia=15):
@@ -198,8 +208,12 @@ def instrumento(s, agenda, indexador, data, curva, cdi, ipca=None, var_ipca=None
     prox = E.data[(E.data > data) & (E.juros | E.vencimento)].min()
     if pd.isna(prox): raise ValueError('sem eventos futuros')
     incorp = E.data[(E.data > data) & E.incorpora & (E.data <= prox)]
+    cada, unidade, inferida = s.juros_cada, s.juros_unidade, None
+    if 'periodicidade' in ajustes and not (pd.notna(cada) and cada > 0):      # SND sem periodicidade: a da agenda, se o cupom anterior que ela implica já passou
+        m = periodicidade_agenda(agenda)
+        if m and prox - pd.DateOffset(months=m) <= data: cada, unidade, inferida = m, 'MES', m
     if len(incorp): t0 = s.inicio_rentabilidade if pd.notna(s.inicio_rentabilidade) else None      # juros da carência ainda não capitalizados: correm desde o início
-    else: t0 = data_cupom_anterior(prox, s.juros_cada, s.juros_unidade, s.inicio_rentabilidade, s.juros_carencia)
+    else: t0 = data_cupom_anterior(prox, cada, unidade, s.inicio_rentabilidade, s.juros_carencia)
     acum = acumulado_no_periodo(indexador, t0, data, p, c, cdi, 'arred' in ajustes)
     fonte = 'SND'
     if par_anbima is not None and np.isfinite(par_anbima) and par_anbima > 0:
@@ -214,7 +228,8 @@ def instrumento(s, agenda, indexador, data, curva, cdi, ipca=None, var_ipca=None
         E = pd.concat([E, pd.DataFrame([dict(data=repactuacao, juros=True, amort=0.0, base='VNA', vencimento=True, incorpora=False)])], ignore_index=True)
         repac = True
     else: repac = False
-    return dict(indexador=indexador, saldo=saldo, acumulado=acum, p=p, c=c, vne=vne, eventos=E, cupom_anterior=t0, vna_fonte=fonte, erro_par=erro, repactuacao=repac)
+    return dict(indexador=indexador, saldo=saldo, acumulado=acum, p=p, c=c, vne=vne, eventos=E, cupom_anterior=t0, vna_fonte=fonte, erro_par=erro, repactuacao=repac,
+                periodicidade_inferida=None if len(incorp) else inferida)
 
 def bullet(pu, duration, indexador, data, curva, y_mercado):
     """Fluxo equivalente de um papel sem cronograma público (CRI/CRA): um pagamento na duration (anos) cujo valor na taxa indicativa é o PU."""

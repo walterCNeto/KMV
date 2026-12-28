@@ -789,7 +789,7 @@ with tabs[8]:
         st.write(f'Rating **{g.grau.iloc[0]}**' + (f' · {aviso}' if aviso else ''))
         if g.suporte.iloc[0] != 'nenhum':
             st.info(f'Este emissor usa suporte de grupo **{g.suporte.iloc[0]}** de {g.ticker_ctl.iloc[0]}: a P efetiva ' +
-                    ('é a curva do controlador.' if g.suporte.iloc[0] == 'forte' else 'é a média, em probit, entre a do emissor e a do controlador (sem KMV próprio: a do controlador piorada em 1 nível de rating).'))
+                    ('é a curva do controlador.' if g.suporte.iloc[0] in ('forte', 'nucleo') else 'é a média, em probit, entre a do emissor e a do controlador (sem KMV próprio: a do controlador piorada em 1 nível de rating).'))
         c1, c2 = st.columns(2)
         with c1:
             f1 = go.Figure()
@@ -1120,11 +1120,11 @@ def _al_calcula(dados, dt, envio=None):
 
 ROT_AL = {'cnpj': 'CNPJ', 'razao_social': 'Razão social', 'casamento': 'Casamento', 'setor': 'Setor', 'rating_interno': 'Rating interno', 'pd_interna_12m': 'PD interna', 'rating_equivalente_interno': 'Equivalente interno',
           'edf': 'EDF', 'rating_mercado': 'Rating de mercado', 'gap_notches': 'Gap (notches)', 'gap_setor': 'Mediana do gap', 'gap_relativo': 'Gap relativo', 'razao_edf_pd': 'EDF / PD interna', 'razao_relativa': 'Razão relativa ao setor', 'edf_variacao_janela': 'EDF atual / início da janela',
-          'pd_implicita_spread': 'PD implícita no spread', 'pd_implicita_inf': 'PD no spread, mínima', 'pd_implicita_sup': 'PD no spread, máxima', 'grau_implicito_spread': 'Grau no spread', 'n_papeis_spread': 'Papéis no spread', 'flags_spread': 'Flags do spread', 'pd_implicita_alfabeta': 'PD spread α,β (informativa)', 'escore_atual': 'Z″-EM atual', 'escore_anterior': 'Z″-EM anterior', 'sinais': 'Sinais', 'severidade': 'Severidade', 'motivos': 'Motivos', 'ead_total': 'EAD (R$)',
+          'pd_implicita_spread': 'PD implícita no spread', 'pd_implicita_inf': 'PD no spread, mínima', 'pd_implicita_sup': 'PD no spread, máxima', 'grau_implicito_spread': 'Grau no spread', 'n_papeis_spread': 'Papéis no spread', 'flags_spread': 'Flags do spread', 'pd_q_max_excluido': 'PD máxima excluída da mediana', 'pd_implicita_alfabeta': 'PD spread α,β (informativa)', 'escore_atual': 'Z″-EM atual', 'escore_anterior': 'Z″-EM anterior', 'sinais': 'Sinais', 'severidade': 'Severidade', 'motivos': 'Motivos', 'ead_total': 'EAD (R$)',
           'contexto_setor': 'EDF mediana do setor na janela', 'flag_mercado': 'Cotação'}
 ORDEM_AL = ['severidade', 'sinais', 'razao_social', 'ead_total', 'flag_mercado', 'motivos', 'cnpj', 'casamento', 'setor', 'rating_interno', 'pd_interna_12m', 'rating_equivalente_interno', 'edf', 'rating_mercado', 'gap_notches',
-            'gap_setor', 'gap_relativo', 'razao_edf_pd', 'razao_relativa', 'edf_variacao_janela', 'pd_implicita_spread', 'pd_implicita_inf', 'pd_implicita_sup', 'grau_implicito_spread', 'n_papeis_spread', 'flags_spread', 'pd_implicita_alfabeta', 'escore_atual', 'escore_anterior', 'contexto_setor']
-FMT_AL = {'PD interna': '{:.2%}', 'PD no spread, mínima': '{:.2%}', 'PD no spread, máxima': '{:.2%}', 'PD spread α,β (informativa)': '{:.2%}', 'Papéis no spread': '{:.0f}', 'EDF': '{:.2%}', 'PD implícita no spread': '{:.2%}', 'Gap (notches)': '{:+.0f}', 'Mediana do gap': '{:+.1f}', 'Gap relativo': '{:+.1f}', 'EDF / PD interna': '{:.2f}x', 'Razão relativa ao setor': '{:.2f}x', 'EDF atual / início da janela': '{:.2f}x',
+            'gap_setor', 'gap_relativo', 'razao_edf_pd', 'razao_relativa', 'edf_variacao_janela', 'pd_implicita_spread', 'pd_implicita_inf', 'pd_implicita_sup', 'grau_implicito_spread', 'n_papeis_spread', 'flags_spread', 'pd_q_max_excluido', 'pd_implicita_alfabeta', 'escore_atual', 'escore_anterior', 'contexto_setor']
+FMT_AL = {'PD interna': '{:.2%}', 'PD máxima excluída da mediana': '{:.3%}', 'PD no spread, mínima': '{:.2%}', 'PD no spread, máxima': '{:.2%}', 'PD spread α,β (informativa)': '{:.2%}', 'Papéis no spread': '{:.0f}', 'EDF': '{:.2%}', 'PD implícita no spread': '{:.2%}', 'Gap (notches)': '{:+.0f}', 'Mediana do gap': '{:+.1f}', 'Gap relativo': '{:+.1f}', 'EDF / PD interna': '{:.2f}x', 'Razão relativa ao setor': '{:.2f}x', 'EDF atual / início da janela': '{:.2f}x',
           'Z″-EM atual': '{:.2f}', 'Z″-EM anterior': '{:.2f}', 'EAD (R$)': '{:,.0f}', 'EDF mediana do setor na janela': '{:+.0%}'}
 
 def _al_como_ler(par): st.markdown(al_metodo.markdown_app(par))   # texto em src/alertas/metodo.py, o mesmo do PDF

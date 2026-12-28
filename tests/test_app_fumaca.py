@@ -7,7 +7,7 @@ HIST = os.path.join(BASE, 'saida', 'historico')
 DATA, COMP = '2026-12-22', '2026-12-04'
 ABAS = ['Visão geral', 'Tabela', 'Empresa', 'Ranking', 'Consistência', 'Tratamento de preços e exclusões', 'Eventos de crédito', 'Escores e matrizes', 'Curvas de crédito', 'Instrumentos',
         'Consistência de preços', 'Provisão (4.966)', 'Sinais de alerta']
-pytestmark = pytest.mark.skipif(not all(os.path.exists(os.path.join(HIST, f'resultado_{d}.csv')) for d in (DATA, COMP)), reason='sem o histórico de 22/12 e 04/12')
+pytestmark = [pytest.mark.lento, pytest.mark.skipif(not all(os.path.exists(os.path.join(HIST, f'resultado_{d}.csv')) for d in (DATA, COMP)), reason='sem o histórico de 22/12 e 04/12')]
 
 def _ok(at, passo):
     assert not at.exception, (passo, [e.value for e in at.exception])

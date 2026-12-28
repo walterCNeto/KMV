@@ -17,7 +17,8 @@ PLA_MIN_DIAS = 60                      # com menos dias de histórico o PLA fica
 INDEXADORES = ('DI+', '%DI', 'IPCA+', 'PRE')
 PASSOS = (('anterior', 'motor anterior', ()), ('cdi', '+ CDI realizado sem preencher feriados', ()), ('arred', '+ arredondamentos do fator DI', ('arred',)),
           ('incorp', '+ incorporação de juros', ('incorp',)), ('taxa_agenda', '+ taxa de emissão pela agenda', ('taxa_agenda',)), ('ipca', '+ IPCA do índice/projeção ANBIMA', ('ipca',)),
-          ('vne', '+ amortização sobre o VNE corrigido', ('vne',)), ('repac', '+ preço até a repactuação', ('repac',)), ('vna', '+ VNA implícito no PU par quando o SND diverge', ('vna',)),
+          ('vne', '+ amortização sobre o VNE corrigido', ('vne',)),
+          ('periodicidade', '+ periodicidade de juros pela agenda', ('periodicidade',)), ('repac', '+ preço até a repactuação', ('repac',)), ('vna', '+ VNA implícito no PU par quando o SND diverge', ('vna',)),
           ('ff', '+ projeção do DI flat-forward 252', ()))
 
 # ------------------------------------------------------------------ insumos de um dia

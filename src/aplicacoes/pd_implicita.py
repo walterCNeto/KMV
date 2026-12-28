@@ -12,18 +12,20 @@ incentivada o isento usa o ℓ dos tributados, com o prêmio de isenção da cé
 Faixa (pd_p_inf, pd_p_sup): PD_Q com ℓ no p90 e no p10 (não abaixo de zero) do ℓ implícito papel a papel na calibragem, ln(1 + spread) − crédito do modelo, na mesma célula.
 Spread de crédito <= 0: PD no piso da escala (G1), flag piso.
 
-Emissor com 2 papéis ou mais: sai da mediana, com a flag papel_discrepante, o papel com PD_Q acima de FATOR_DISCREPANTE vezes a mediana dos demais, ou com PU abaixo de
-PCT_PAR_DISCREPANTE % do par sem evento de default registrado (não vale para PU sobre nominal fictício, sem_vna). Se a regra tirasse todos, ninguém sai. Com um papel só, ele fica,
+Emissor com 2 papéis ou mais: sai da mediana, com a flag papel_discrepante, o papel com PD_Q acima de FATOR_DISCREPANTE vezes a mediana dos demais E pelo menos DIFERENCA_MINIMA
+acima dela, ou com PU abaixo de PCT_PAR_DISCREPANTE % do par (parâmetros em pd_implicita.json) sem evento de default registrado (não vale para PU sobre nominal fictício, sem_vna). Se a regra tirasse todos, ninguém sai. Com um papel só, ele fica,
 com a flag papel_unico."""
-import os
+import json, os
 import numpy as np, pandas as pd
 from scipy.stats import norm
 import migracao
 from aplicacoes import calibra_spread as cs, marcacao as mc
 
 DEGRAUS_MERCADO = ('1', '2', '2b', '3')      # spread observado no mercado; do degrau 4 em diante o spread vem do modelo ou da curva, e a PD seria circular
-FATOR_DISCREPANTE = 3.0
-PCT_PAR_DISCREPANTE = 70.0
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'pd_implicita.json'), encoding='utf-8') as _h: _CFG = json.load(_h)
+FATOR_DISCREPANTE = float(_CFG['fator_discrepante'])
+DIFERENCA_MINIMA = float(_CFG['diferenca_minima_pp']) / 100      # PD_Q − mediana dos demais, em fração
+PCT_PAR_DISCREPANTE = float(_CFG['pct_par_discrepante'])
 COLUNAS_PAPEL = ['spread_credito_bps', 'pd_12m', 'pd_p_inf', 'pd_p_sup', 'pd_p_alfabeta', 'pd_flags']
 FLAGS = {'isento': 'isento', 'iliquido': 'ilíquido', 'subsidiaria': 'subsidiária', 'cri_cra': 'CRI/CRA', 'spread_sem_ell': 'spread_sem_ell', 'piso': 'piso', 'unico': 'papel_unico', 'discrepante': 'papel_discrepante'}
 
@@ -107,7 +109,7 @@ def discrepantes(x):
     p = x.pd_12m.values.astype(float); out = {}
     for k, (i, r) in enumerate(x.iterrows()):
         demais = float(np.median(np.delete(p, k))); motivos = []
-        if p[k] > FATOR_DISCREPANTE * demais: motivos.append(f'PD {pc(p[k])} acima de {FATOR_DISCREPANTE:g} vezes a mediana dos demais, {pc(demais)}')
+        if p[k] > FATOR_DISCREPANTE * demais and p[k] - demais >= DIFERENCA_MINIMA - 1e-12: motivos.append(f'PD {pc(p[k])} acima de {FATOR_DISCREPANTE:g} vezes a mediana dos demais, {pc(demais)}')
         par = r.get('pct_par', np.nan); evento = r.get('default_origem', ''); sem_vna = str(r.get('sem_vna', False)) == 'True'
         if pd.notna(par) and par < PCT_PAR_DISCREPANTE and not (isinstance(evento, str) and evento) and not sem_vna:
             motivos.append(f'PU a {par:.3f}% do par sem evento de default'.replace('.', ','))
@@ -116,33 +118,35 @@ def discrepantes(x):
 
 def agrega(x):
     """Emissor: mediana de cada PD (e do spread) dos papéis com PD, sem os discrepantes, ponderada pelo volume da janela (sem volume em nenhum, mediana simples). x: linhas de um
-    emissor com as COLUNAS_PAPEL, papel, spread_bps, volume_janela, pct_par, default_origem. excluidos: [(papel, motivo)]. None se nenhum papel tem PD."""
+    emissor com as COLUNAS_PAPEL, papel, spread_bps, volume_janela, pct_par, default_origem. excluidos: [(papel, motivo)]; pd_max_excluido: a maior PD_Q entre eles. None se nenhum papel tem PD."""
     x = x[x.pd_12m.notna()]
     if not len(x): return None
     fora = discrepantes(x); unico = len(x) == 1
     excluidos = [(x.papel[i] if 'papel' in x else str(i), m) for i, m in fora.items()]
+    maxima = float(x.pd_12m[list(fora)].max()) if fora else np.nan
     x = x.drop(index=list(fora))
     w = x.volume_janela.fillna(0).values.astype(float) if 'volume_janela' in x else np.zeros(len(x))
     f = lambda c: mc._mediana_ponderada(x[c].values.astype(float), w) if w.sum() > 0 else float(np.median(x[c].values.astype(float)))
     flags = {f_ for v in x.pd_flags.fillna('') for f_ in v.split('; ') if f_}
     if unico: flags.add(FLAGS['unico'])
     if fora: flags.add(FLAGS['discrepante'])
-    return dict(n=len(x), pd=f('pd_12m'), inf=f('pd_p_inf'), sup=f('pd_p_sup'), alfabeta=f('pd_p_alfabeta'), spread_bps=f('spread_bps'), flags=', '.join(v for v in FLAGS.values() if v in flags), excluidos=excluidos)
+    return dict(n=len(x), pd=f('pd_12m'), inf=f('pd_p_inf'), sup=f('pd_p_sup'), alfabeta=f('pd_p_alfabeta'), spread_bps=f('spread_bps'), flags=', '.join(v for v in FLAGS.values() if v in flags), excluidos=excluidos, pd_max_excluido=maxima)
 
 def anexa(M, P, cal, porte=None, premios=None, intervalos=None, qp=None, subs=()):
-    """Marcação com as COLUNAS_PAPEL (pd_12m passa a ser a PD contínua) e as do emissor: pd_emissor_12m, pd_emissor_inf, pd_emissor_sup, n_papeis_pd (os que entraram na mediana).
+    """Marcação com as COLUNAS_PAPEL (pd_12m passa a ser a PD contínua) e as do emissor: pd_emissor_12m, pd_emissor_inf, pd_emissor_sup, n_papeis_pd (os que entraram na mediana), pd_q_max_excluido (maior PD_Q que ficou fora dela).
     P: insumos da marcação (incentivada, lgd, cnpj_kmv), um por papel."""
     I = P.drop_duplicates('papel').set_index('papel'); M = M.copy()
     X = M.assign(incentivada=M.papel.map(I.incentivada), lgd=M.papel.map(I.lgd), cnpj_kmv=M.papel.map(I.cnpj_kmv))
     R = por_papel(X, cal, porte, premios, intervalos, qp, subs)
     for c in COLUNAS_PAPEL: M[c] = R[c]
     for c in ('pd_emissor_12m', 'pd_emissor_inf', 'pd_emissor_sup'): M[c] = np.nan
-    M['n_papeis_pd'] = 0
+    M['n_papeis_pd'] = 0; M['pd_q_max_excluido'] = np.nan
     marca = lambda i, k: M.__setitem__('pd_flags', M.pd_flags.where(M.index != i, '; '.join(v for v in (M.pd_flags[i], FLAGS[k]) if v)))
     for r_, g in M.groupby(M.cnpj.map(mc.raiz)):
         a = agrega(g) if len(r_) == 8 else None
         if not a: continue
         M.loc[g.index, ['pd_emissor_12m', 'pd_emissor_inf', 'pd_emissor_sup', 'n_papeis_pd']] = [a['pd'], a['inf'], a['sup'], a['n']]
+        M.loc[g.index, 'pd_q_max_excluido'] = a['pd_max_excluido']
         com = g[g.pd_12m.notna()]
         if len(com) == 1: marca(com.index[0], 'unico')
         for i in discrepantes(com): marca(i, 'discrepante')

@@ -39,7 +39,7 @@ def monta_saida(x, data, curva, lgd):
     x['na_estimacao'] = cal.na_estimacao(x)
     x['flags'] = ['; '.join(f for f, v in (('incentivada', l.incentivada), ('emissor em default', l.em_default), ('sem emissor no KMV', pd.isna(l.cnpj_kmv)), ('sem spread', pd.isna(l.spread_mercado)),
                                            ('spread não positivo', l.spread_mercado <= 0), ('curva no 1º vértice', l.duration_anos < juros.T_MIN), (curva.flag, bool(curva.flag)),
-                                           ('suporte de grupo', l.suporte in ('forte', 'moderado')),
+                                           ('suporte de grupo', l.suporte in ('forte', 'nucleo', 'moderado')),
                                            ('spread de emissão (SND)', l.indexador == 'emissão')) if v) for l in x.itertuples()]
     x.insert(0, 'data', data)
     return x[['data', 'papel', 'emissor', 'cnpj_emissor', 'cnpj_kmv', 'ticker', 'empresa', 'setor', 'grau', 'em_default', 'suporte', 'ticker_ctl', 'especie', 'incentivada', 'amortizacao',

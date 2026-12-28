@@ -88,7 +88,57 @@ def test_papel_discrepante_e_unico():
 def test_correcao_manual_do_snd(tmp_path):
     from aplicacoes import debentures as db
     snd = pd.DataFrame(dict(papel=['CESE11', 'X'], juros_cada=[np.nan, np.nan], juros_unidade=['', '']))
-    y = db.aplica_manual_snd(snd, DATA)
+    m = tmp_path / 'ok.csv'; m.write_text('papel,campo,valor,responsavel,data,justificativa\nCESE11,juros_cada,6,eu,2018-04-18,x\nCESE11,juros_unidade,MES,eu,2018-04-18,x\n', encoding='utf-8')
+    y = db.aplica_manual_snd(snd, DATA, str(m))
     assert y.juros_cada[0] == 6 and y.juros_unidade[0] == 'MES' and np.isnan(y.juros_cada[1])
     f = tmp_path / 'm.csv'; f.write_text('papel,campo,valor,responsavel,data,justificativa\nCESE11,juros_cada,6,,2018-04-18,x\n', encoding='utf-8')
     with pytest.raises(ValueError): db.aplica_manual_snd(snd, DATA, str(f))
+
+def test_diferenca_minima_e_maxima_excluida():
+    a = pdi.agrega(_emissor([0.0005, 0.0005, 0.009]))      # 18 vezes a mediana, mas menos de 1 p.p. acima: fica
+    assert a['excluidos'] == [] and np.isnan(a['pd_max_excluido'])
+    a = pdi.agrega(_emissor([0.0005, 0.0005, 0.0106]))
+    assert [p for p, _ in a['excluidos']] == ['C'] and a['pd_max_excluido'] == 0.0106
+    assert 'PD_Q máxima excluída 1,060%' in sinais.motivo_s4(a, 'G1')
+
+def _snd_agenda(datas):
+    s = pd.Series(dict(vna=1000.0, vne=1000.0, data_vna=pd.Timestamp('2026-12-28'), data_vencimento=pd.Timestamp(datas[-1]), juros_taxa=0.0, juros_cada=np.nan, juros_unidade='', juros_carencia=pd.NaT,
+                       inicio_rentabilidade=pd.Timestamp('2018-04-18'), percentual_indice=np.nan))
+    ag = pd.DataFrame(dict(papel='X', data=pd.to_datetime(datas), evento='Juros', tipo='', valor=8.0))
+    return s, ag
+
+def test_periodicidade_inferida_da_agenda():
+    from aplicacoes import preco
+    for passo, meses in ((1, 1), (3, 3), (6, 6), (12, 12), (4, None)):
+        ag = _snd_agenda([f'{d:%Y-%m-%d}' for d in pd.date_range('2027-01-15', periods=4, freq=pd.DateOffset(months=passo))])[1]
+        assert preco.periodicidade_agenda(ag) == meses, passo
+    s, ag = _snd_agenda(['2027-02-15', '2027-08-15', '2028-02-15'])
+    var = dict(cdi=None, ipca=None, var_ipca=0.004)
+    a = preco.instrumento(s, ag, 'IPCA+', DATA, None, **var)
+    cheio = s.copy(); cheio['juros_cada'] = 6; cheio['juros_unidade'] = 'MES'
+    b = preco.instrumento(cheio, ag, 'IPCA+', DATA, None, **var)
+    assert a['periodicidade_inferida'] == 6 and b['periodicidade_inferida'] is None and a['cupom_anterior'] == b['cupom_anterior'] == pd.Timestamp('2026-08-15') and a['acumulado'] == b['acumulado']
+    s2, ag2 = _snd_agenda(['2029-02-15', '2029-08-15'])      # o primeiro cupom está a mais de um período: não infere
+    assert preco.instrumento(s2, ag2, 'IPCA+', DATA, None, **var)['periodicidade_inferida'] is None
+
+def test_spread_do_negocio_usa_o_fluxo_do_dia():
+    """Negócio anterior a uma amortização: o fluxo do dia ainda tem o nominal cheio e o pagamento; o do dia seguinte ao evento, o nominal amortizado."""
+    from aplicacoes import preco
+    s, ag = _snd_agenda(['2027-06-20', '2027-12-20'])
+    s = s.where(~s.index.isin(['vna', 'juros_taxa']), 500.0).where(s.index != 'juros_taxa', 2.5)
+    ag = pd.concat([ag, pd.DataFrame(dict(papel='X', data=[pd.Timestamp('2026-12-21')], evento='Amortização', tipo='', valor=50.0))], ignore_index=True)
+    cdi = pd.Series(13.65, index=pd.bdate_range('2018-01-01', '2026-12-31'))
+    antes, depois = (preco.instrumento(s, ag, 'DI+', d, None, cdi)['saldo'] for d in ('2026-12-18', '2026-12-22'))
+    assert antes == 1000.0 and depois == 500.0
+
+def test_suporte_por_participacao():
+    from aplicacoes import grupos, curvas
+    c = '00000000000100'
+    subs = ['11111111000100', '22222222000100', '33333333000100', '44444444000100', '55555555000100']
+    G = pd.DataFrame(dict(cnpj_emissor=subs, cnpj_controlador=c, suporte='moderado', fonte='regra (FRE): x'))
+    dfp = {'00000000': dict(ativo=100.0, receita=100.0), '11111111': dict(ativo=30.0, receita=60.0), '22222222': dict(ativo=20.0, receita=5.0), '33333333': dict(ativo=2.0, receita=3.0)}
+    man = pd.DataFrame(dict(cnpj_emissor=['44444444000100'], suporte=['nucleo'], justificativa=['x']))
+    R = grupos.por_participacao(G, dfp, {'00000000'}, man, dict(participacao_nucleo_pct=50.0, participacao_revisar_pct=10.0))
+    assert list(R.suporte) == ['nucleo', 'moderado', 'moderado', 'nucleo', 'moderado']
+    assert list(R.flag_suporte) == ['', '', 'revisar_suporte', 'suporte_manual', 'suporte_sem_dfp']
+    assert curvas.PESO_SUPORTE['nucleo'] == 1.0 and len(grupos.carrega_manual()) == 1

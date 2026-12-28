@@ -27,7 +27,7 @@ import kmv_painel as kp, literatura as lt, matrizes as mz, migracao as mg
 VERTICES = np.array([0.25, 0.5, 1, 2, 3, 5, 7, 10], float)
 EPS = 1e-12
 GRUPOS = os.path.join(AQUI, 'grupos.csv')
-PESO_SUPORTE = {'forte': 1.0, 'moderado': 0.5, 'nenhum': 0.0}      # peso do controlador no probit
+PESO_SUPORTE = {'forte': 1.0, 'nucleo': 1.0, 'moderado': 0.5, 'nenhum': 0.0}      # peso do controlador no probit
 
 def carrega_lgd(path=os.path.join(AQUI, 'lgd.csv')):
     d = pd.read_csv(path); assert d.lgd.between(0, 1, inclusive='neither').all()
@@ -46,11 +46,11 @@ def emissores(R, data_base, eventos=None, escala=None):
 
 def carrega_grupos(path=GRUPOS):
     g = pd.read_csv(path, dtype=str)
-    assert g.suporte.isin(list(PESO_SUPORTE)).all(), 'grupos.csv: suporte deve ser forte, moderado ou nenhum'
+    assert g.suporte.isin(list(PESO_SUPORTE)).all(), 'grupos.csv: suporte deve ser forte, nucleo, moderado ou nenhum'
     return g
 
 def efetivos(E, grupos=None, escala=None, listados=False):
-    """Emissores com o suporte de grupo. Uma linha por companhia do KMV, mais as emissoras fora do KMV com controlador no KMV: forte copia o controlador; moderado, o controlador piorado em 1 grau. Colunas *_c: controlador; w: peso dele.
+    """Emissores com o suporte de grupo. Uma linha por companhia do KMV, mais as emissoras fora do KMV com controlador no KMV: forte e nucleo copiam o controlador; moderado, o controlador piorado em 1 grau. Colunas *_c: controlador; w: peso dele.
     grau, em_default e EDF_ef passam a ser os efetivos; EDF, grau_edf e mu continuam os próprios.
     Quem tem KMV próprio usa a própria curva; o suporte só vale para ela por linha manual (grupos.csv: fonte que não começa por 'regra'). listados=True aplica a regra também a ela."""
     escala = mg.carrega_escala() if escala is None else escala
