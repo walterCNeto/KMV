@@ -33,9 +33,9 @@ def companhias(hist, data, M):
     ant = rodada_anterior(hist, data)
     if ant:
         Ra = pd.read_csv(os.path.join(hist, f'resultado_{ant}.csv'), dtype={'cnpj': str}).drop_duplicates('cnpj').set_index('cnpj').EDF
-        R['variacao_edf_pp'] = 100 * (R.EDF - R.cnpj.map(Ra)); R['rodada_comparada'] = ant
+        R['variacao_edf_pp'] = 100 * (R.EDF - pd.to_numeric(R.cnpj.map(Ra), errors='coerce')); R['rodada_comparada'] = ant
     else: R['variacao_edf_pp'] = np.nan; R['rodada_comparada'] = ''
-    R['n_papeis_marcados'] = R.cnpj.map(M.cnpj.value_counts()).fillna(0).astype(int)
+    R['n_papeis_marcados'] = pd.to_numeric(R.cnpj.map(M.cnpj.value_counts()), errors='coerce').fillna(0).astype(int)
     cols = [('ticker', 'ticker'), ('empresa', 'empresa'), ('setor', 'setor'), ('grau', 'grau'), ('DD', 'DD'), ('EDF', 'EDF'), ('PD_RW', 'PD_real'), ('PD_RN', 'PD_neutra_ao_risco'),
             ('variacao_edf_pp', 'variacao_EDF_pp'), ('rodada_comparada', 'rodada_comparada'), ('n_papeis_marcados', 'n_papeis_marcados')]
     return R[[a for a, _ in cols]].rename(columns=dict(cols)).sort_values('EDF', ascending=False)

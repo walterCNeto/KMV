@@ -1,11 +1,11 @@
-pandas>=3.1
+pandas>=3,<4
 numpy
 scipy
 yfinance>=0.2.50
 openpyxl
 xlsxwriter
-pyarrow
-streamlit>=1.50
+pyarrow>=26,<27
+streamlit>=1.50,<2
 plotly
 pytest
 matplotlib

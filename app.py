@@ -1,5 +1,5 @@
 """App Streamlit de acompanhamento do Merton/KMV (B3). Lê somente saida/historico/. Uso: streamlit run app.py"""
-import glob, hashlib, html, io, json, os, re, subprocess, sys, types, datetime
+import glob, hashlib, html, io, json, os, re, subprocess, sys, types, datetime, unicodedata
 import numpy as np, pandas as pd, plotly.graph_objects as go, plotly.express as px, streamlit as st
 from scipy.stats import norm, rankdata
 
@@ -43,6 +43,23 @@ def cartoes(itens, por_linha=4):
         for c_, it in zip(cols, itens[i:i + por_linha]): cartao(c_, *it)
 
 def _largura(n): return 'small' if n <= 9 else 'medium' if n <= 24 else 'large'
+
+def sem_acento(t):
+    """Texto para busca: sem acentos (NFKD) e em minúsculas."""
+    return ''.join(c for c in unicodedata.normalize('NFKD', str(t)) if not unicodedata.combining(c)).lower()
+
+def contem(col, b):
+    """Máscara: o texto da coluna, sem acento, contém `b` (já normalizado). Vale para coluna vazia ou toda nula."""
+    return col.fillna('').map(sem_acento).astype(str).str.contains(b, regex=False).astype(bool)
+
+def num(x):
+    """Coluna numérica vinda de map/merge/CSV: no pandas 3, map sobre série vazia devolve str e a aritmética quebra."""
+    return pd.to_numeric(x, errors='coerce')
+
+def vazio(df, motivo):
+    """True (com st.info do motivo) quando não há linhas: quem chama pula gráficos e tabelas."""
+    if len(df): return False
+    st.info(motivo.replace('$', '&#36;')); return True
 
 OPCIONAIS = {'fator_qtd_yahoo', 'razao_yahoo_cvm', 'pvpa_cvm', 'pvpa_yahoo'}
 
@@ -331,14 +348,14 @@ else:
 
 def filtra(D):
     m = D.status.isin(status) if status else pd.Series(True, index=D.index)
-    if busca:
-        b = busca.strip().lower()
-        m &= (D.empresa.fillna('').str.lower().str.contains(b, regex=False) | D.tickers_fca.fillna('').str.lower().str.contains(b, regex=False)
-              | D.ticker.fillna('').str.lower().str.contains(b, regex=False) | D.cnpj.str.contains(re.sub(r'\D', '', b) or '@@', regex=False)
-              | D.cnpj.str.lower().str.contains(b, regex=False))
+    b = sem_acento(busca.strip())
+    if b:
+        razao = contem(D.razao_social, b) if 'razao_social' in D else False      # "petróleo" está na razão social da Petrobras, não no nome de pregão
+        m &= (razao | contem(D.empresa, b) | contem(D.tickers_fca, b) | contem(D.ticker, b) | contem(D.cnpj, b)
+              | D.cnpj.fillna('').astype(str).str.contains(re.sub(r'\D', '', b) or '@@', regex=False))
     if setores: m &= D.setor.isin(setores)
     if flags_sel:
-        tem = D.lista_flags.map(lambda l: any(f in l for f in flags_sel)); m &= tem if modo_flag == 'contém alguma' else ~tem
+        tem = D.lista_flags.map(lambda l: any(f in l for f in flags_sel)).astype(bool); m &= tem if modo_flag == 'contém alguma' else ~tem
     if metodos: m &= D.metodo.isin(metodos)
     if exc_iliq: m &= ~D['ilíquido']
     if so_rj: m &= D.caso_conhecido
@@ -348,6 +365,12 @@ def filtra(D):
     return D[m]
 
 F = filtra(R); A = R[R.status == 'analisada']; FA = F[F.status == 'analisada']
+
+def _motivo_filtro(o_que='empresa'):
+    f = [f'busca «{busca.strip()}»'] if busca.strip() else []
+    f += [f'{n} {", ".join(v)}' for n, v in (('setor', setores), ('flags', flags_sel), ('método', metodos), ('status', status)) if v]
+    f += [n for n, v in (('sem ilíquidos', exc_iliq), ('só RJ/reestruturação', so_rj), (f'quantidade: {qtd_y}', qtd_y != 'todas'), ('faixa de PD', pmin > 0 or pmax < 1)) if v]
+    return f'Nenhuma {o_que} com os filtros atuais ({"; ".join(f)}). Ajuste os filtros na barra lateral.'
 params = carrega_opc('params', data + '.json') or {}
 tabs = st.tabs(['Visão geral', 'Tabela', 'Empresa', 'Ranking', 'Consistência', 'Tratamento de preços e exclusões', 'Eventos de crédito', 'Escores e matrizes', 'Curvas de crédito', 'Instrumentos', 'Consistência de preços', 'Provisão (4.966)', 'Sinais de alerta'])
 
@@ -371,16 +394,25 @@ with tabs[0]:
             for col, (titulo, texto) in zip(st.columns(3), linha):
                 col.markdown(f'**{titulo}**  \n{texto}')
         st.markdown('*Cobertura direta: companhias abertas não financeiras com ações líquidas; demais PJ via PD interna do banco no layout da provisão.*')
-    cartoes([('Analisadas',f'{len(FA)}', ''), ('Excluídas', f'{int((F.status == "excluída").sum())}', ''), ('EDF congelada', f'{int(F.edf_congelada.sum())}', ''),
-             (f'{metrica} mediana', fmt.pct(med), fmt.exato(med, 'pct')), ('EDF mediana', fmt.pct(med_e), fmt.exato(med_e, 'pct')), ('% ilíquidos', fmt.pct(il), fmt.exato(il, 'pct')),
-             ('CDI a.a.', fmt.pct(params['cdi_pct'] / 100) if params else '–', fmt.exato(params['cdi_pct'] / 100, 'pct') if params else ''),
-             ('r contínuo', fmt.pct(params.get('r_continuo')), fmt.exato(params.get('r_continuo'), 'pct')),
-             ('Prêmio CAPM', fmt.pct(params.get('premio')), fmt.exato(params.get('premio'), 'pct'))])
-    if 'tickers_falha_download' in params:
-        st.caption(f"Download do Yahoo: **{params['tickers_falha_download']}** tickers sem preço após as tentativas; **{params.get('tickers_recuperados_historico', 0)}** recuperados pelo histórico "
-                   f"(flag «preço do histórico (falha no download)»)" + (f": {', '.join(params['lista_recuperados_historico'])}" if params.get('lista_recuperados_historico') else '') + '.')
-    if FA.empty: st.warning('Nenhuma empresa analisada com os filtros atuais.')
-    else:
+    if not vazio(F, _motivo_filtro()):
+        cartoes([('Analisadas',f'{len(FA)}', ''), ('Excluídas', f'{int((F.status == "excluída").sum())}', ''), ('EDF congelada', f'{int(F.edf_congelada.sum())}', ''),
+                 (f'{metrica} mediana', fmt.pct(med), fmt.exato(med, 'pct')), ('EDF mediana', fmt.pct(med_e), fmt.exato(med_e, 'pct')), ('% ilíquidos', fmt.pct(il), fmt.exato(il, 'pct')),
+                 ('CDI a.a.', fmt.pct(params['cdi_pct'] / 100) if params else '–', fmt.exato(params['cdi_pct'] / 100, 'pct') if params else ''),
+                 ('r contínuo', fmt.pct(params.get('r_continuo')), fmt.exato(params.get('r_continuo'), 'pct')),
+                 ('Prêmio CAPM', fmt.pct(params.get('premio')), fmt.exato(params.get('premio'), 'pct'))])
+    if 'tickers_falha_download' in params:      # fonte de preços da rodada; o Yahoo só aparece como contingência se entrou no lugar do COTAHIST
+        fp = _fontes[_fontes.fonte.astype(str).str.startswith('precos_')] if _fontes is not None else []
+        fonte_px, status_px = (fp.fonte.iloc[0][len('precos_'):], fp.status.iloc[0]) if len(fp) else ('yahoo', 'ok')      # sem registro: rodada anterior ao COTAHIST
+        n_sem, n_rec = params['tickers_falha_download'], params.get('tickers_recuperados_historico', 0)
+        rec = (f"; **{n_rec}** recuperados pelo histórico (flag «preço do histórico (falha no download)»)"
+               + (f": {', '.join(params['lista_recuperados_historico'])}" if params.get('lista_recuperados_historico') else '')) if n_rec else ''
+        if fonte_px == 'cotahist' and status_px == 'contingência':
+            st.caption(f'Download do Yahoo, contingência do COTAHIST nesta rodada: **{n_sem}** tickers sem preço após as tentativas{rec}.')
+        else:
+            nome_px = 'COTAHIST (B3)' if fonte_px == 'cotahist' else 'Yahoo (fonte principal nessa data)'
+            st.caption(f'Fonte de preços da rodada: {nome_px}: **{n_sem}** tickers sem preço nela{rec}.')
+    if F.empty: pass      # motivo já mostrado acima
+    elif not vazio(FA, _motivo_filtro('empresa analisada')):
         g1, g2 = st.columns(2)
         with g1: graf(px.histogram(FA, x=DDc, nbins=40, color_discrete_sequence=[C_AZ], title=f'Distribuição de {DDc}', labels={DDc: DDc, 'count': 'Empresas'})
                        .update_layout(bargap=0.05, yaxis_title='Empresas').update_xaxes(tickformat='.2f', hoverformat='.2f'))
@@ -396,24 +428,25 @@ with tabs[0]:
 with tabs[1]:
     T = F.copy()
     if RC is not None:
-        T['PD_comparação'] = T.cnpj.map(RC.set_index('cnpj')[metrica]); T[f'Δ{metrica}'] = T[metrica] - T['PD_comparação']
-    cols = ['empresa', 'ticker', 'E', 'DP', 'V', 'sigma_E', 'sigma_V', 'alavancagem_DP_V', 'beta_V', 'DD', 'PD_RN', 'DD_RW', 'PD_RW', 'EDF', 'setor', 'status', 'preco_defasado', 'edf_congelada', 'data_ultimo_negocio', 'edf_ultima', 'data_edf_ultima', 'metodo', 'qtd_yahoo', 'fator_qtd_yahoo'] + (['PD_comparação', f'Δ{metrica}'] if RC is not None else []) + ['flags']
-    T = T[[c for c in cols if c in T]].sort_values(metrica, ascending=False)
-    mostra(T, height=520)
-    st.caption('Valores monetários na tela em R&#36; mi/bi conforme a escala; no CSV/XLSX, E, DP e V vão em R&#36; e as probabilidades como fração (0–1), sem arredondar.')
-    d1, d2 = st.columns(2)
-    d1.download_button('Baixar CSV', T.to_csv(index=False).encode('utf-8'), f'kmv_{data}.csv', 'text/csv', key='dl_csv')
-    bio = io.BytesIO()
-    with pd.ExcelWriter(bio, engine='openpyxl') as xw:
-        T.to_excel(xw, index=False, sheet_name='Recorte'); ws = xw.sheets['Recorte']
-        for j, c in enumerate(T.columns, 1):  # valores crus; só o number_format faz a planilha abrir formatada
-            t = fmt.tipo_coluna(c); nf = '0.00%' if t == 'pct' else '#,##0.00' if (t or T[c].dtype.kind == 'f') else None
-            if nf:
-                for cel in ws.iter_cols(min_col=j, max_col=j, min_row=2):
-                    for x in cel: x.number_format = nf
-            ws.column_dimensions[ws.cell(1, j).column_letter].width = max(12, min(45, len(str(c)) + 4))
-        ws.freeze_panes = 'A2'
-    d2.download_button('Baixar XLSX', bio.getvalue(), f'kmv_{data}.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', key='dl_xlsx')
+        T['PD_comparação'] = num(T.cnpj.map(RC.set_index('cnpj')[metrica])); T[f'Δ{metrica}'] = num(T[metrica]) - T['PD_comparação']
+    if not vazio(T, _motivo_filtro()):
+        cols = ['empresa', 'ticker', 'E', 'DP', 'V', 'sigma_E', 'sigma_V', 'alavancagem_DP_V', 'beta_V', 'DD', 'PD_RN', 'DD_RW', 'PD_RW', 'EDF', 'setor', 'status', 'preco_defasado', 'edf_congelada', 'data_ultimo_negocio', 'edf_ultima', 'data_edf_ultima', 'metodo', 'qtd_yahoo', 'fator_qtd_yahoo'] + (['PD_comparação', f'Δ{metrica}'] if RC is not None else []) + ['flags']
+        T = T[[c for c in cols if c in T]].sort_values(metrica, ascending=False)
+        mostra(T, height=520)
+        st.caption('Valores monetários na tela em R&#36; mi/bi conforme a escala; no CSV/XLSX, E, DP e V vão em R&#36; e as probabilidades como fração (0–1), sem arredondar.')
+        d1, d2 = st.columns(2)
+        d1.download_button('Baixar CSV', T.to_csv(index=False).encode('utf-8'), f'kmv_{data}.csv', 'text/csv', key='dl_csv')
+        bio = io.BytesIO()
+        with pd.ExcelWriter(bio, engine='openpyxl') as xw:
+            T.to_excel(xw, index=False, sheet_name='Recorte'); ws = xw.sheets['Recorte']
+            for j, c in enumerate(T.columns, 1):  # valores crus; só o number_format faz a planilha abrir formatada
+                t = fmt.tipo_coluna(c); nf = '0.00%' if t == 'pct' else '#,##0.00' if (t or T[c].dtype.kind == 'f') else None
+                if nf:
+                    for cel in ws.iter_cols(min_col=j, max_col=j, min_row=2):
+                        for x in cel: x.number_format = nf
+                ws.column_dimensions[ws.cell(1, j).column_letter].width = max(12, min(45, len(str(c)) + 4))
+            ws.freeze_panes = 'A2'
+        d2.download_button('Baixar XLSX', bio.getvalue(), f'kmv_{data}.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', key='dl_xlsx')
 
 # ---------------------------------------------------------------- 3. empresa
 with tabs[2]:
@@ -465,12 +498,13 @@ with tabs[2]:
         if pr is not None:
             p = pr[pr.ticker == row.ticker].sort_values('date'); p['date'] = pd.to_datetime(p.date)
             rem = {pd.Timestamp(x.split(':')[1]) for x in str(row.get('datas_removidas', '')).split('; ') if x.startswith(f'{row.ticker}:')} if isinstance(row.get('datas_removidas'), str) else set()
-            ok = p[(p.volume > 0) & ~p.date.isin(rem)]; bad = p[p.date.isin(rem)]
-            fp = go.Figure(); fp.add_scatter(x=ok.date, y=ok.close, name='close (pregões válidos)', line=dict(color=C_ESC))
-            if len(bad): fp.add_scatter(x=bad.date, y=bad.close, mode='markers', name='descartados', marker=dict(color=C_VM, size=9, symbol='x'))
-            tv = [float(f'{v:.2g}') for v in np.geomspace(max(p.close.min(), 0.01), max(p.close.max(), 0.02), 6)]  # poucos rótulos nítidos no eixo log
-            fp.update_traces(hovertemplate='%{x|%d/%m/%Y}<br>R$ %{y:,.2f}<extra>%{fullData.name}</extra>')
-            graf(fp.update_layout(title=f'Preço de {row.ticker} (σ_E) — escala log', yaxis=dict(type='log', tickvals=tv, ticktext=['R$ ' + fmt.num(v) for v in tv], title='Preço (R$)'), legend=dict(orientation='h', y=-0.25)))
+            if not vazio(p, f'Sem preços de {row.ticker} nesta rodada.'):
+                ok = p[(p.volume > 0) & ~p.date.isin(rem)]; bad = p[p.date.isin(rem)]
+                fp = go.Figure(); fp.add_scatter(x=ok.date, y=ok.close, name='close (pregões válidos)', line=dict(color=C_ESC))
+                if len(bad): fp.add_scatter(x=bad.date, y=bad.close, mode='markers', name='descartados', marker=dict(color=C_VM, size=9, symbol='x'))
+                tv = [float(f'{v:.2g}') for v in np.geomspace(max(p.close.min(), 0.01), max(p.close.max(), 0.02), 6)]  # poucos rótulos nítidos no eixo log
+                fp.update_traces(hovertemplate='%{x|%d/%m/%Y}<br>R$ %{y:,.2f}<extra>%{fullData.name}</extra>')
+                graf(fp.update_layout(title=f'Preço de {row.ticker} (σ_E) — escala log', yaxis=dict(type='log', tickvals=tv, ticktext=['R$ ' + fmt.num(v) for v in tv], title='Preço (R$)'), legend=dict(orientation='h', y=-0.25)))
         # evolução entre as rodadas
         H = carrega_todas(); H = H[(H.cnpj == row.cnpj) & (H.status == 'analisada')]
         fe = go.Figure(); fe.add_scatter(x=H.rodada, y=H.DD, mode='lines+markers', name='DD', line=dict(color=C_AZ))
@@ -492,15 +526,17 @@ with tabs[2]:
 with tabs[3]:
     n = st.slider('Top N', 5, 100, 20, key='topn')
     st.subheader(f'Maiores {metrica}')
-    mostra(FA.sort_values(metrica, ascending=False).head(n)[['empresa', 'ticker', 'setor', 'sigma_V', 'alavancagem_DP_V', DDc, 'PD_RN', 'PD_RW', 'EDF', 'metodo']])
-    if RC is None: st.info('Escolha uma data de comparação na barra lateral para ver as maiores pioras e melhoras.')
-    else:
-        V2 = FA.assign(antes=FA.cnpj.map(RC.set_index('cnpj')[metrica])); V2['variação'] = V2[metrica] - V2.antes; V2 = V2.dropna(subset=['variação'])
-        a, b = st.columns(2)
-        a.subheader('Maiores pioras')
-        with a: mostra(V2.sort_values('variação', ascending=False).head(n)[['empresa', 'ticker', 'antes', metrica, 'variação']])
-        b.subheader('Maiores melhoras')
-        with b: mostra(V2.sort_values('variação').head(n)[['empresa', 'ticker', 'antes', metrica, 'variação']])
+    if not vazio(FA, _motivo_filtro('empresa analisada')):
+        mostra(FA.sort_values(metrica, ascending=False).head(n)[['empresa', 'ticker', 'setor', 'sigma_V', 'alavancagem_DP_V', DDc, 'PD_RN', 'PD_RW', 'EDF', 'metodo']])
+        if RC is None: st.info('Escolha uma data de comparação na barra lateral para ver as maiores pioras e melhoras.')
+        else:
+            V2 = FA.assign(antes=num(FA.cnpj.map(RC.set_index('cnpj')[metrica]))); V2['variação'] = num(V2[metrica]) - V2.antes; V2 = V2.dropna(subset=['variação'])
+            if not vazio(V2, 'Nenhuma das empresas filtradas tem valor na data de comparação.'):
+                a, b = st.columns(2)
+                a.subheader('Maiores pioras')
+                with a: mostra(V2.sort_values('variação', ascending=False).head(n)[['empresa', 'ticker', 'antes', metrica, 'variação']])
+                b.subheader('Maiores melhoras')
+                with b: mostra(V2.sort_values('variação').head(n)[['empresa', 'ticker', 'antes', metrica, 'variação']])
 
 # ---------------------------------------------------------------- 5. consistência
 with tabs[4]:
@@ -512,9 +548,10 @@ with tabs[4]:
     cartoes([('AUC PD_RN', fmt.num(a1), fmt.exato(a1, 'num')), ('AUC PD_RW', fmt.num(a2), fmt.exato(a2, 'num'))])
     fh = px.histogram(g, x=metrica, color='grupo', barmode='overlay', opacity=0.6, nbins=40, color_discrete_map={'RJ/estresse conhecido': C_VM, 'demais': C_AZ}, title=f'{metrica}: conhecidos × demais')
     graf(fh.update_xaxes(title=f'{metrica} (%)', **PCT2).update_yaxes(title='Empresas'))
-    K = R[R.caso_conhecido].copy(); K['percentil'] = K[metrica].map(lambda p: (A[metrica] <= p).mean() if pd.notna(p) else np.nan)
+    K = R[R.caso_conhecido].copy(); K['percentil'] = num(K[metrica].map(lambda p: (A[metrica] <= p).mean() if pd.notna(p) else np.nan))
     st.subheader('Casos conhecidos')
-    mostra(K.sort_values(metrica, ascending=False)[['empresa', 'ticker', 'status', 'motivo_exclusao', 'DD', 'PD_RN', 'PD_RW', 'percentil', 'flags']])
+    if not vazio(K, 'Nenhum caso conhecido nesta rodada.'):
+        mostra(K.sort_values(metrica, ascending=False)[['empresa', 'ticker', 'status', 'motivo_exclusao', 'DD', 'PD_RN', 'PD_RW', 'percentil', 'flags']])
 
     # ------------------------------------------------------------ calibragem DD→EDF (src/edf.py; painel trimestral em saida/historico/kmv_painel.parquet)
     st.subheader('Calibragem DD→EDF')
@@ -607,12 +644,13 @@ with tabs[5]:
     st.subheader('Tratamento de preços')
     if TR is None or TR.empty: st.info('Sem tratamentos nesta rodada.')
     else:
-        TR = TR.copy(); TR['PD_RN antes (ref)'] = TR.cnpj.map(ref_pd()); TR['PD_RN depois'] = TR.cnpj.map(R.set_index('cnpj').PD_RN)
+        TR = TR.copy(); TR['PD_RN antes (ref)'] = num(TR.cnpj.map(ref_pd())); TR['PD_RN depois'] = num(TR.cnpj.map(R.set_index('cnpj').PD_RN))
         mostra(TR.drop(columns=[c for c in ('cnpj', 'datas_pass1', 'datas_pass2', 'datas_close_baixo') if c in TR]), rotulos={'PD_RN antes (ref)': 'PD_RN antes (%)', 'PD_RN depois': 'PD_RN depois (%)'})
     st.subheader('Exclusões')
     X = R[R.status != 'analisada']
-    st.dataframe(X.motivo_exclusao.value_counts().rename_axis('Motivo').reset_index(name='Empresas'), hide_index=True)
-    st.dataframe(X[['empresa', 'cnpj', 'setor', 'tickers_fca', 'motivo_exclusao', 'edf_congelada', 'flags', 'situacao_cvm', 'situacao_emissor']], hide_index=True, width='stretch')
+    if not vazio(X, 'Nenhuma empresa excluída nesta rodada.'):
+        st.dataframe(X.motivo_exclusao.value_counts().rename_axis('Motivo').reset_index(name='Empresas'), hide_index=True)
+        st.dataframe(X[['empresa', 'cnpj', 'setor', 'tickers_fca', 'motivo_exclusao', 'edf_congelada', 'flags', 'situacao_cvm', 'situacao_emissor']], hide_index=True, width='stretch')
 
 # ---------------------------------------------------------------- 7. eventos de crédito
 @st.cache_data
@@ -641,15 +679,14 @@ with tabs[6]:
         per = c3.date_input('Período', (dmin, dmax), min_value=dmin, max_value=dmax, key='ev_per')
         so_def = st.checkbox('Só eventos de default (abertura do episódio; sem continuações nem terceiros)', key='ev_def')
         m = pd.Series(True, index=EV.index)
-        if tp: m &= EV.tipos.map(lambda x: any(t in tp for t in x.split('|')))
+        if tp: m &= EV.tipos.map(lambda x: any(t in tp for t in x.split('|'))).astype(bool)
         if emp:
-            b = emp.strip().lower(); m &= EV.empresa.fillna('').str.lower().str.contains(b, regex=False) | EV.cnpj.str.contains(re.sub(r'\D', '', b) or '@@', regex=False)
+            b = sem_acento(emp.strip()); m &= contem(EV.empresa, b) | EV.cnpj.fillna('').astype(str).str.contains(re.sub(r'\D', '', b) or '@@', regex=False)
         if isinstance(per, tuple) and len(per) == 2: m &= (EV.data >= pd.Timestamp(per[0])) & (EV.data <= pd.Timestamp(per[1]))
         if so_def: m &= EV.situacao == 'default'
         V = EV[m].copy()
         cartoes([('Documentos', f'{len(V)}', ''), ('Empresas', f'{V.cnpj.nunique()}', ''), ('Defaults', f'{int((V.situacao == "default").sum())}', '')])
-        if V.empty: st.warning('Nenhum evento com os filtros atuais.')
-        else:
+        if not vazio(V, 'Nenhum evento com os filtros atuais (tipo, empresa, período ou «só defaults»).'):
             V1 = V.assign(tipo=V.tipos.str.split('|')).explode('tipo')
             ft = px.scatter(V1, x='data', y='empresa', color='tipo', hover_data={'assunto': True, 'data': '|%d/%m/%Y'}, title='Linha do tempo dos eventos')
             graf(ft.update_traces(marker=dict(size=8)).update_layout(height=max(350, 18 * V1.empresa.nunique() + 150), yaxis_title='', xaxis_title='Data de entrega', legend=dict(orientation='h', y=-0.15)))
@@ -658,6 +695,7 @@ with tabs[6]:
             st.subheader('DD e PD atuais das empresas com evento')
             U = V.sort_values('data').groupby('cnpj').agg(empresa=('empresa', 'last'), eventos=('data', 'size'), ultimo_evento=('data', 'max'), tipos=('tipos', lambda x: ', '.join(sorted({t for y in x for t in y.split('|')})))).reset_index()
             for c_ in ('DD', 'PD_RN', 'PD_RW', 'ticker', 'status'): U[c_] = U.cnpj.map(R.drop_duplicates('cnpj').set_index('cnpj')[c_])
+            for c_ in ('DD', 'PD_RN', 'PD_RW'): U[c_] = num(U[c_])
             U['ultimo_evento'] = U.ultimo_evento.dt.strftime('%d/%m/%Y')
             mostra(U.sort_values('PD_RN', ascending=False, na_position='last')[['empresa', 'ticker', 'status', 'eventos', 'ultimo_evento', 'tipos', 'DD', 'PD_RN', 'PD_RW']],
                    rotulos={'eventos': 'Documentos', 'ultimo_evento': 'Último evento', 'tipos': 'Tipos'})
@@ -683,7 +721,8 @@ with tabs[7]:
         if esc_s: T = T[T.setor.isin(esc_s)]
         T = T.rename(columns={f'zona_{esc_k}': 'zona'}).sort_values(esc_k)
         cartoes([('Companhias', f'{len(T)}', ''), ('Com PD do KMV', f'{int(T.PD_RN.notna().sum())}', '')])
-        mostra(T[[c for c in ('ticker', 'setor', 'data_balanco', esc_k, 'zona', 'DD', 'PD_RN', 'PD_RW') if c in T]], rotulos={'zona': 'Zona', 'data_balanco': 'Data do balanço', esc_k: NOMES_ESCORES[esc_k]}, height=360)
+        if not vazio(T, 'Nenhuma companhia com o escore, a zona e o setor escolhidos.'):
+            mostra(T[[c for c in ('ticker', 'setor', 'data_balanco', esc_k, 'zona', 'DD', 'PD_RN', 'PD_RW') if c in T]], rotulos={'zona': 'Zona', 'data_balanco': 'Data do balanço', esc_k: NOMES_ESCORES[esc_k]}, height=360)
         mzk = MZ[MZ.escore == esc_k]
         dv = st.selectbox('Divergências', ['(nenhuma)', 'Todas', 'Mercado vê risco que o balanço não mostra', 'Balanço em distress que o mercado não vê'], key='esc_diverg',
                       help='Z″-EM seguro ou cinzento com PD_RN > 20%; ou Z″-EM em distress com PD_RN < 1%.')
@@ -691,9 +730,10 @@ with tabs[7]:
             DVS = edf_mod.divergencias(EM[EM.financeira == False].merge(R[R.status == 'analisada'][['cnpj', 'empresa', 'EDF', 'EDF_DD_Z', 'flags', 'pct_pregoes', 'ilíquido']], on='cnpj', how='left'))
             if dv != 'Todas': DVS = DVS[DVS.divergencia.str.lower() == dv.lower()]
             DVS = DVS.assign(liquidez=np.where(DVS['ilíquido'].fillna(False).astype(bool), 'ilíquido', 'líquido')).sort_values('PD_RN', ascending=False)
-            st.caption(f'{len(DVS)} companhias na divergência (Z″-EM do balanço de {d_esc}). Em "balanço em distress que o mercado não vê", setor de utilidade pública/energia e balanço atípico (|Z″-EM| > 20) indicam provável viés do escore e não risco ignorado pelo mercado.')
-            mostra(DVS[['empresa', 'ticker', 'setor', 'divergencia', 'altman_zem', 'zona_altman_zem', 'DD', 'PD_RN', 'EDF', 'liquidez', 'vies_escore', 'pct_pregoes', 'flags']],
-                   rotulos={'divergencia': 'Divergência', 'altman_zem': 'Z″-EM', 'zona_altman_zem': 'Zona do Z″-EM', 'liquidez': 'Liquidez', 'vies_escore': 'Provável viés do escore', 'pct_pregoes': '% pregões', 'flags': 'Flags'}, height=340)
+            if not vazio(DVS, 'Nenhuma companhia nessa divergência com os filtros atuais.'):
+                st.caption(f'{len(DVS)} companhias na divergência (Z″-EM do balanço de {d_esc}). Em "balanço em distress que o mercado não vê", setor de utilidade pública/energia e balanço atípico (|Z″-EM| > 20) indicam provável viés do escore e não risco ignorado pelo mercado.')
+                mostra(DVS[['empresa', 'ticker', 'setor', 'divergencia', 'altman_zem', 'zona_altman_zem', 'DD', 'PD_RN', 'EDF', 'liquidez', 'vies_escore', 'pct_pregoes', 'flags']],
+                       rotulos={'divergencia': 'Divergência', 'altman_zem': 'Z″-EM', 'zona_altman_zem': 'Zona do Z″-EM', 'liquidez': 'Liquidez', 'vies_escore': 'Provável viés do escore', 'pct_pregoes': '% pregões', 'flags': 'Flags'}, height=340)
         if esc_k != 'z_estab':
             st.subheader('Concordância: zona do escore × faixa de PD_RN (corte atual)')
             conc = mzk[mzk.tipo_matriz == 'b_concordancia']; faixas = [f for _, _, f in mz.FAIXAS_PD]
@@ -786,9 +826,10 @@ with tabs[8]:
         G_ = G_.join(n_, on='cnpj')
         if so_deb: G_ = G_[G_.papeis.notna()]
         G_ = G_.sort_values('gap_pq_bps')
-        st.dataframe(pd.DataFrame({'Ticker': G_.ticker, 'Empresa': G_.empresa, 'Rating': G_.grau, 'Suporte': G_.suporte, 'PD P': G_.cpd_p_efetiva.map(fmt.pct), 'PD implícita': G_.cpd_q.map(fmt.pct),
-                                   'Gap Q − P (bps)': G_.gap_pq_bps, 'Papéis': G_.papeis, 'Resíduo médio (bps)': G_.residuo})
-                     .style.format({'Gap Q − P (bps)': '{:+.0f}', 'Papéis': '{:.0f}', 'Resíduo médio (bps)': '{:+.0f}'}, decimal=',', thousands='.', na_rep=''), hide_index=True, width='stretch')
+        if not vazio(G_, 'Nenhum emissor com o prazo, o setor, o rating e o suporte escolhidos.'):
+            st.dataframe(pd.DataFrame({'Ticker': G_.ticker, 'Empresa': G_.empresa, 'Rating': G_.grau, 'Suporte': G_.suporte, 'PD P': G_.cpd_p_efetiva.map(fmt.pct), 'PD implícita': G_.cpd_q.map(fmt.pct),
+                                       'Gap Q − P (bps)': G_.gap_pq_bps, 'Papéis': G_.papeis, 'Resíduo médio (bps)': G_.residuo})
+                         .style.format({'Gap Q − P (bps)': '{:+.0f}', 'Papéis': '{:.0f}', 'Resíduo médio (bps)': '{:+.0f}'}, decimal=',', thousands='.', na_rep=''), hide_index=True, width='stretch')
         st.markdown('**Rico e barato** (resíduo = spread de mercado − spread do modelo; positivo = barato)')
         T_ = DB[DB.residuo_bps.notna()]
         f_ = st.columns(5)
@@ -799,9 +840,10 @@ with tabs[8]:
             if sel: T_ = T_[T_[col].isin(sel)]
         if inc_ != 'incluir': T_ = T_[T_.incentivada == (inc_ == 'somente')]
         T_ = T_.sort_values('residuo_bps', ascending=False)
-        st.dataframe(pd.DataFrame({'Papel': T_.papel, 'Ticker': T_.ticker, 'Rating': T_.grau, 'Espécie': T_.especie, 'Indexador': T_.indexador, 'Duration (anos)': T_.duration_anos,
-                                   'Mercado (bps)': T_.spread_mercado_bps, 'ℓ (bps)': T_.l_bps, 'Crédito (bps)': T_.credito_bps, 'Modelo (bps)': T_.spread_modelo_bps, 'Resíduo (bps)': T_.residuo_bps, 'Observação': T_['flags'].fillna('')})
-                     .style.format({'Duration (anos)': '{:.2f}', 'Mercado (bps)': '{:.0f}', 'ℓ (bps)': '{:.0f}', 'Crédito (bps)': '{:.0f}', 'Modelo (bps)': '{:.0f}', 'Resíduo (bps)': '{:+.0f}'}, decimal=',', thousands='.'), hide_index=True, width='stretch')
+        if not vazio(T_, 'Nenhum papel com os filtros de rico e barato.'):
+            st.dataframe(pd.DataFrame({'Papel': T_.papel, 'Ticker': T_.ticker, 'Rating': T_.grau, 'Espécie': T_.especie, 'Indexador': T_.indexador, 'Duration (anos)': T_.duration_anos,
+                                       'Mercado (bps)': T_.spread_mercado_bps, 'ℓ (bps)': T_.l_bps, 'Crédito (bps)': T_.credito_bps, 'Modelo (bps)': T_.spread_modelo_bps, 'Resíduo (bps)': T_.residuo_bps, 'Observação': T_['flags'].fillna('')})
+                         .style.format({'Duration (anos)': '{:.2f}', 'Mercado (bps)': '{:.0f}', 'ℓ (bps)': '{:.0f}', 'Crédito (bps)': '{:.0f}', 'Modelo (bps)': '{:.0f}', 'Resíduo (bps)': '{:+.0f}'}, decimal=',', thousands='.'), hide_index=True, width='stretch')
 
 # ---------------------------------------------------------------- 10. instrumentos (carteira consolidada de run_aplicacoes.py)
 with tabs[9]:
@@ -820,38 +862,38 @@ with tabs[9]:
         V = I
         for col, sel in (('tipo', tp), ('livro', lv), ('emissor', em), ('grau', gr)):
             if sel: V = V[V[col].isin(sel)]
-        cartoes([('Instrumentos', f'{len(V)}', ''), ('Valor de modelo', fmt.brl(V.valor_modelo.sum()), ''), ('ECL ponderada', fmt.brl(V.ecl.sum()), ''), ('CS01', fmt.brl(V.cs01.sum()), ''), ('JTD', fmt.brl(V.jtd.sum()), '')], por_linha=5)
-        cols = {'id': 'Instrumento', 'tipo': 'Tipo', 'livro': 'Livro', 'emissor': 'Emissor', 'grau': 'Rating', 'indexador': 'Indexador', 'duration': 'Duration', 'pu_mercado': 'PU ANBIMA', 'pu_modelo': 'Preço modelo',
-                'valor_modelo': 'Valor modelo', 'pd1_p': 'PD P', 'pd1_implicita': 'PD implícita', 'lgd': 'LGD', 'ead': 'EAD', 'estagio': 'Estágio', 'ecl': 'ECL', 'cs01': 'CS01', 'jtd': 'JTD', 'flags': 'Flags', 'fontes_contingencia': 'Fontes em contingência'}
-        fm = {'Duration': '{:.2f}', 'PU ANBIMA': '{:,.2f}', 'Preço modelo': '{:,.2f}', 'Valor modelo': '{:,.0f}', 'PD P': '{:.2%}', 'PD implícita': '{:.2%}', 'LGD': '{:.0%}', 'EAD': '{:,.0f}', 'Estágio': '{:.0f}',
-              'ECL': '{:,.0f}', 'CS01': '{:,.0f}', 'JTD': '{:,.0f}'}
-        D_ = V[list(cols)].rename(columns=cols)      # texto pt-BR com '–' onde não há modelo (emissor sem KMV): o st.dataframe mostraria 'None'
-        for c_n, f_ in fm.items(): D_[c_n] = D_[c_n].map(lambda v, f_=f_: '–' if pd.isna(v) else f_.format(v).replace(',', '§').replace('.', ',').replace('§', '.'))
-        st.dataframe(D_.astype(object).where(D_.notna(), '–'), hide_index=True, width='stretch', height=360)
-        st.markdown('**Precificação papel a papel**')
-        P = V[V.pu_modelo.notna()]
-        if len(P):
-            sel = st.selectbox('Instrumento', list(P.id), format_func=lambda k: f'{k} · {P.emissor[P.id == k].iloc[0]}', key='in_papel')
-            x = P[P.id == sel].iloc[0]
-            cartoes([('Preço de modelo', fmt.num(x.pu_modelo), ''), ('PU ANBIMA', fmt.num(x.pu_mercado), ''), ('PU do fluxo na taxa ANBIMA', fmt.num(x.pu_taxa_mercado), ''), ('Preço sem risco', fmt.num(x.pu_livre_risco), '')])
-            c1, c2 = st.columns(2)
-            with c1:
-                dec = pd.DataFrame({'Parcela': ['ℓ (não crédito)', 'Crédito (PD implícita)', 'Spread de modelo', 'Spread de mercado', 'Resíduo'],
-                                    'bps': [x.l_bps, x.credito_bps, x.spread_modelo_bps, x.spread_mercado_bps, x.residuo_bps]})
-                st.dataframe(dec.style.format({'bps': '{:.0f}'}, na_rep='–'), hide_index=True, width='stretch')
-            with c2:
-                fx = FL[FL.id == sel]
-                f_ = go.Figure(); f_.add_bar(x=fx.data, y=fx.juros, name='juros'); f_.add_bar(x=fx.data, y=fx.amortizacao, name='amortização')
-                graf(f_.update_layout(title='Fluxo por unidade', barmode='stack', legend=dict(orientation='h', y=-0.25)))
-            st.dataframe(FL[FL.id == sel].drop(columns='id').style.format({'data': lambda d: f'{d:%d/%m/%Y}', 't': '{:.3f}', 'saldo_antes': '{:,.2f}', 'juros': '{:,.2f}', 'amortizacao': '{:,.2f}', 'total': '{:,.2f}',
-                          'df_modelo': '{:.4f}', 'vp_modelo': '{:,.2f}', 'df_livre_risco': '{:.4f}'}, decimal=',', thousands='.'), hide_index=True, width='stretch', height=240)
-        st.markdown('**ECL por estágio e cenário** (banking book, R\\$)')
-        B = V[V.ecl.notna()]
-        if len(B):
-            g = B.groupby(['tipo', 'estagio'])[['ead', 'ecl_base', 'ecl_otimista', 'ecl_adverso', 'ecl']].sum().reset_index()
-            st.dataframe(g.rename(columns={'tipo': 'Tipo', 'estagio': 'Estágio', 'ead': 'EAD', 'ecl_base': 'Base', 'ecl_otimista': 'Otimista', 'ecl_adverso': 'Adverso', 'ecl': 'Ponderada'})
-                         .style.format({c: '{:,.0f}' for c in ('EAD', 'Base', 'Otimista', 'Adverso', 'Ponderada')} | {'Estágio': '{:.0f}'}, decimal=',', thousands='.'), hide_index=True, width='stretch')
-
+        if not vazio(V, 'Nenhum instrumento com os filtros de tipo, livro, emissor e rating.'):
+            cartoes([('Instrumentos', f'{len(V)}', ''), ('Valor de modelo', fmt.brl(V.valor_modelo.sum()), ''), ('ECL ponderada', fmt.brl(V.ecl.sum()), ''), ('CS01', fmt.brl(V.cs01.sum()), ''), ('JTD', fmt.brl(V.jtd.sum()), '')], por_linha=5)
+            cols = {'id': 'Instrumento', 'tipo': 'Tipo', 'livro': 'Livro', 'emissor': 'Emissor', 'grau': 'Rating', 'indexador': 'Indexador', 'duration': 'Duration', 'pu_mercado': 'PU ANBIMA', 'pu_modelo': 'Preço modelo',
+                    'valor_modelo': 'Valor modelo', 'pd1_p': 'PD P', 'pd1_implicita': 'PD implícita', 'lgd': 'LGD', 'ead': 'EAD', 'estagio': 'Estágio', 'ecl': 'ECL', 'cs01': 'CS01', 'jtd': 'JTD', 'flags': 'Flags', 'fontes_contingencia': 'Fontes em contingência'}
+            fm = {'Duration': '{:.2f}', 'PU ANBIMA': '{:,.2f}', 'Preço modelo': '{:,.2f}', 'Valor modelo': '{:,.0f}', 'PD P': '{:.2%}', 'PD implícita': '{:.2%}', 'LGD': '{:.0%}', 'EAD': '{:,.0f}', 'Estágio': '{:.0f}',
+                  'ECL': '{:,.0f}', 'CS01': '{:,.0f}', 'JTD': '{:,.0f}'}
+            D_ = V[list(cols)].rename(columns=cols)      # texto pt-BR com '–' onde não há modelo (emissor sem KMV): o st.dataframe mostraria 'None'
+            for c_n, f_ in fm.items(): D_[c_n] = D_[c_n].map(lambda v, f_=f_: '–' if pd.isna(v) else f_.format(v).replace(',', '§').replace('.', ',').replace('§', '.'))
+            st.dataframe(D_.astype(object).where(D_.notna(), '–'), hide_index=True, width='stretch', height=360)
+            st.markdown('**Precificação papel a papel**')
+            P = V[V.pu_modelo.notna()]
+            if not vazio(P, 'Nenhum instrumento filtrado tem preço de modelo.'):
+                sel = st.selectbox('Instrumento', list(P.id), format_func=lambda k: f'{k} · {P.emissor[P.id == k].iloc[0]}', key='in_papel')
+                x = P[P.id == sel].iloc[0]
+                cartoes([('Preço de modelo', fmt.num(x.pu_modelo), ''), ('PU ANBIMA', fmt.num(x.pu_mercado), ''), ('PU do fluxo na taxa ANBIMA', fmt.num(x.pu_taxa_mercado), ''), ('Preço sem risco', fmt.num(x.pu_livre_risco), '')])
+                c1, c2 = st.columns(2)
+                with c1:
+                    dec = pd.DataFrame({'Parcela': ['ℓ (não crédito)', 'Crédito (PD implícita)', 'Spread de modelo', 'Spread de mercado', 'Resíduo'],
+                                        'bps': [x.l_bps, x.credito_bps, x.spread_modelo_bps, x.spread_mercado_bps, x.residuo_bps]})
+                    st.dataframe(dec.style.format({'bps': '{:.0f}'}, na_rep='–'), hide_index=True, width='stretch')
+                with c2:
+                    fx = FL[FL.id == sel]
+                    f_ = go.Figure(); f_.add_bar(x=fx.data, y=fx.juros, name='juros'); f_.add_bar(x=fx.data, y=fx.amortizacao, name='amortização')
+                    graf(f_.update_layout(title='Fluxo por unidade', barmode='stack', legend=dict(orientation='h', y=-0.25)))
+                st.dataframe(FL[FL.id == sel].drop(columns='id').style.format({'data': lambda d: f'{d:%d/%m/%Y}', 't': '{:.3f}', 'saldo_antes': '{:,.2f}', 'juros': '{:,.2f}', 'amortizacao': '{:,.2f}', 'total': '{:,.2f}',
+                              'df_modelo': '{:.4f}', 'vp_modelo': '{:,.2f}', 'df_livre_risco': '{:.4f}'}, decimal=',', thousands='.'), hide_index=True, width='stretch', height=240)
+            st.markdown('**ECL por estágio e cenário** (banking book, R\\$)')
+            B = V[V.ecl.notna()]
+            if not vazio(B, 'Nenhum instrumento filtrado está no banking book (sem ECL).'):
+                g = B.groupby(['tipo', 'estagio'])[['ead', 'ecl_base', 'ecl_otimista', 'ecl_adverso', 'ecl']].sum().reset_index()
+                st.dataframe(g.rename(columns={'tipo': 'Tipo', 'estagio': 'Estágio', 'ead': 'EAD', 'ecl_base': 'Base', 'ecl_otimista': 'Otimista', 'ecl_adverso': 'Adverso', 'ecl': 'Ponderada'})
+                             .style.format({c: '{:,.0f}' for c in ('EAD', 'Base', 'Otimista', 'Adverso', 'Ponderada')} | {'Estágio': '{:.0f}'}, decimal=',', thousands='.'), hide_index=True, width='stretch')
     calculadora_marcacao()
 
 # ---------------------------------------------------------------- 11. consistência de preços (mercados líquidos; run_aplicacoes.py)
@@ -884,13 +926,16 @@ with tabs[10]:
                           'acima_10bp': 'Acima de 10 bp', 'vna_do_par': 'VNA do PU par', 'semaforo': ''}), ['Mediana (bp)', 'P90 (bp)', '% até 1 bp', '% até 3 bp', '% até 10 bp']), hide_index=True, width='stretch')
         RD = le('consistencia_debentures'); fora = RD[RD.causa.fillna('').ne('') | RD.evento.fillna('').ne('')]
         st.markdown('**Papéis fora da meta ou acima de 10 bp**')
-        st.dataframe(num3(fora[['papel', 'indexador', 'erro_bp', 'erro_par_bp', 'vna_fonte', 'evento', 'causa']].rename(columns={'papel': 'Papel', 'indexador': 'Indexador', 'erro_bp': 'Erro (bp)',
-                          'erro_par_bp': 'Erro do PU par (bp)', 'vna_fonte': 'VNA', 'evento': 'Evento', 'causa': 'Causa'}), ['Erro (bp)', 'Erro do PU par (bp)']), hide_index=True, width='stretch', height=260)
+        if not vazio(fora, 'Nenhum papel fora da meta nesta data-base.'):
+            st.dataframe(num3(fora[['papel', 'indexador', 'erro_bp', 'erro_par_bp', 'vna_fonte', 'evento', 'causa']].rename(columns={'papel': 'Papel', 'indexador': 'Indexador', 'erro_bp': 'Erro (bp)',
+                              'erro_par_bp': 'Erro do PU par (bp)', 'vna_fonte': 'VNA', 'evento': 'Evento', 'causa': 'Causa'}), ['Erro (bp)', 'Erro do PU par (bp)']), hide_index=True, width='stretch', height=260)
         st.markdown('**Backtest de marcação fora da amostra** (erro em bps de spread contra a ANBIMA)')
         BR = le('backtest_resumo'); c_ = st.columns(2)
         corte = c_[0].selectbox('Corte', list(BR.corte.unique()), key='bt_corte'); am = c_[1].selectbox('Amostra', list(BR.amostra.unique()), key='bt_amostra')
-        st.dataframe(num3(BR[(BR.corte == corte) & (BR.amostra == am)].drop(columns=['corte', 'amostra']).rename(columns={'faixa': 'Faixa', 'metodo': 'Método', 'n': 'Papéis', 'cobertura_pct': 'Cobertura (%)',
-                          'mediana_abs_bp': 'Mediana |erro|', 'p90_abs_bp': 'P90 |erro|', 'vies_mediano_bp': 'Viés mediano'}), ['Cobertura (%)', 'Mediana |erro|', 'P90 |erro|', 'Viés mediano']), hide_index=True, width='stretch')
+        br_ = BR[(BR.corte == corte) & (BR.amostra == am)]
+        if not vazio(br_, 'Sem backtest para esse corte e essa amostra.'):
+            st.dataframe(num3(br_.drop(columns=['corte', 'amostra']).rename(columns={'faixa': 'Faixa', 'metodo': 'Método', 'n': 'Papéis', 'cobertura_pct': 'Cobertura (%)',
+                              'mediana_abs_bp': 'Mediana |erro|', 'p90_abs_bp': 'P90 |erro|', 'vies_mediano_bp': 'Viés mediano'}), ['Cobertura (%)', 'Mediana |erro|', 'P90 |erro|', 'Viés mediano']), hide_index=True, width='stretch')
         st.markdown('**Explicação de P&L (PLA): só risco nos dois lados**')
         PL = le('pla_resumo'); pla_ = le('pla')
         if PL is None or pla_ is None or 'metodo' not in PL: st.info('Ainda não há PLA. Rode `python run_aplicacoes.py`.')
@@ -903,16 +948,19 @@ with tabs[10]:
             am = c_[2].selectbox('Pares', ['todos os pares', 'sem empates'], key='pla_amostra')
             V_ = PL[(PL.corte == corte) & (PL.metodo == met) & (PL.amostra == am)].drop(columns=['corte', 'metodo', 'amostra'])
             V_ = V_.assign(zona=V_.zona.fillna('').map(lambda z: f'{icone.get(z, "")} {z}'.strip()))
-            st.dataframe(num3(V_.rename(columns={'nivel': 'Nível', 'grupo': 'Grupo', 'empates_pct': 'Empates (%)', 'spearman': 'Spearman', 'ks': 'KS', 'zona': 'Zona',
-                              'mediana_abs_residuo_bp': 'Resíduo mediano (bp do PU)'}), ['Empates (%)', 'Spearman', 'KS', 'Resíduo mediano (bp do PU)']), hide_index=True, width='stretch')
+            if not vazio(V_, 'Sem PLA para esse corte, método e amostra.'):
+                st.dataframe(num3(V_.rename(columns={'nivel': 'Nível', 'grupo': 'Grupo', 'empates_pct': 'Empates (%)', 'spearman': 'Spearman', 'ks': 'KS', 'zona': 'Zona',
+                                  'mediana_abs_residuo_bp': 'Resíduo mediano (bp do PU)'}), ['Empates (%)', 'Spearman', 'KS', 'Resíduo mediano (bp do PU)']), hide_index=True, width='stretch')
         BH = le('backtest_hierarquia_resumo')
         if BH is not None:
             st.markdown('**Backtest da hierarquia de marcação** (a partir do critério 3; erro em bps de spread)')
             c_ = st.columns(3)
             cl = c_[0].selectbox('Tratamento', list(BH.classe.unique()), index=list(BH.classe.unique()).index('tributado'), key='bh_classe')
             co = c_[1].selectbox('Corte', list(BH.corte.unique()), key='bh_corte'); am = c_[2].selectbox('Amostra', list(BH.amostra.unique()), key='bh_amostra')
-            st.dataframe(num3(BH[(BH.classe == cl) & (BH.corte == co) & (BH.amostra == am)].drop(columns=['classe', 'corte', 'amostra']).rename(columns={'faixa': 'Faixa', 'metodo': 'Método', 'n': 'Papéis',
-                              'mediana_abs_bp': 'Mediana |erro|', 'p90_abs_bp': 'P90 |erro|'}), ['Mediana |erro|', 'P90 |erro|']), hide_index=True, width='stretch')
+            bh_ = BH[(BH.classe == cl) & (BH.corte == co) & (BH.amostra == am)]
+            if not vazio(bh_, 'Sem backtest da hierarquia para essa combinação.'):
+                st.dataframe(num3(bh_.drop(columns=['classe', 'corte', 'amostra']).rename(columns={'faixa': 'Faixa', 'metodo': 'Método', 'n': 'Papéis',
+                                  'mediana_abs_bp': 'Mediana |erro|', 'p90_abs_bp': 'P90 |erro|'}), ['Mediana |erro|', 'P90 |erro|']), hide_index=True, width='stretch')
 
 # ---------------------------------------------------------------- 12. provisão corporate (CMN 4.966 / IFRS 9; src/provisao/)
 @st.cache_resource(show_spinner=False)
@@ -986,8 +1034,9 @@ with tabs[11]:
                            'prazo_meses', 'provisao', 'cobertura', 'meses_inadimplencia', 'piso_pct', 'piso_aplicado', 'suporte_grupo', 'sem_identificacao', 'pd_ultimo_recurso', 'alertas']
                 est_f = st.multiselect('Filtrar estágio', [1, 2, 3], default=[1, 2, 3], key='prov_est')
                 T_ = R[R.estagio.isin(est_f)][cols_op]
-                st.dataframe(T_.style.format({'ead': '{:,.0f}', 'provisao': '{:,.0f}', 'pd_usada': '{:.2%}', 'pd_alternativa': '{:.2%}', 'pd_originacao': '{:.2%}', 'pd_atual_sicr': '{:.2%}', 'lgd': '{:.1%}', 'cobertura': '{:.2%}', 'piso_pct': '{:.1%}',
-                                                'meses_inadimplencia': '{:.0f}', 'estagio_atual': '{:.0f}'}, decimal=',', thousands='.', na_rep='–'), hide_index=True, width='stretch', height=360)
+                if not vazio(T_, 'Nenhuma operação nos estágios escolhidos.'):
+                    st.dataframe(T_.style.format({'ead': '{:,.0f}', 'provisao': '{:,.0f}', 'pd_usada': '{:.2%}', 'pd_alternativa': '{:.2%}', 'pd_originacao': '{:.2%}', 'pd_atual_sicr': '{:.2%}', 'lgd': '{:.1%}', 'cobertura': '{:.2%}', 'piso_pct': '{:.1%}',
+                                                    'meses_inadimplencia': '{:.0f}', 'estagio_atual': '{:.0f}'}, decimal=',', thousands='.', na_rep='–'), hide_index=True, width='stretch', height=360)
                 with st.expander('Diagnóstico do estágio 2: lifetime × 12 meses'):
                     DG = prov_ecl.diagnostico_estagio2(R)
                     st.caption('A razão fica em 1 quando o prazo é curto ou a amortização é rápida: o 12m não desconta nem amortiza, e o lifetime nunca fica abaixo dele.')
@@ -1033,9 +1082,10 @@ with tabs[11]:
                 ordem = c1_.selectbox('Ordenar por', ['EDF', 'Piora na semana'], key='prov_fora_ordem')
                 c2_.caption(f'{len(FC)} companhias; {int((FC.variacao_semana_pp > 0).sum())} com EDF maior que na rodada de ' + (f'{datetime.datetime.strptime(X_["data_ant"], "%Y-%m-%d"):%d/%m/%Y}.' if X_['data_ant'] else '(sem rodada anterior).'))
                 if ordem == 'Piora na semana': FC = FC.sort_values(['variacao_semana_pp', 'edf'], ascending=False)
-                st.dataframe(FC[['empresa', 'setor', 'edf', 'edf_semana_anterior', 'variacao_semana_pp', 'controladora_de_tomador']].rename(columns={'empresa': 'Empresa', 'setor': 'Setor', 'edf': 'EDF 12m',
-                             'edf_semana_anterior': 'EDF uma semana antes', 'variacao_semana_pp': 'Variação (p.p.)', 'controladora_de_tomador': 'Controladora de tomador'}).style.format(
-                    {'EDF 12m': '{:.2%}', 'EDF uma semana antes': '{:.2%}', 'Variação (p.p.)': '{:+.2f}'}, decimal=',', thousands='.', na_rep='–'), hide_index=True, width='stretch', height=320)
+                if not vazio(FC, 'Todas as companhias do KMV são tomadoras na base.'):
+                    st.dataframe(FC[['empresa', 'setor', 'edf', 'edf_semana_anterior', 'variacao_semana_pp', 'controladora_de_tomador']].rename(columns={'empresa': 'Empresa', 'setor': 'Setor', 'edf': 'EDF 12m',
+                                 'edf_semana_anterior': 'EDF uma semana antes', 'variacao_semana_pp': 'Variação (p.p.)', 'controladora_de_tomador': 'Controladora de tomador'}).style.format(
+                        {'EDF 12m': '{:.2%}', 'EDF uma semana antes': '{:.2%}', 'Variação (p.p.)': '{:+.2f}'}, decimal=',', thousands='.', na_rep='–'), hide_index=True, width='stretch', height=320)
                 if X_['xlsx'] is not None: st.download_button('Baixar o resultado (XLSX)', X_['xlsx'], f'provisao_corporate_{dt_kmv}.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', key='dl_prov_res')
                 else: st.warning(f'Planilha de resultado indisponível ({X_["erro_xlsx"]}).')
 
@@ -1118,9 +1168,8 @@ with tabs[12]:
                 sev_f = f1.multiselect('Severidade', list(al_sinais.SEVERIDADES), default=list(al_sinais.SEVERIDADES[:4]), key='al_sev')
                 sin_f = f2.multiselect('Sinal (vazio mostra todos)', list(al_sinais.CODIGOS), format_func=lambda k: f'{k} {al_sinais.NOMES_SINAIS[k]}', key='al_sinal')
                 V = R[R.severidade.isin(sev_f)]
-                if sin_f: V = V[V.sinais.str.split(';').map(lambda x: bool(set(x) & set(sin_f)))]
-                if len(V) == 0: st.caption('Nenhum alerta com esses filtros.')
-                else:
+                if sin_f: V = V[V.sinais.str.split(';').map(lambda x: bool(set(x) & set(sin_f))).astype(bool)]
+                if not vazio(V, 'Nenhum alerta com a severidade e o sinal escolhidos.'):
                     V = V[ORDEM_AL].replace('', np.nan).rename(columns=ROT_AL)
                     st.dataframe(V.style.format(FMT_AL, decimal=',', thousands='.', na_rep='–'), hide_index=True, width='stretch', height=420,
                                  column_config={'Motivos': st.column_config.TextColumn('Motivos', width='large', help='Selecione a célula para ver o texto completo')})
