@@ -75,15 +75,18 @@ def _tabela(cabecalho, linhas, larguras, direita=(), pequena=False, negrito_ulti
     return T
 
 def _tabela_alertas(A):
-    cab = ['Razão social', 'CNPJ', 'Sinais', 'Rating interno', 'Equiv. interno', 'Rating de mercado', 'PD interna', 'EDF', 'Razão relativa', 'EAD (R$)', 'Motivos']
-    larg = [38, 28, 13, 13, 14, 13, 14, 14, 13, 24]; larg = [x * mm for x in larg]; larg.append(LARGURA_P - sum(larg))
+    cab = ['Razão social', 'CNPJ', 'Sinais', 'Rating interno', 'Equiv. interno', 'Rating de mercado', 'PD interna', 'EDF', 'PD no spread (faixa)', 'Razão relativa', 'EAD (R$)', 'Motivos']
+    larg = [32, 27, 11, 12, 13, 13, 13, 13, 24, 13, 20]; larg = [x * mm for x in larg]; larg.append(LARGURA_P - sum(larg))
     linhas = []
     for r in A.itertuples():
         motivos = '<br/>'.join(escape(m) for m in re.split(r'; (?=S\d |rating sem revisão)', r.motivos))
         nome = escape(str(r.razao_social or fmt.VAZIO)) + (f'<br/><i>{escape(r.flag_mercado)}</i>' if r.flag_mercado else '')
-        linhas.append([Paragraph(nome, MIN), _cnpj(r.cnpj), r.sinais.replace(';', ', '), r.rating_interno, r.rating_equivalente_interno, r.rating_mercado or fmt.VAZIO, _pct(r.pd_interna_12m), _pct(r.edf),
+        sp = fmt.VAZIO
+        if np.isfinite(r.pd_implicita_spread):
+            sp = Paragraph(escape(f'{_pct(r.pd_implicita_spread)} ({_pct(r.pd_implicita_inf)} a {_pct(r.pd_implicita_sup)})') + (f'<br/><i>{escape(r.flags_spread)}</i>' if r.flags_spread else ''), MIN)
+        linhas.append([Paragraph(nome, MIN), _cnpj(r.cnpj), r.sinais.replace(';', ', '), r.rating_interno, r.rating_equivalente_interno, r.rating_mercado or fmt.VAZIO, _pct(r.pd_interna_12m), _pct(r.edf), sp,
                        _razao(r.razao_relativa), _num(r.ead_total), Paragraph(motivos, MIN)])
-    return _tabela(cab, linhas, larg, direita=(6, 7, 8, 9), pequena=True)
+    return _tabela(cab, linhas, larg, direita=(6, 7, 9, 10), pequena=True)
 
 # ------------------------------------------------------------------ figuras
 _RC = {'font.family': 'STIXGeneral', 'mathtext.fontset': 'stix', 'font.size': 9, 'axes.linewidth': .6, 'axes.grid': False, 'figure.facecolor': 'white', 'axes.facecolor': 'white',
@@ -247,7 +250,7 @@ _TEORIA = [
     ('Fundamentos e o Z″-EM',
      'Altman (2005) propõe o Z″-EM para empresas de mercados emergentes, igual a 3,25 + 6,56 X1 + 3,26 X2 + 6,72 X3 + 1,05 X4, em que X1 é o capital de giro sobre o ativo, X2 os lucros retidos sobre o ativo, X3 o resultado operacional sobre o ativo e X4 o patrimônio líquido contábil sobre o passivo. Neste framework, escores abaixo de 4,15 ficam na zona de distress e acima de 5,85 na zona segura. Por vir do balanço, é uma fonte independente do preço das ações.'),
     ('Do spread à probabilidade real de default',
-     'Nos modelos de forma reduzida, o spread de um título com risco de crédito é aproximadamente o produto da intensidade de default neutra ao risco pela perda dado o default (Duffie e Singleton, 1999). A probabilidade assim extraída embute o prêmio pelo risco e costuma superar em muito a frequência histórica (Hull, Predescu e White, 2005). Por isso o sinal S4 desconta do spread o prêmio ℓ, divide o restante pela perda dado o default e converte a probabilidade neutra ao risco Q na probabilidade real P = N((N⁻¹(Q) − α)/β), com α e β da calibragem vigente.'),
+     'Nos modelos de forma reduzida, o spread de um título com risco de crédito é aproximadamente o produto da intensidade de default neutra ao risco pela perda dado o default (Duffie e Singleton, 1999). A probabilidade assim extraída embute o prêmio pelo risco e costuma superar em muito a frequência histórica (Hull, Predescu e White, 2005). Por isso o sinal S4 desconta do spread o prêmio ℓ, divide o restante pela perda dado o default e compara a probabilidade neutra ao risco assim obtida, sem conversão, como um teto da probabilidade real.'),
     ('Aumento significativo do risco de crédito e informação prospectiva',
      'A IFRS 9, na seção 5.5, adota a perda esperada e exige identificar o aumento significativo do risco de crédito desde o reconhecimento inicial (SICR), com informação razoável e sustentável, inclusive prospectiva. Entre os exemplos de informação relevante, o parágrafo B5.5.17 lista indicadores externos de mercado, como spreads de crédito e preços de ações do devedor. No Brasil, a Resolução CMN 4.966/2021 introduziu essa abordagem para as instituições financeiras, e a Resolução BCB 352/2023 detalhou procedimentos. Os sinais deste relatório são informação de mercado que pode apoiar essa avaliação, sem classificar o estágio por si.'),
     ('Comparação com referência externa',

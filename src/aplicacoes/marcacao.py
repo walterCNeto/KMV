@@ -341,8 +341,9 @@ def rj_em_estudo(EV, data, janela=JANELA_DEFAULT):
     return {re.sub(r'\D', '', str(c))[:8]: f'{dt_}: {str(a)[:150]}' for c, dt_, a in zip(x.cnpj, x.data_entrega, x.assunto)}
 
 def iminencia(alvo):
-    """(flag, motivo, fator sugerido) para o papel fora de default: alerta_snd, RJ em estudo no IPE ou EDF >= EDF_IMINENCIA. O fator sugerido é a PD de 12 meses (EDF), só para revisão: não muda o PU."""
-    edf = alvo.get('pd_12m', np.nan); edf = np.nan if edf is None else float(edf); motivos = []
+    """(flag, motivo, fator sugerido) para o papel fora de default: alerta_snd, RJ em estudo no IPE ou EDF >= EDF_IMINENCIA. O fator sugerido é a EDF de 12 meses do emissor (pd_grau, com o suporte de grupo;
+    não a PD implícita no spread, que é a pd_12m da marcação), só para revisão: não muda o PU."""
+    edf = alvo.get('pd_grau', np.nan); edf = np.nan if edf is None else float(edf); motivos = []
     if alvo.get('em_default') == True: return False, '', np.nan
     if alvo.get('alerta_snd') == True: motivos.append('alerta_snd')
     if isinstance(alvo.get('rj_estudo'), str) and alvo['rj_estudo']: motivos.append(f'RJ em estudo no IPE ({alvo["rj_estudo"]})')
@@ -662,7 +663,9 @@ def laudo(x, backtest_1b=None):
     if isinstance(x.get('default_evento'), str) and x['default_evento']: L.append(f'  default (D) por: {x["default_evento"]}')
     if x.get('teto_resgate') == True: L.append(f'  teto_resgate: resgate antecipado facultativo (SND); PU {v("pu")} limitado ao PU de resgate (PU do critério {v("pu_sem_teto")})')
     if x.get('override') == True: L.append(f'  OVERRIDE de {x.get("override_responsavel")} em {x.get("override_data")}: {x.get("override_justificativa")} (PU do critério {v("pu_sem_override")})')
-    if x.get('iminencia_default') == True: L.append(f'  iminencia_default: {x.get("iminencia_motivo")}; fator sugerido (PD de 12 meses) {v("fator_sugerido", 4)}, para revisão')
+    if x.get('iminencia_default') == True: L.append(f'  iminencia_default: {x.get("iminencia_motivo")}; fator sugerido (EDF de 12 meses) {v("fator_sugerido", 4)}, para revisão')
+    if pd.notna(x.get('pd_12m')) and pd.notna(x.get('pd_p_inf')):
+        L.append(f'  PD implícita no spread (12 m, neutra ao risco, teto): {100 * x["pd_12m"]:.3f}% (faixa {100 * x["pd_p_inf"]:.3f}% a {100 * x["pd_p_sup"]:.3f}%)' + (f' · {x["pd_flags"]}' if isinstance(x.get('pd_flags'), str) and x['pd_flags'] else ''))
     if x.get('degrau') == '6g': L.append(f'  AVISO 6g: {AVISO_6G}')
     if x.get('alerta_snd') == True: L.append(f'  ALERTA SND: {x.get("alerta_snd_evento")}')
     if x.get('degrau') == '2b' and isinstance(x.get('filtro_2b'), str) and x['filtro_2b']: L.append(f'  filtro do 2b (±{FILTRO_BP:g} bps) contra: {x["filtro_2b"]}')

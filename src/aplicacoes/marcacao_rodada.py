@@ -4,7 +4,7 @@
   backtest_hierarquia_<data>.csv, backtest_hierarquia_resumo_<data>.csv e backtest_intragrupo_<data>.csv; e src/aplicacoes/tolerancias_marcacao.csv."""
 import json, os, unicodedata, zipfile
 import numpy as np, pandas as pd
-from aplicacoes import calibra_spread as cal, consistencia as cons, cri_cra, debentures as db, juros, laudo_diario, marcacao as mc, preco
+from aplicacoes import calibra_spread as cal, consistencia as cons, cri_cra, debentures as db, juros, laudo_diario, marcacao as mc, pd_implicita, preco
 
 JANELA_NEGOCIOS = 20      # dias úteis convertidos em spread (teto do n da calculadora)
 NOMINAL_SEM_VNA = 1000.0
@@ -172,7 +172,7 @@ def completa(linhas, E, curva, r, lgd, z, C, porte, valor, ipe=None, snd_default
     sai = antes & ~P.em_default & (P.grau == 'D')      # só o rótulo do IPE (sem evento formal): volta ao grau do KMV
     if sai.any(): P.loc[sai, 'grau'] = [getattr(v, 'grau_edf', None) for v in e[sai]]
     edf = 'EDF_ef' if 'EDF_ef' in E else 'EDF' if 'EDF' in E else None      # PD de 12 meses do emissor (com o suporte de grupo)
-    P['pd_12m'] = [getattr(v, edf) if v is not None and edf else np.nan for v in e]
+    P['pd_grau'] = [getattr(v, edf) if v is not None and edf else np.nan for v in e]
     P['rj_estudo'] = P.raiz.map(rj_estudo or {}).fillna('')
     P['pu_recuperado'] = pd.to_numeric(P.papel.map(recuperacoes_efetivas or {}), errors='coerce')
     im = [mc.iminencia(x) for x in P.to_dict('records')]
@@ -400,7 +400,7 @@ def backtest_resumo(B):
 # ------------------------------------------------------------------ marcação
 COLUNAS = ['data', 'papel', 'tipo', 'emissor', 'cnpj', 'indexador', 'classe', 'vencimento', 'duration', 'grau', 'setor', 'degrau', 'nivel_cpc46', 'nivel_cpc46_com_intragrupo', 'metodo', 'peso_comparaveis', 'peso_modelo', 'n_negocios',
            'dias_com_negocio', 'volume_janela', 'dias_extra', 'volume_extra', 'pct_intragrupo', 'celula_curva', 'n_celula', 'sem_vna',
-           'n_comparaveis', 'n_emissor', 'dispersao_bps', 'spread_bps', 'filtro_2b', 'premio_isencao_bps', 'premio_nivel', 'default_origem', 'default_evento', 'alerta_snd', 'alerta_snd_evento', 'iminencia_default', 'iminencia_motivo', 'fator_sugerido', 'pd_12m', 'aviso_6g', 'emissao_implicita', 'emissao_cadastro', 'dif_emissao_pp', 'flag_emissao',
+           'n_comparaveis', 'n_emissor', 'dispersao_bps', 'spread_bps', 'filtro_2b', 'premio_isencao_bps', 'premio_nivel', 'default_origem', 'default_evento', 'alerta_snd', 'alerta_snd_evento', 'iminencia_default', 'iminencia_motivo', 'fator_sugerido', 'pd_12m', 'pd_p_inf', 'pd_p_sup', 'pd_p_alfabeta', 'pd_grau', 'spread_credito_bps', 'pd_flags', 'pd_emissor_12m', 'pd_emissor_inf', 'pd_emissor_sup', 'n_papeis_pd', 'aviso_6g', 'emissao_implicita', 'emissao_cadastro', 'dif_emissao_pp', 'flag_emissao',
            'desvio_emissor_bps', 'p90_emissor_bps', 'flag_desvio_emissor', 'taxa_pct', 'taxa_pct_di', 'taxa_di_mais', 'pu', 'pu_par', 'pct_par', 'p90_bps', 'pu_min', 'pu_max', 'faixa_pu',
            'pu_modelo', 'dif_modelo_pu', 'dif_modelo_bps', 'teto_resgate', 'pu_sem_teto', 'ordem_fontes', 'faixa_papeis', 'faixa_valor', 'flags']
 
@@ -478,6 +478,8 @@ def roda(base, hist, data, d, Rd, snd, agenda, dias, cri, N, E, r, lgd, z, C, po
     out = lambda nome, ext: os.path.join(hist, f'{nome}_{data}.{ext}')
     M['ordem_fontes'] = ordem_fontes_primarias
     M = laudo_diario.aplica_overrides(M, laudo_diario.le_overrides(data, overrides_path), fluxos, curva)
+    spread_deb = cal.aplica(d, E, r, lgd, z, C, porte)      # ℓ implícito papel a papel: a faixa da PD implícita
+    M = pd_implicita.anexa(M, P, C, porte, PR, pd_implicita.intervalos_l(spread_deb, porte), (C['alpha'], C['beta']), pd_implicita.subsidiarias(hist, data))      # só pd_*: PU, spread e critério ficam como estão
     M.to_csv(out('marcacao', 'csv'), index=False)
     RI = resumo_intra(BI); exc = excecoes_cadastro(M, coletados, data, n=JANELA_NEGOCIOS)
     PR.to_csv(out('premio_isencao', 'csv'), index=False); mud.to_csv(out('premio_isencao_mudancas', 'csv'), index=False)

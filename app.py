@@ -18,7 +18,7 @@ import recalibragem, recalibragem_app  # recalibragem periódica com aprovação
 import matrizes as mz  # zonas e faixas das matrizes de PD por escore (src/matrizes.py)
 from provisao import layout as prov_layout, pd as prov_pd, ecl as prov_ecl, simulada as prov_sim  # provisão corporate (src/provisao/)
 from alertas import layout as al_layout, sinais as al_sinais, simulada as al_sim, xlsx as al_xlsx, metodo as al_metodo, relatorio_pdf as al_pdf  # sinais de alerta (src/alertas/)
-from aplicacoes import aderencia, consistencia as cons, curvas as cv, historico, juros, marcacao as marc_mod, marcacao_rodada as marc_rod  # marcação a mercado (aplicações)
+from aplicacoes import aderencia, consistencia as cons, curvas as cv, historico, juros, marcacao as marc_mod, marcacao_rodada as marc_rod, pd_implicita  # marcação a mercado (aplicações)
 sys.path.insert(0, os.path.join(BASE, 'relatorio'))
 import matplotlib.pyplot as plt
 import figs  # figuras do relatório (relatorio/figs.py): fichas de Merton
@@ -203,6 +203,19 @@ def calculadora_marcacao():
             cartoes([('Critério / método', m['metodo'], f'nível CPC 46: {m["nivel_cpc46"] or "–"}'), ('Faixa de incerteza (p90)', f'±{nv(m["p90_bps"], 1)} bps · ±{nv(m["faixa_pu"])} PU', f'PU {nv(m["pu_min"])} a {nv(m["pu_max"])}'),
                      ('Spread equivalente (bps)', nv(m['spread_bps'], 1), ''), ('Diferença contra o modelo', f'{nv(m["dif_modelo_pu"])} PU · {nv(m["dif_modelo_bps"], 1)} bps', f'preço de modelo {nv(m["pu_modelo"])}')])
             pesos_ = '' if not np.isfinite(m['peso_comparaveis']) else f' Pesos: comparáveis {nv(m["peso_comparaveis"])}, modelo {nv(m["peso_modelo"])}.'
+            f_ds = os.path.join(HIST, f'debentures_spread_{dm}.csv')
+            porte_ = None
+            if C_.get('porte'):
+                v_ = P[P.cnpj_kmv.notna() & (P.valor_mercado > 0)]; porte_ = dict(gamma=C_['porte']['gamma'], media=C_['porte']['media_lnE'], lnE=dict(zip(v_.cnpj_kmv, np.log(v_.valor_mercado.astype(float)))))
+            x_ = pd.DataFrame([dict(alvo, incentivada=alvo['classe'] == 'isento', **{k_: m[k_] for k_ in ('degrau', 'spread_bps', 'n_negocios', 'dias_com_negocio', 'volume_janela')})])
+            sp_ = pd_implicita.por_papel(x_, C_, porte_, PR_, pd_implicita.intervalos_l(pd.read_csv(f_ds), porte_) if os.path.exists(f_ds) else None,
+                                         (par_run.get('alpha_qp', C_['alpha']), par_run.get('beta_qp', C_['beta'])), pd_implicita.subsidiarias(HIST, dm)).iloc[0]
+            if np.isfinite(sp_.pd_12m):
+                pc_ = lambda v: fmt.num(100 * v, 3) + '%'
+                cartoes([('PD implícita no spread (12 meses)', pc_(sp_.pd_12m), f'faixa {pc_(sp_.pd_p_inf)} a {pc_(sp_.pd_p_sup)} · grau {pd_implicita.rotulo_grau(sp_.pd_12m)}'),
+                         ('Flags', sp_.pd_flags or 'nenhuma', f'spread de crédito {nv(sp_.spread_credito_bps, 3)} bps'),
+                         ('Convertida por α,β (informativa)', pc_(sp_.pd_p_alfabeta), 'não usada no S4')], 3)
+                st.caption('PD neutra ao risco, 1 − exp(−(spread − ℓ)/LGD): teto da PD real. Não altera PU, spread, critério nem nível CPC 46.')
             st.caption(f'Negócios usados na janela: {m["n_negocios"]}. Comparáveis: {m["n_comparaveis"]}. Outros papéis do emissor: {m["n_emissor"]}. Dispersão: {nv(m["dispersao_bps"], 1)} bps.{pesos_}')
             st.markdown('**Calculadora: taxa ou PU informado**')
             c_ = st.columns(3); tipo_ = c_[0].radio('Informar', ['taxa', 'PU'], horizontal=True, key='mc_tipo')
@@ -1057,11 +1070,11 @@ def _al_calcula(dados, dt, envio=None):
 
 ROT_AL = {'cnpj': 'CNPJ', 'razao_social': 'Razão social', 'casamento': 'Casamento', 'setor': 'Setor', 'rating_interno': 'Rating interno', 'pd_interna_12m': 'PD interna', 'rating_equivalente_interno': 'Equivalente interno',
           'edf': 'EDF', 'rating_mercado': 'Rating de mercado', 'gap_notches': 'Gap (notches)', 'gap_setor': 'Mediana do gap', 'gap_relativo': 'Gap relativo', 'razao_edf_pd': 'EDF / PD interna', 'razao_relativa': 'Razão relativa ao setor', 'edf_variacao_janela': 'EDF atual / início da janela',
-          'pd_implicita_spread': 'PD implícita no spread', 'escore_atual': 'Z″-EM atual', 'escore_anterior': 'Z″-EM anterior', 'sinais': 'Sinais', 'severidade': 'Severidade', 'motivos': 'Motivos', 'ead_total': 'EAD (R$)',
+          'pd_implicita_spread': 'PD implícita no spread', 'pd_implicita_inf': 'PD no spread, mínima', 'pd_implicita_sup': 'PD no spread, máxima', 'grau_implicito_spread': 'Grau no spread', 'n_papeis_spread': 'Papéis no spread', 'flags_spread': 'Flags do spread', 'pd_implicita_alfabeta': 'PD spread α,β (informativa)', 'escore_atual': 'Z″-EM atual', 'escore_anterior': 'Z″-EM anterior', 'sinais': 'Sinais', 'severidade': 'Severidade', 'motivos': 'Motivos', 'ead_total': 'EAD (R$)',
           'contexto_setor': 'EDF mediana do setor na janela', 'flag_mercado': 'Cotação'}
 ORDEM_AL = ['severidade', 'sinais', 'razao_social', 'ead_total', 'flag_mercado', 'motivos', 'cnpj', 'casamento', 'setor', 'rating_interno', 'pd_interna_12m', 'rating_equivalente_interno', 'edf', 'rating_mercado', 'gap_notches',
-            'gap_setor', 'gap_relativo', 'razao_edf_pd', 'razao_relativa', 'edf_variacao_janela', 'pd_implicita_spread', 'escore_atual', 'escore_anterior', 'contexto_setor']
-FMT_AL = {'PD interna': '{:.2%}', 'EDF': '{:.2%}', 'PD implícita no spread': '{:.2%}', 'Gap (notches)': '{:+.0f}', 'Mediana do gap': '{:+.1f}', 'Gap relativo': '{:+.1f}', 'EDF / PD interna': '{:.2f}x', 'Razão relativa ao setor': '{:.2f}x', 'EDF atual / início da janela': '{:.2f}x',
+            'gap_setor', 'gap_relativo', 'razao_edf_pd', 'razao_relativa', 'edf_variacao_janela', 'pd_implicita_spread', 'pd_implicita_inf', 'pd_implicita_sup', 'grau_implicito_spread', 'n_papeis_spread', 'flags_spread', 'pd_implicita_alfabeta', 'escore_atual', 'escore_anterior', 'contexto_setor']
+FMT_AL = {'PD interna': '{:.2%}', 'PD no spread, mínima': '{:.2%}', 'PD no spread, máxima': '{:.2%}', 'PD spread α,β (informativa)': '{:.2%}', 'Papéis no spread': '{:.0f}', 'EDF': '{:.2%}', 'PD implícita no spread': '{:.2%}', 'Gap (notches)': '{:+.0f}', 'Mediana do gap': '{:+.1f}', 'Gap relativo': '{:+.1f}', 'EDF / PD interna': '{:.2f}x', 'Razão relativa ao setor': '{:.2f}x', 'EDF atual / início da janela': '{:.2f}x',
           'Z″-EM atual': '{:.2f}', 'Z″-EM anterior': '{:.2f}', 'EAD (R$)': '{:,.0f}', 'EDF mediana do setor na janela': '{:+.0%}'}
 
 def _al_como_ler(par): st.markdown(al_metodo.markdown_app(par))   # texto em src/alertas/metodo.py, o mesmo do PDF

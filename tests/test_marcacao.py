@@ -635,10 +635,10 @@ def test_manual_mvj_zera_o_pu_ate_a_recuperacao_efetiva(tmp_path):
     with pytest.raises(ValueError): mc.le_recuperacoes('2026-12-11', str(f))
 
 def test_iminencia_de_default():
-    assert mc.iminencia(dict(pd_12m=0.05))[0] is False
-    for kw in (dict(alerta_snd=True), dict(rj_estudo='2026-12-01: estuda'), dict(pd_12m=0.20)):
-        flag, motivo, fator = mc.iminencia(dict(dict(pd_12m=0.05), **kw))
-        assert flag and motivo and fator == kw.get('pd_12m', 0.05)
+    assert mc.iminencia(dict(pd_grau=0.05))[0] is False and mc.iminencia(dict(pd_grau=0.05, pd_12m=0.9))[0] is False
+    for kw in (dict(alerta_snd=True), dict(rj_estudo='2026-12-01: estuda'), dict(pd_grau=0.20)):
+        flag, motivo, fator = mc.iminencia(dict(dict(pd_grau=0.05), **kw))
+        assert flag and motivo and fator == kw.get('pd_grau', 0.05)
     assert mc.iminencia(dict(alerta_snd=True, em_default=True))[0] is False
     EV = pd.DataFrame(dict(cnpj=['11.111.111/0001-11', '22.222.222/0001-22', '33.333.333/0001-33', '44.444.444/0001-44'], data_entrega=['2026-12-01', '2026-12-01', '2026-12-01', '2024-01-01'],
                            assunto=['Companhia avalia pedido de recuperação judicial', 'Resultados do trimestre', 'Tutela cautelar antecedente', 'Estuda recuperação judicial'],
