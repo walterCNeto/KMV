@@ -144,9 +144,10 @@ def test_linha_cotahist_gravada_nao_e_trocada_por_yahoo(tmp_path):
 # ------------------------------------------------------------------ chave de configuração
 def test_fonte_precos(tmp_path, monkeypatch):
     monkeypatch.delenv('KMV_FONTE_PRECOS', raising=False)
-    assert precos.fonte_precos() == 'yahoo'  # default desta fase
-    f = tmp_path / 'c.json'; f.write_text('{"fonte_precos": "cotahist"}')
-    assert precos.fonte_precos(str(f)) == 'cotahist'
+    assert precos.fonte_precos() == 'cotahist'      # config.json do repositório: COTAHIST principal, Yahoo de contingência
+    assert precos.fonte_precos(str(tmp_path / 'sem_config.json')) == 'yahoo'      # sem config, o padrão do código
+    f = tmp_path / 'c.json'; f.write_text('{"fonte_precos": "yahoo"}')
+    assert precos.fonte_precos(str(f)) == 'yahoo'
     monkeypatch.setenv('KMV_FONTE_PRECOS', 'bloomberg')
     with pytest.raises(ValueError): precos.fonte_precos()
 

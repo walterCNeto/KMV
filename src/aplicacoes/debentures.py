@@ -107,6 +107,21 @@ def _snd(cache, nome, url, data, valida, leitor, esperas, log):
         return None if u is None else (leitor(open(u[0], encoding='latin-1').read()), u[1])
     return fontes.busca('snd', chama, reserva, data_ref=data, esperas=esperas, log=log)[0]
 
+MANUAL_SND = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'snd_manual.csv')      # papel, campo, valor, responsavel, data, justificativa: campo do cadastro do SND errado ou em branco
+CAMPOS_MANUAL = ['papel', 'campo', 'valor', 'responsavel', 'data', 'justificativa']
+
+def aplica_manual_snd(snd, data, path=MANUAL_SND):
+    """Cadastro do SND com as correções manuais registradas até a data-base. Linha incompleta ou campo inexistente é erro: correção sem trilha não entra."""
+    if not os.path.exists(path): return snd
+    x = pd.read_csv(path, dtype=str).dropna(how='all')
+    if not len(x): return snd
+    ruins = x[CAMPOS_MANUAL].isna().any(axis=1) | ~x.campo.isin(snd.columns)
+    if ruins.any(): raise ValueError(f'snd_manual.csv: linhas incompletas ou com campo inexistente: {", ".join(x.papel[ruins].fillna("?"))}')
+    snd = snd.copy()
+    for r in x[pd.to_datetime(x.data) <= pd.Timestamp(data)].itertuples():
+        snd.loc[snd.papel == r.papel, r.campo] = float(r.valor) if pd.api.types.is_numeric_dtype(snd[r.campo]) else r.valor
+    return snd
+
 def baixa_dados(base, data, log=print, esperas=fontes.ESPERAS):
     """(taxas, características do SND, fonte) da data-base. Em falha usa o último dado gravado dentro da tolerância (src/fontes.py); acima dela, FonteDegradada."""
     cache = os.path.join(base, 'raw', 'debentures'); d = pd.Timestamp(data)
@@ -121,7 +136,7 @@ def baixa_dados(base, data, log=print, esperas=fontes.ESPERAS):
         if not len(H): return None
         return H[H.data == H.data.max()].drop(columns='data').reset_index(drop=True), pd.Timestamp(H.data.max())
     taxas, reg = fontes.busca('anbima_debentures', chama, reserva, data_ref=d, esperas=esperas, log=log)
-    return taxas, snd, f'ANBIMA mercado secundário de {pd.Timestamp(reg["data_dado"]):%d/%m/%Y} + SND'
+    return taxas, aplica_manual_snd(snd, d), f'ANBIMA mercado secundário de {pd.Timestamp(reg["data_dado"]):%d/%m/%Y} + SND'
 
 def baixa_agenda(base, data, log=print, esperas=fontes.ESPERAS):
     """Eventos futuros (a partir do dia seguinte à data-base) de todos os papéis do SND."""

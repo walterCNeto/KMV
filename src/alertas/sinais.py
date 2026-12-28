@@ -25,7 +25,7 @@ CATEGORIAS = {'pedido_rj': 'pedido de RJ', 'deferimento_rj': 'deferimento de RJ'
 COLUNAS_SAIDA = ['cnpj', 'razao_social', 'casamento', 'setor', 'rating_interno', 'pd_interna_12m', 'rating_equivalente_interno', 'edf', 'rating_mercado', 'flag_mercado', 'gap_notches', 'gap_setor', 'gap_relativo', 'razao_edf_pd', 'razao_relativa',
                  'edf_variacao_janela', 'pd_implicita_spread', 'pd_implicita_inf', 'pd_implicita_sup', 'grau_implicito_spread', 'n_papeis_spread', 'flags_spread', 'pd_implicita_alfabeta', 'escore_atual', 'escore_anterior', 'sinais', 'severidade', 'motivos', 'ead_total', 'contexto_setor']
 
-def _vazio_papeis(): return pd.DataFrame(columns=['cnpj', 'cnpj_kmv', 'papel', 'tipo', 'degrau', 'indexador', 'incentivada', 'duration', 'spread_bps', 'lgd', 'n_negocios', 'dias_com_negocio', 'volume_janela'])
+def _vazio_papeis(): return pd.DataFrame(columns=['cnpj', 'cnpj_kmv', 'papel', 'tipo', 'degrau', 'indexador', 'incentivada', 'duration', 'spread_bps', 'lgd', 'n_negocios', 'dias_com_negocio', 'volume_janela', 'pct_par', 'default_origem', 'sem_vna'])
 def _vazio_escores(): return pd.DataFrame(columns=['cnpj', 'data_balanco', 'dt_receb', 'altman_zem', 'zona_altman_zem'])
 
 @dataclass
@@ -49,7 +49,7 @@ def carrega_base(hist, data=None):
     _cotacao(B, hist)
     fm, fi = os.path.join(hist, f'marcacao_{B.data}.csv'), os.path.join(hist, f'marcacao_insumos_{B.data}.parquet')
     if os.path.exists(fm) and os.path.exists(fi) and os.path.exists(ARQ_CALIBRAGEM):
-        M = pd.read_csv(fm, dtype={'cnpj': str, 'degrau': str}, usecols=['papel', 'tipo', 'cnpj', 'degrau', 'indexador', 'duration', 'spread_bps', 'n_negocios', 'dias_com_negocio', 'volume_janela'])
+        M = pd.read_csv(fm, dtype={'cnpj': str, 'degrau': str}, usecols=['papel', 'tipo', 'cnpj', 'degrau', 'indexador', 'duration', 'spread_bps', 'n_negocios', 'dias_com_negocio', 'volume_janela', 'pct_par', 'default_origem', 'sem_vna'])
         I = pd.read_parquet(fi, columns=['papel', 'incentivada', 'lgd', 'cnpj_kmv', 'valor_mercado']).drop_duplicates('papel')
         I['cnpj_kmv'] = pdm.cnpj14(I.cnpj_kmv).values
         M = M.merge(I, on='papel', how='left'); M['cnpj'] = pdm.cnpj14(M.cnpj).values; B.papeis = M
@@ -109,7 +109,7 @@ def _observacao(serie, alvo):
     return float(v[j]), pd.Timestamp(d[j])
 
 def pd_spread(papeis, base, criterios):
-    """PD contínua implícita no spread dos papéis do emissor (pd_implicita.por_papel e agrega: mediana ponderada pelo volume): dict(n, pd, inf, sup, alfabeta, spread_bps, flags) ou None."""
+    """PD contínua implícita no spread dos papéis do emissor (pd_implicita.por_papel e agrega: mediana ponderada pelo volume, sem os discrepantes): dict(n, pd, inf, sup, alfabeta, spread_bps, flags, excluidos) ou None."""
     x = papeis[papeis.degrau.astype(str).isin(criterios)]
     if not len(x) or not base.cal: return None
     R = pdi_.por_papel(x, base.cal, base.cal.get('porte'), base.premios, base.intervalos, base.qp, base.subs)
@@ -119,7 +119,8 @@ def motivo_s4(a, interno):
     pp = lambda p: f'{_n(100 * p, 3)}%'
     quais = ', '.join([f'{a["n"]} papel' if a['n'] == 1 else f'{a["n"]} papéis'] + ([a['flags']] if a['flags'] else []))
     return (f'S4 spread de {_n(a["spread_bps"], 3)} bps ({quais}) implica PD de {pp(a["pd"])} (faixa {pp(a["inf"])} a {pp(a["sup"])}), '
-            f'grau {pdi_.rotulo_grau(a["pd"])}, contra interno {interno}')
+            f'grau {pdi_.rotulo_grau(a["pd"])}, contra interno {interno}'
+            + (f', sem {" e ".join(f"{p} ({m})" for p, m in a["excluidos"])}, excluído(s) da mediana como papel discrepante' if a.get('excluidos') else ''))
 
 def balancos(base, cnpj):
     """Os dois últimos balanços com Z″-EM do tomador (CNPJ exato; sem ele, a mesma raiz); None se não há dois ou se o último tem mais de 15 meses."""

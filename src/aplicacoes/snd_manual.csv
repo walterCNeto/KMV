@@ -1,0 +1,3 @@
+papel,campo,valor,responsavel,data,justificativa
+CESE11,juros_cada,6,Claude Code (revisão de 28/12/2026 pedida pelo autor),2018-04-18,"cadastro do SND com periodicidade de juros em branco: a agenda traz juros semestrais (15/02 e 15/08) e os negócios saem perto do VNA; sem a periodicidade o PU par acumulava 8% a.a. desde 2018. Data = início da rentabilidade, para valer em qualquer data-base."
+CESE11,juros_unidade,MES,Claude Code (revisão de 28/12/2026 pedida pelo autor),2018-04-18,"cadastro do SND com periodicidade de juros em branco: a agenda traz juros semestrais (15/02 e 15/08) e os negócios saem perto do VNA; sem a periodicidade o PU par acumulava 8% a.a. desde 2018. Data = início da rentabilidade, para valer em qualquer data-base."
