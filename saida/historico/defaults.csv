@@ -68,6 +68,7 @@ cnpj,data_evento,tipo,link
 22.266.175/0001-88,2019-02-04,pedido_rj,https://www.rad.cvm.gov.br/ENET/frmDownloadDocumento.aspx?Tela=ext&descTipo=IPE&CodigoInstituicao=1&numProtocolo=663288&numSequencia=193453&numVersao=1
 22.677.520/0001-76,2024-05-08,pedido_rj,https://www.rad.cvm.gov.br/ENET/frmDownloadDocumento.aspx?Tela=ext&descTipo=IPE&CodigoInstituicao=1&numProtocolo=1234451&numSequencia=759177&numVersao=2
 24.956.666/0001-86,2013-06-18,pedido_rj,https://www.rad.cvm.gov.br/ENET/frmDownloadDocumento.aspx?Tela=ext&descTipo=IPE&CodigoInstituicao=1&numProtocolo=385110&numSequencia=0&numVersao=0
+25.249.439/0001-83,2026-12-22,rec_extrajudicial,https://www.rad.cvm.gov.br/ENET/frmDownloadDocumento.aspx?Tela=ext&descTipo=IPE&CodigoInstituicao=1&numProtocolo=1604144&numSequencia=1128850&numVersao=1
 30.540.991/0001-66,2011-09-29,falencia,https://www.rad.cvm.gov.br/ENET/frmDownloadDocumento.aspx?Tela=ext&descTipo=IPE&CodigoInstituicao=1&numProtocolo=305935&numSequencia=0&numVersao=0
 31.553.627/0001-01,2026-05-12,pedido_rj,https://www.rad.cvm.gov.br/ENET/frmDownloadDocumento.aspx?Tela=ext&descTipo=IPE&CodigoInstituicao=1&numProtocolo=1520334&numSequencia=1045040&numVersao=1
 32.785.497/0001-97,2024-08-12,chapter_11,https://www.rad.cvm.gov.br/ENET/frmDownloadDocumento.aspx?Tela=ext&descTipo=IPE&CodigoInstituicao=1&numProtocolo=1270819&numSequencia=795545&numVersao=1
