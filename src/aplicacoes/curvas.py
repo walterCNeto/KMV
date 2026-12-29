@@ -22,7 +22,7 @@ from scipy.stats import norm
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(AQUI))
-import kmv_painel as kp, literatura as lt, matrizes as mz, migracao as mg
+import cnpj, kmv_painel as kp, literatura as lt, matrizes as mz, migracao as mg
 
 VERTICES = np.array([0.25, 0.5, 1, 2, 3, 5, 7, 10], float)
 EPS = 1e-12
@@ -54,7 +54,7 @@ def efetivos(E, grupos=None, escala=None, listados=False):
     grau, em_default e EDF_ef passam a ser os efetivos; EDF, grau_edf e mu continuam os próprios.
     Quem tem KMV próprio usa a própria curva; o suporte só vale para ela por linha manual (grupos.csv: fonte que não começa por 'regra'). listados=True aplica a regra também a ela."""
     escala = mg.carrega_escala() if escala is None else escala
-    raiz = lambda s: s.fillna('').str.replace(r'\D', '', regex=True).str[:8]
+    raiz = lambda s: s.map(cnpj.raiz, na_action='ignore').fillna('')
     E = E.reset_index(drop=True).copy(); E['suporte'] = 'nenhum'; E['ticker_ctl'] = ''; i_ctl = np.arange(len(E))
     pos = {r: i for i, r in enumerate(raiz(E.cnpj))}
     if grupos is not None:

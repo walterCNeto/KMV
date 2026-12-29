@@ -18,7 +18,7 @@ com a flag papel_unico."""
 import json, os
 import numpy as np, pandas as pd
 from scipy.stats import norm
-import migracao
+import cnpj, migracao
 from aplicacoes import calibra_spread as cs, marcacao as mc
 
 DEGRAUS_MERCADO = ('1', '2', '2b', '3')      # spread observado no mercado; do degrau 4 em diante o spread vem do modelo ou da curva, e a PD seria circular
@@ -45,14 +45,14 @@ def subsidiarias(hist, data):
     """Raízes de CNPJ ligadas ao KMV pelo grupo (grupos_<data>.csv, com suporte) e sem KMV próprio (resultado_<data>.csv)."""
     fg, fr = os.path.join(hist, f'grupos_{data}.csv'), os.path.join(hist, f'resultado_{data}.csv')
     if not (os.path.exists(fg) and os.path.exists(fr)): return set()
-    raiz = lambda s: s.fillna('').astype(str).str.replace(r'\D', '', regex=True).str.zfill(14).str[:8]
+    raiz = lambda s: cnpj.limpa_serie(s).str.zfill(14).str[:8]
     G = pd.read_csv(fg, dtype=str); R = pd.read_csv(fr, dtype=str, usecols=['cnpj', 'status'])
     return set(raiz(G.cnpj_emissor[G.suporte != 'nenhum'])) - set(raiz(R.cnpj[R.status == 'analisada']))
 
 def _porte(cnpjs, porte):
     """calibra_spread.multiplicador com o CNPJ só em dígitos dos dois lados (os arquivos da rodada o gravam com e sem pontuação)."""
     def d(c):
-        x = ''.join(ch for ch in str(c) if ch.isdigit()) if isinstance(c, str) else ''
+        x = cnpj.limpa(c) if isinstance(c, str) else ''
         return x.zfill(14) if x else ''
     return cs.multiplicador([d(c) for c in cnpjs], porte and dict(porte, lnE={d(k): v for k, v in porte['lnE'].items()}))
 

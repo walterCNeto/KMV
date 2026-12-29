@@ -9,6 +9,7 @@ st.set_page_config(page_title='Risco de Crédito — Mercado', layout='wide')
 
 sys.path.insert(0, os.path.join(BASE, 'src'))
 import qualidade  # rodada degradada (src/qualidade.py)
+import cnpj as mod_cnpj  # CNPJ numérico e alfanumérico (src/cnpj.py)
 import conhecidos  # lista única de casos conhecidos (src/conhecidos.py)
 import formato as fmt  # formatação pt-BR só para exibição (src/formato.py); CSV/XLSX seguem com valores crus
 import edf as edf_mod  # calibragem DD→EDF e divergências (src/edf.py)
@@ -171,7 +172,7 @@ def calculadora_marcacao():
         c_ = st.columns(4)
         dm = c_[0].selectbox('Data-base', bases, key='mc_data')
         n_dias = int(c_[1].number_input('Janela de negócios n (dias úteis)', 1, 20, marc_mod.N_DIAS, key='mc_n'))
-        filtro = float(c_[2].number_input('Filtro contra a indicativa (bps)', 10.0, 1000.0, marc_mod.FILTRO_BP, 10.0, key='mc_filtro'))
+        filtro = float(c_[2].number_input('Consistência dos negócios: piso d (bps)', 10.0, 1000.0, marc_mod.FILTRO_BP, 10.0, key='mc_filtro'))
         minimo = int(c_[3].number_input('Mínimo de negócios', 1, 100, marc_mod.MIN_NEGOCIOS, key='mc_min'))
         P, FX, NG, S_, C_, ettj, CS_ = carrega_marcacao(dm)
         curva = juros.flat_forward(juros.curva_de_params(*ettj, dm))
@@ -352,7 +353,7 @@ def filtra(D):
     if b:
         razao = contem(D.razao_social, b) if 'razao_social' in D else False      # "petróleo" está na razão social da Petrobras, não no nome de pregão
         m &= (razao | contem(D.empresa, b) | contem(D.tickers_fca, b) | contem(D.ticker, b) | contem(D.cnpj, b)
-              | D.cnpj.fillna('').astype(str).str.contains(re.sub(r'\D', '', b) or '@@', regex=False))
+              | D.cnpj.fillna('').astype(str).str.contains(mod_cnpj.busca(b) or '@@', regex=False))
     if setores: m &= D.setor.isin(setores)
     if flags_sel:
         tem = D.lista_flags.map(lambda l: any(f in l for f in flags_sel)).astype(bool); m &= tem if modo_flag == 'contém alguma' else ~tem
@@ -681,7 +682,7 @@ with tabs[6]:
         m = pd.Series(True, index=EV.index)
         if tp: m &= EV.tipos.map(lambda x: any(t in tp for t in x.split('|'))).astype(bool)
         if emp:
-            b = sem_acento(emp.strip()); m &= contem(EV.empresa, b) | EV.cnpj.fillna('').astype(str).str.contains(re.sub(r'\D', '', b) or '@@', regex=False)
+            b = sem_acento(emp.strip()); m &= contem(EV.empresa, b) | EV.cnpj.fillna('').astype(str).str.contains(mod_cnpj.busca(emp) or '@@', regex=False)
         if isinstance(per, tuple) and len(per) == 2: m &= (EV.data >= pd.Timestamp(per[0])) & (EV.data <= pd.Timestamp(per[1]))
         if so_def: m &= EV.situacao == 'default'
         V = EV[m].copy()

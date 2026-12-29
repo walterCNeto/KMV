@@ -1,9 +1,10 @@
 """Critério de marcação a mercado de debêntures, CRI e CRA, calibrado pelo backtest. Degraus da hierarquia:
   (D) papel em default FORMAL (RJ/RE ajuizada ou vencimento antecipado declarado no IPE da CVM, ou juros/amortização "NÃO LIQUIDADO" no SND; preço e spread nunca classificam): PU médio dos negócios na janela; sem negócios, o PU em % do par dos outros papéis do emissor, da mesma espécie (SND), em default que negociaram
       (média ponderada pelo volume); sem eles, a recuperação padrão. Não usa spread nem reporta taxa;
-  (1) negócios EXTRAGRUPO do próprio papel nos últimos n dias úteis (B3), média ponderada pelo volume, sem os que se afastam da indicativa além do filtro, com um mínimo de negócios;
+  (1) negócios EXTRAGRUPO do próprio papel nos últimos n dias úteis (B3), média ponderada pelo volume, com um mínimo de negócios. Antes de qualquer critério, o filtro de consistência descarta da janela o negócio a mais de max(k × spread de referência, d) da
+      ANBIMA indicativa (taxa ou, sem ela, PU), ou, sem ANBIMA, da mediana dos demais negócios da janela, ou do último spread aceito (flag negocio_inconsistente; k e d em consistencia_negocios.json);
   (2) taxa indicativa ANBIMA do papel;
-  (2b) negócios intragrupo do papel, com o mesmo mínimo: só quando não há indicativa; sem indicativa, os que ficam a mais de FILTRO_BP da curva do emissor (degrau 3) ou, sem ela, da curva do
+  (2b) negócios intragrupo do papel, com o mesmo mínimo: só quando não há indicativa; sem indicativa, os que ficam fora do limite de consistência da curva do emissor (degrau 3) ou, sem ela, da curva do
        degrau 6 são descartados;
   (3) mesmo emissor: outros papéis do emissor interpolados na duration;
   (4) comparáveis (b) e modelo (c) combinados com pesos pelo inverso do erro quadrático do backtest na faixa de liquidez do emissor; (b) só entra com o filtro de qualidade;
@@ -13,14 +14,18 @@ Isentos nos degraus 5 e 6 partem do spread de referência tributado (ℓ dos tri
 O degrau é a regra interna; o nível do CPC 46 / IFRS 13 (nivel_cpc46) sai dele: 1 = degrau 1 em mercado ativo; 2 = degrau 1 sem mercado ativo, degraus 2, 2b, 3 e comparáveis;
 3 = modelo (sozinho ou combinado), curva (6, 6g) e default (D).
 Só usa o motor de preço (preco.py), as curvas e a calibragem existentes. Spread equivalente: spread efetivo anual sobre a curva do indexador na duration (debentures.spread_credito)."""
-import os, re
+import json, os, re
 import numpy as np, pandas as pd
+import cnpj
 from aplicacoes import debentures as db, preco
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 TOLERANCIAS = os.path.join(AQUI, 'tolerancias_marcacao.csv')
 N_DIAS = 5                  # janela de negócios (dias úteis)
-FILTRO_BP = 100.0           # negócio a mais disto da indicativa (spread) é descartado
+CONSISTENCIA = os.path.join(AQUI, 'consistencia_negocios.json')
+with open(CONSISTENCIA, encoding='utf-8') as _h: _C = json.load(_h)
+FILTRO_K, FILTRO_BP = float(_C['k']), float(_C['d_bps'])      # negócio a mais de max(k × |spread de referência|, d bps) da referência do papel é descartado
+FLAG_INCONSISTENTE = 'negocio_inconsistente'
 MIN_NEGOCIOS = 3
 MIN_DIAS_NEG = 0.60         # mercado ativo (nível 1 do CPC 46): negócios em pelo menos esta fração dos dias úteis da janela...
 MIN_VOLUME = 1_000_000.0    # ...e pelo menos este volume (R$) na janela, já sem os descartados pelo filtro
@@ -50,7 +55,7 @@ JANELA_DEFAULT = 365        # dias: episódio do IPE e não pagamentos do SND co
 TOL_EMISSAO = {'%DI': 0.5, 'DI+': 0.25, 'IPCA+': 0.25, 'PRE': 0.25}      # p.p. (%DI) e 25 bps: divergência entre a emissão implícita e a do cadastro
 DUR_MIN_EMISSAO = 0.25      # anos: abaixo disso o %PU par amplifica o arredondamento e a emissão implícita não é calculada
 
-def raiz(c): return ''.join(ch for ch in str(c) if ch.isdigit())[:8] if isinstance(c, str) else ''
+def raiz(c): return cnpj.raiz(c) if isinstance(c, str) else ''
 def classe(incentivada): return 'isento' if incentivada else 'tributado'
 def _grau(g):
     m = re.match(r'^G(\d+)$', str(g))
@@ -124,12 +129,41 @@ def _mediana_ponderada(x, w):
     i = np.argsort(x); c = np.cumsum(w[i])
     return float(x[i][np.searchsorted(c, c[-1] / 2)])
 
-def filtra_negocios(N, referencia, filtro_bp=FILTRO_BP):
-    """Negócios (spread_bps, volume, n_negocios) a até filtro_bp da referência (a indicativa do papel; sem ela, a mediana ponderada dos próprios negócios)."""
+def limite_consistencia(ref, filtro_bp=FILTRO_BP, k=FILTRO_K):
+    """Distância máxima (bps) do spread de um negócio à referência: max(k × |referência|, d)."""
+    return np.maximum(k * np.abs(ref), filtro_bp)
+
+def filtra_negocios(N, referencia, filtro_bp=FILTRO_BP, k=FILTRO_K):
+    """Negócios (spread_bps, volume, n_negocios) a até max(k × |referência|, filtro_bp) da referência (a do papel; sem ela, a mediana ponderada dos próprios negócios)."""
     N = N[np.isfinite(N.spread_bps) & (N.volume > 0)]
     if not len(N): return N
     ref = referencia if referencia is not None and np.isfinite(referencia) else _mediana_ponderada(N.spread_bps.values, N.volume.values)
-    return N[(N.spread_bps - ref).abs() <= filtro_bp]
+    return N[(N.spread_bps - ref).abs() <= limite_consistencia(ref, filtro_bp, k)]
+
+def consistencia_negocios(janela, anteriores, referencia, filtro_bp=FILTRO_BP, k=FILTRO_K):
+    """(negócios consistentes, descartados) da janela. Referência de cada negócio, na ordem: a ANBIMA indicativa do papel (`referencia`, em bps); sem ela, a mediana ponderada por
+    volume dos DEMAIS negócios da janela; negócio sozinho na janela, o último spread aceito (mediana dos negócios do último dia anterior à janela com negócio). Sem nenhuma, é aceito.
+    `descartados` traz ref_bps, limite_bps e origem_ref."""
+    x = janela[np.isfinite(janela.spread_bps) & (janela.volume > 0)]
+    n = len(x); ref = np.full(n, np.nan); origem = ''
+    if referencia is not None and np.isfinite(referencia): ref[:] = referencia; origem = 'ANBIMA indicativa'
+    elif n > 1:
+        s, v = x.spread_bps.values, x.volume.values; origem = 'mediana dos demais negócios da janela'
+        ref = np.array([_mediana_ponderada(np.delete(s, i), np.delete(v, i)) for i in range(n)])
+    elif n == 1 and anteriores is not None:
+        a = anteriores[np.isfinite(anteriores.spread_bps) & (anteriores.volume > 0)]
+        if len(a):
+            a = a[a.data == a.data.max()]; ref[:] = _mediana_ponderada(a.spread_bps.values, a.volume.values)
+            origem = f'último spread aceito ({a.data.iloc[0]})'
+    lim = limite_consistencia(ref, filtro_bp, k)
+    fora = np.abs(x.spread_bps.values - ref) > lim      # referência nan: comparação falsa, o negócio fica
+    return x[~fora], x[fora].assign(ref_bps=ref[fora], limite_bps=lim[fora], origem_ref=origem)
+
+def motivo_inconsistencia(D):
+    """Uma linha por negócio descartado: dia, classificação, PU, spread, referência e limite."""
+    pu = lambda r: f' PU {r.pu_medio:.3f}' if hasattr(r, 'pu_medio') else ''
+    cl = lambda r: f' {r.classe}' if getattr(r, 'classe', '') else ''
+    return '; '.join(f'{r.data}{cl(r)}{pu(r)}: spread {r.spread_bps:.3f} bps a mais de {r.limite_bps:.3f} bps da referência {r.ref_bps:.3f} bps ({r.origem_ref})' for r in D.itertuples())
 
 def agrega_negocios(N):
     """(spread médio ponderado pelo volume, desvio-padrão ponderado, nº de negócios, volume)."""
@@ -286,7 +320,7 @@ def default_ipe(EV, data, janela=JANELA_DEFAULT):
     if EV is None or not len(EV): return {}
     E = EV[EV.situacao.isin(['default', 'continuacao']) & (EV.terceiro.astype(str) != 'True')].copy()
     E['d'] = pd.to_datetime(E.data_entrega); E = E[E.d <= pd.Timestamp(data)]; out = {}
-    E['raiz'] = E.cnpj.astype(str).str.replace(r'\D', '', regex=True).str[:8]
+    E['raiz'] = E.cnpj.map(cnpj.raiz)
     for raiz_, g in E.sort_values('d', kind='stable').groupby('raiz'):
         if g.d.max() <= pd.Timestamp(data) - pd.Timedelta(days=janela): continue
         ini = np.flatnonzero((g.situacao == 'default').values)
@@ -303,7 +337,7 @@ def episodio_sem_formal(EV, data, formais, janela=JANELA_DEFAULT):
     if EV is None or not len(EV): return set()
     E = EV[EV.situacao.isin(['default', 'continuacao']) & (EV.terceiro.astype(str) != 'True')]
     d = pd.to_datetime(E.data_entrega); E = E[(d <= pd.Timestamp(data)) & (d > pd.Timestamp(data) - pd.Timedelta(days=janela))]
-    return set(E.cnpj.astype(str).str.replace(r'\D', '', regex=True).str[:8]) - set(formais)
+    return set(E.cnpj.map(cnpj.raiz)) - set(formais)
 
 def default_snd(pagos, data, janela=JANELA_DEFAULT, du_min=DU_MIN_SND):
     """(D, alerta), cada um {papel: (data do não pagamento em aberto mais antigo, evento)}, a partir dos juros, amortizações e vencimentos 'NÃO LIQUIDADO' no SND nos `janela` dias.
@@ -338,7 +372,7 @@ def rj_em_estudo(EV, data, janela=JANELA_DEFAULT):
     if 'terceiro' in x: x = x[x.terceiro.astype(str) != 'True']
     m = [bool(re.search(RJ_EM_ESTUDO, _norm(a))) or 'pre_rj' in str(c).split('|') for a, c in zip(x.assunto, x.categorias)]
     x = x[np.array(m, bool)].sort_values('data_entrega', kind='stable')
-    return {re.sub(r'\D', '', str(c))[:8]: f'{dt_}: {str(a)[:150]}' for c, dt_, a in zip(x.cnpj, x.data_entrega, x.assunto)}
+    return {cnpj.raiz(c): f'{dt_}: {str(a)[:150]}' for c, dt_, a in zip(x.cnpj, x.data_entrega, x.assunto)}
 
 def iminencia(alvo):
     """(flag, motivo, fator sugerido) para o papel fora de default: alerta_snd, RJ em estudo no IPE ou EDF >= EDF_IMINENCIA. O fator sugerido é a EDF de 12 meses do emissor (pd_grau, com o suporte de grupo;
@@ -441,7 +475,7 @@ def hierarquia(alvo, negocios, T, data, n=N_DIAS, filtro_bp=FILTRO_BP, min_negoc
     fin = lambda k: alvo.get(k) is not None and np.isfinite(alvo.get(k))
     r = dict(degrau='', nivel_cpc46=None, metodo=SEM_MARCACAO + 'sem negócios, indicativa, pares, modelo ou curva', spread_bps=np.nan, peso_comparaveis=np.nan, peso_modelo=np.nan,
              filtro_2b='', premio_isencao_bps=np.nan, premio_nivel='', n_negocios=0, dias_com_negocio=0, volume_janela=0.0, dias_extra=0, volume_extra=0.0, nivel_cpc46_com_intragrupo=None, pct_intragrupo=np.nan, n_comparaveis=int(alvo.get('n_comp') or 0), n_emissor=int(alvo.get('n_emissor') or 0),
-             celula_curva='', n_celula=0, dispersao_bps=np.nan, p90_bps=np.nan, pu_negocios=np.nan, aviso='')
+             celula_curva='', n_celula=0, dispersao_bps=np.nan, p90_bps=np.nan, pu_negocios=np.nan, aviso='', n_inconsistentes=0, volume_inconsistente=0.0, motivo_inconsistencia='')
     janela = None
     if negocios is not None and len(negocios):
         janela = negocios[(negocios.data >= f'{inicio_janela(data, n):%Y-%m-%d}') & (negocios.data <= f'{pd.Timestamp(data):%Y-%m-%d}')]
@@ -481,13 +515,19 @@ def hierarquia(alvo, negocios, T, data, n=N_DIAS, filtro_bp=FILTRO_BP, min_negoc
         return (s, 'curva do degrau 6') if np.isfinite(s) else (np.nan, 'mediana dos próprios negócios')
     def pelos_negocios(x, degrau):
         """Degraus 1 e 2b: média por volume dos negócios do grupo, filtrada, com o mínimo de negócios."""
-        ref = alvo.get('spread_ind')
-        if degrau == '2b': ref, r['filtro_2b'] = referencia_2b()
-        x = filtra_negocios(x, ref, filtro_bp); s, disp, k, _ = agrega_negocios(x)
+        if degrau == '2b':      # sem ANBIMA do papel, o 2b confere também contra a curva do emissor ou do degrau 6
+            if fin('spread_ref_anbima'): r['filtro_2b'] = 'ANBIMA indicativa (PU)'
+            else:
+                ref, r['filtro_2b'] = referencia_2b(); x = filtra_negocios(x, ref, filtro_bp, k=0.0)      # aqui a curva não é a referência do papel: só o piso d
+        s, disp, k, _ = agrega_negocios(x)
         if degrau == '1' or k >= min_negocios: r['n_negocios'] = k
         if k >= min_negocios: r.update(degrau=degrau, spread_bps=s, dispersao_bps=disp)
-    if janela is not None:
-        todos = filtra_negocios(janela, alvo.get('spread_ind'), filtro_bp); volumes(todos)
+    if janela is not None:      # filtro de consistência sobre a janela inteira; a ANBIMA é só a referência, nunca o preço
+        ref = alvo.get('spread_ind') if fin('spread_ind') else alvo.get('spread_ref_anbima')
+        antes = negocios[negocios.data < f'{inicio_janela(data, n):%Y-%m-%d}']
+        janela, fora = consistencia_negocios(janela, antes, ref, filtro_bp)
+        if len(fora): r.update(n_inconsistentes=int(fora.n_negocios.sum()), volume_inconsistente=float(fora.volume.sum()), motivo_inconsistencia=motivo_inconsistencia(fora))
+        todos = janela; volumes(todos)
         todos_ativo = agrega_negocios(todos)[2] >= min_negocios and mercado_ativo(r['dias_com_negocio'], r['volume_janela'], n)
         if ordem_fontes == 'negocios_primeiro' or not fin('spread_ind'): pelos_negocios(do_grupo(janela, 'EXTRAGRUPO'), '1')
     if not r['degrau']:
@@ -668,7 +708,9 @@ def laudo(x, backtest_1b=None):
         L.append(f'  PD implícita no spread (12 m, neutra ao risco, teto): {100 * x["pd_12m"]:.3f}% (faixa {100 * x["pd_p_inf"]:.3f}% a {100 * x["pd_p_sup"]:.3f}%)' + (f' · {x["pd_flags"]}' if isinstance(x.get('pd_flags'), str) and x['pd_flags'] else ''))
     if x.get('degrau') == '6g': L.append(f'  AVISO 6g: {AVISO_6G}')
     if x.get('alerta_snd') == True: L.append(f'  ALERTA SND: {x.get("alerta_snd_evento")}')
-    if x.get('degrau') == '2b' and isinstance(x.get('filtro_2b'), str) and x['filtro_2b']: L.append(f'  filtro do 2b (±{FILTRO_BP:g} bps) contra: {x["filtro_2b"]}')
+    if x.get('degrau') == '2b' and isinstance(x.get('filtro_2b'), str) and x['filtro_2b']: L.append(f'  filtro do 2b contra: {x["filtro_2b"]}')
+    if isinstance(x.get('motivo_inconsistencia'), str) and x['motivo_inconsistencia']:
+        L.append(f'  {FLAG_INCONSISTENTE}: {int(x["n_inconsistentes"])} negócio(s), R$ {x["volume_inconsistente"]:,.2f}, fora de max({FILTRO_K:g} × referência, {FILTRO_BP:g} bps): {x["motivo_inconsistencia"]}')
     if pd.notna(x.get('premio_isencao_bps')): L.append(f'  prêmio de isenção {x["premio_isencao_bps"]:+.1f} bps ({x.get("premio_nivel")}) sobre a base tributada')
     if pd.notna(x.get('emissao_implicita')):
         L.append(f'  emissão implícita {v("emissao_implicita")} × cadastro {v("emissao_cadastro")} ({v("dif_emissao_pp")} p.p.)' + (' · DIVERGENTE' if x.get('flag_emissao') == True else ''))

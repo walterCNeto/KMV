@@ -2,6 +2,7 @@
 Convenções: PDs em fração (0,02 = 2%); datas AAAA-MM-DD ou data do Excel; valores em R$."""
 import io, os
 import numpy as np, pandas as pd
+import cnpj
 from provisao import layout as prov
 
 # (nome, tipo, obrigatória, descrição, domínio ou unidade)
@@ -61,8 +62,8 @@ def valida(df, data_base=None):
     vazio = lambda s: s.isna() | (s.astype(str).str.strip() == '')
     for c, _, ob, _, _ in COLUNAS:
         if ob and c != 'cnpj': erro(f'{c} em branco', vazio(df[c]))
-    branco = vazio(df.cnpj); d = df.cnpj.astype(str).str.replace(r'\.0$', '', regex=True).str.replace(r'\D', '', regex=True).where(~branco, '')
-    erro('cnpj não tem 14 dígitos', ~branco & (d.str.len() != 14))
+    branco = vazio(df.cnpj); d = df.cnpj.astype(str).str.replace(r'\.0$', '', regex=True).str.upper().str.replace(r'[^A-Z0-9]', '', regex=True).where(~branco, '')
+    erro('cnpj não tem 14 dígitos', ~branco & ~d.map(cnpj.valido))
     df['cnpj'] = d.where(d.str.strip('0') != '', '')
     erro('cnpj repetido (o layout tem uma linha por tomador)', (df.cnpj != '') & df.cnpj.duplicated(keep=False))
     for c in ('razao_social', 'setor', 'grupo_economico', 'rating_interno', 'rating_interno_anterior'):

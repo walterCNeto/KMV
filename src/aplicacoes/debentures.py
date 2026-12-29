@@ -2,7 +2,7 @@
 spread de emissão). Cache em raw/debentures/. Converte a taxa indicativa em spread de crédito efetivo anual (base 252) sobre a curva livre de risco do mesmo indexador na duration."""
 import glob, io, os, re
 import numpy as np, pandas as pd
-import fontes
+import cnpj, fontes
 from aplicacoes import juros
 
 URL_ANBIMA = 'https://www.anbima.com.br/informacoes/merc-sec-debentures/arqs/db{d:%y%m%d}.txt'
@@ -64,7 +64,7 @@ def le_snd(texto):
     d = pd.read_csv(io.StringIO('\n'.join(linhas[h:])), sep='\t', dtype=str, quoting=3, index_col=False, on_bad_lines='skip')
     d.columns = [c.strip() for c in d.columns]
     d = d.apply(lambda s: s.str.strip())
-    out = pd.DataFrame(dict(papel=d['Codigo do Ativo'], emissor=d['Empresa'], cnpj_emissor=d['CNPJ'].fillna('').str.replace(r'\D', '', regex=True), situacao=d['Situacao'],
+    out = pd.DataFrame(dict(papel=d['Codigo do Ativo'], emissor=d['Empresa'], cnpj_emissor=cnpj.limpa_serie(d['CNPJ']), situacao=d['Situacao'],
                             especie=d['Garantia/Especie'].str.lower().map(ESPECIES), incentivada=d['Deb. Incent. (Lei 12.431)'].str.upper().eq('S'),
                             spread_emissao=d['Juros Criterio Novo - Taxa'].map(numero)))
     col = lambda c: d[c] if c in d else pd.Series('', index=d.index)
@@ -81,6 +81,7 @@ def le_snd(texto):
     out['percentual_indice'] = pct.map(numero); out['juros_taxa'] = col('Juros Criterio Novo - Taxa').map(numero)
     out['juros_cada'] = col('Juros Criterio Novo - Cada').map(numero); out['juros_unidade'] = col('Juros Criterio Novo - Unidade').fillna('')
     out['juros_carencia'] = data_('Juros Criterio Novo - Carencia')
+    out['juros_antigo'] = col('Juros Criterio Antigo do SND').fillna('').astype(str).str.extract(r'^\s*(\d+(?:[\.,]\d+)?)\s*%\s*a\.?a', expand=False).str.replace(',', '.').astype(float)      # '2.5% a.a 252 dias'
     out['qtd_emitida'] = col('Quantidade Emitida').map(numero); out['qtd_mercado'] = col('Quantidade em Mercado').map(lambda x: numero(str(x).lstrip('0') or '0'))
     out['volume_emissao'] = out.qtd_emitida * out.vne
     out['cnpj_emissor'] = [c.zfill(14) if c else '' for c in out.cnpj_emissor]
@@ -184,7 +185,7 @@ def monta(taxas, snd, curva, E, override=OVERRIDE):
         d['cnpj_emissor'] = d.papel.map(o).fillna(d.cnpj_emissor)
     d['emissor'] = d.emissor.fillna(d.nome); d['incentivada'] = d.incentivada.fillna(False).astype(bool)
     d['spread_mercado'] = [spread_credito(i, t, T, curva) for i, t, T in zip(d.indexador, d.taxa_indicativa, d.duration_anos)]
-    raiz = lambda s: s.fillna('').str.replace(r'\D', '', regex=True).str[:8]
+    raiz = lambda s: s.map(cnpj.raiz, na_action='ignore').fillna('')
     extra = [c for c in ('suporte', 'ticker_ctl') if c in E]      # suporte de grupo (curvas.efetivos)
     k = E.assign(raiz=raiz(E.cnpj)).drop_duplicates('raiz')[['raiz', 'cnpj', 'ticker', 'empresa', 'setor', 'grau', 'em_default'] + extra].rename(columns={'cnpj': 'cnpj_kmv'})
     d['raiz'] = raiz(d.cnpj_emissor)

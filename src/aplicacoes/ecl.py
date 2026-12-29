@@ -5,6 +5,7 @@ Forward-looking: cenários que deslocam a PD em probit, N(N⁻¹(PD(t)) + δ), p
 import os
 import numpy as np, pandas as pd
 from scipy.stats import norm
+import cnpj
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(AQUI))
@@ -25,8 +26,8 @@ def valida(C, data=None):
     C = C.copy(); E = []
     for c in ('saldo', 'taxa', 'periodicidade_meses'): C[c] = pd.to_numeric(C[c], errors='coerce')
     for c in ('vencimento', 'data_originacao'): C[c] = pd.to_datetime(C[c], format='%Y-%m-%d', errors='coerce')
-    C['cnpj'] = C.cnpj.fillna('').astype(str).str.replace(r'\D', '', regex=True)
-    regras = {'contrato repetido ou vazio': C.contrato.isna() | C.contrato.duplicated(), 'cnpj sem 14 dígitos': C.cnpj.str.len() != 14, 'saldo não positivo': ~(C.saldo > 0),
+    C['cnpj'] = cnpj.limpa_serie(C.cnpj)
+    regras = {'contrato repetido ou vazio': C.contrato.isna() | C.contrato.duplicated(), 'cnpj sem 14 dígitos': ~C.cnpj.map(cnpj.valido), 'saldo não positivo': ~(C.saldo > 0),
               'taxa fora de [-10, 100] % a.a.': ~C.taxa.between(-10, 100), f'indexador fora de {INDEXADORES}': ~C.indexador.isin(INDEXADORES), f'sistema fora de {SISTEMAS}': ~C.sistema.isin(SISTEMAS),
               'periodicidade_meses não positiva': ~(C.periodicidade_meses >= 1), 'vencimento inválido': C.vencimento.isna(), f'garantia fora de {ESPECIES}': ~C.garantia.isin(ESPECIES),
               'data_originacao inválida': C.data_originacao.isna(), f'grau_originacao fora de {GRAUS[0]}..{GRAUS[-1]}': ~C.grau_originacao.isin(GRAUS)}

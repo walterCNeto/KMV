@@ -196,6 +196,16 @@ def completa(linhas, E, curva, r, lgd, z, C, porte, valor, ipe=None, snd_default
     P['faixa_valor'] = [cons.faixa_valor(v, cortes) for v in P.valor_mercado]
     return P
 
+def referencia_pu_anbima(P, fluxos, curva):
+    """Para o papel sem taxa indicativa mas com PU indicativo da ANBIMA: o spread (bps) implícito nesse PU no fluxo da data-base. Só referência do filtro de consistência, nunca preço."""
+    out = []
+    for x in P.to_dict('records'):
+        F = fluxos.get(x['papel']); v = np.nan
+        if not np.isfinite(x['spread_ind']) and x['pu_anbima'] > 0 and x['duration'] > 0 and x['indexador'] in mc.IDX and F is not None and x.get('sem_vna') != True and not x['em_default']:
+            v = mc.spread_de_pu(F, curva, x['indexador'], x['pu_anbima'], x['duration'])
+        out.append(v)
+    return pd.Series(out, index=P.index, dtype=float)
+
 def universo_mask(P):
     """Papéis que servem de comparação (e de teste no backtest): com spread indicativo, sem evento extraordinário, emissor identificado e fora de default."""
     return P.spread_ind.notna() & (P.evento == '') & ~P.em_default & (P.duration > 0) & (P.raiz != '') & P.grupo.notna()
@@ -400,7 +410,7 @@ def backtest_resumo(B):
 
 # ------------------------------------------------------------------ marcação
 COLUNAS = ['data', 'papel', 'tipo', 'emissor', 'cnpj', 'indexador', 'classe', 'vencimento', 'duration', 'grau', 'setor', 'degrau', 'nivel_cpc46', 'nivel_cpc46_com_intragrupo', 'metodo', 'peso_comparaveis', 'peso_modelo', 'n_negocios',
-           'dias_com_negocio', 'volume_janela', 'dias_extra', 'volume_extra', 'pct_intragrupo', 'celula_curva', 'n_celula', 'sem_vna',
+           'dias_com_negocio', 'volume_janela', 'n_inconsistentes', 'volume_inconsistente', 'motivo_inconsistencia', 'spread_ref_anbima', 'dias_extra', 'volume_extra', 'pct_intragrupo', 'celula_curva', 'n_celula', 'sem_vna',
            'n_comparaveis', 'n_emissor', 'dispersao_bps', 'spread_bps', 'filtro_2b', 'premio_isencao_bps', 'premio_nivel', 'default_origem', 'default_evento', 'alerta_snd', 'alerta_snd_evento', 'iminencia_default', 'iminencia_motivo', 'fator_sugerido', 'pd_12m', 'pd_p_inf', 'pd_p_sup', 'pd_p_alfabeta', 'pd_grau', 'spread_credito_bps', 'pd_flags', 'pd_emissor_12m', 'pd_emissor_inf', 'pd_emissor_sup', 'n_papeis_pd', 'pd_q_max_excluido', 'aviso_6g', 'emissao_implicita', 'emissao_cadastro', 'dif_emissao_pp', 'flag_emissao',
            'desvio_emissor_bps', 'p90_emissor_bps', 'flag_desvio_emissor', 'taxa_pct', 'taxa_pct_di', 'taxa_di_mais', 'pu', 'pu_par', 'pct_par', 'p90_bps', 'pu_min', 'pu_max', 'faixa_pu',
            'pu_modelo', 'dif_modelo_pu', 'dif_modelo_bps', 'teto_resgate', 'pu_sem_teto', 'ordem_fontes', 'faixa_papeis', 'faixa_valor', 'flags']
@@ -411,6 +421,7 @@ def marca_todos(P, fluxos, N, T, data, curva, **par):
         m = mc.marca(x, fluxos.get(x['papel']), curva, G.get(x['papel']), T, data, **par)
         r = dict(x, data=data, **m); flags = list(x['flags']) if isinstance(x['flags'], list) else [x['flags']] if x['flags'] else []
         if m['aviso']: flags.append(m['aviso'])
+        if m['n_inconsistentes']: flags.append(f'{mc.FLAG_INCONSISTENTE}: {m["motivo_inconsistencia"]}')
         r['flags'] = '; '.join(flags); linhas.append(r)
     out = pd.DataFrame(linhas).reindex(columns=COLUNAS)
     for c in ('nivel_cpc46', 'nivel_cpc46_com_intragrupo'): out[c] = out[c].astype('Int64')
@@ -459,6 +470,7 @@ def roda(base, hist, data, d, Rd, snd, agenda, dias, cri, N, E, r, lgd, z, C, po
     P = completa(l1 + [x for x in l2 if x['papel'] not in {y['papel'] for y in l1}], E, curva, r, lgd, z, C, porte, valor, ipe, snd_def, alerta, N, data,
                  mc.rj_em_estudo(pd.concat(docs, ignore_index=True), data) if docs else {}, mc.le_recuperacoes(data, recuperacoes_path))
     P = pares(P)
+    P['spread_ref_anbima'] = referencia_pu_anbima(P, fluxos, curva)
     f = os.path.join(base, 'saida', 'historico', cri_cra.HISTORICO)      # insumo: sempre do repositório, mesmo com a saída em outra pasta
     cri_hist = pd.read_parquet(f) if os.path.exists(f) else None
     if N is not None: N, ind = negocios_em_spread(N, P, fluxos, d_marca, snd, agenda, data, dias, cri_hist, cdi, ipca)
@@ -488,7 +500,7 @@ def roda(base, hist, data, d, Rd, snd, agenda, dias, cri, N, E, r, lgd, z, C, po
     with open(out('laudos_marcacao', 'txt'), 'w', encoding='utf-8') as h:
         h.write('\n\n'.join([mc.resumo_laudos(M, intra, RI, exc, PR, int((mud.dif_pct_par.abs() > 0.5).sum()), JANELA_NEGOCIOS, ordem_fontes_primarias)] + [mc.laudo(x, RI) for x in M.to_dict('records')]) + '\n')
     RI.to_csv(out('backtest_intragrupo', 'csv'), index=False)
-    laudo_diario.grava(hist, data, M, P, N, dict(par, **qp, janela_dias=mc.N_DIAS, filtro_bps=mc.FILTRO_BP, min_negocios=mc.MIN_NEGOCIOS, overrides=int(M.override.sum())))
+    laudo_diario.grava(hist, data, M, P, N, dict(par, **qp, janela_dias=mc.N_DIAS, filtro_bps=mc.FILTRO_BP, filtro_k=mc.FILTRO_K, min_negocios=mc.MIN_NEGOCIOS, overrides=int(M.override.sum())))
     P.assign(flags=['; '.join(v) for v in P['flags']]).to_parquet(out('marcacao_insumos', 'parquet'), index=False)
     F = pd.concat([v[['data', 't', 'saldo_antes', 'juros', 'amortizacao', 'total']].assign(papel=k) for k, v in fluxos.items()], ignore_index=True)
     F.to_parquet(out('marcacao_fluxos', 'parquet'), index=False)

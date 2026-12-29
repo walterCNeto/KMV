@@ -9,6 +9,7 @@ Curvas: PD acumulada (P) nos vértices VERT; entre vértices, hazard constante (
 import glob, os, re, unicodedata
 from dataclasses import dataclass, field
 import numpy as np, pandas as pd
+import cnpj
 from . import layout
 
 VERT = np.array([0.25, 0.5, 1, 2, 3, 5, 7, 10], float)
@@ -20,7 +21,7 @@ FONTE_KMV, FONTE_SUPORTE, FONTE_INTERNA, FONTE_SETGRAU, FONTE_GRAU, FONTE_NENHUM
 CASAMENTOS = ('exato', 'raiz', 'grupo', 'nenhum')
 PRIORIDADES = ('interna', 'mercado')
 
-def cnpj14(s): return pd.Series(s).fillna('').astype(str).str.replace(r'\D', '', regex=True).str.zfill(14).where(lambda x: x.str.strip('0') != '', '')
+def cnpj14(s): return cnpj.limpa_serie(pd.Series(s)).str.zfill(14).where(lambda x: x.str.strip('0') != '', '')
 def chave_setor(s): return re.sub(r'[^a-z0-9]', '', unicodedata.normalize('NFKD', str(s)).encode('ascii', 'ignore').decode().lower())
 
 @dataclass

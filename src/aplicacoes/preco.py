@@ -194,7 +194,9 @@ def instrumento(s, agenda, indexador, data, curva, cdi, ipca=None, var_ipca=None
     fam = familia(indexador)
     p = (s.percentual_indice / 100 if np.isfinite(s.percentual_indice) and s.percentual_indice > 0 else 1.0) if fam == 'DI' else 1.0
     c = s.juros_taxa / 100 if np.isfinite(s.juros_taxa) else 0.0
-    if 'taxa_agenda' in ajustes and c == 0 and indexador != '%DI':      # taxa de emissão em branco no cadastro: a dos eventos de juros da agenda
+    antigo = getattr(s, 'juros_antigo', np.nan)
+    if 'taxa_agenda' in ajustes and c == 0 and indexador != '%DI' and np.isfinite(antigo) and antigo > 0: c = antigo / 100      # taxa em branco no critério novo: a do critério antigo do SND
+    elif 'taxa_agenda' in ajustes and c == 0 and indexador != '%DI':      # sem ela, a dos eventos de juros da agenda
         v = agenda.valor[agenda.evento.str.upper().str.startswith('JUROS') & (agenda.valor > 0)]
         if len(v): c = float(v.iloc[0]) / 100
     if 'incorp' not in ajustes: E = E.assign(incorpora=False)

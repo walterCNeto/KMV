@@ -7,7 +7,7 @@ com participação >= participacao_nucleo_pct no ativo ou na receita, segue 'mod
 O controlador é a primeira companhia da cadeia que está no KMV. As linhas de grupos.csv (decisões manuais) têm prioridade sobre a regra."""
 import io, json, os, re, unicodedata, zipfile
 import numpy as np, pandas as pd
-import cvm_zip
+import cnpj, cvm_zip
 from aplicacoes import curvas as cv
 
 URL_FRE = 'https://dados.cvm.gov.br/dados/CIA_ABERTA/DOC/FRE/DADOS/fre_cia_aberta_{ano}.zip'
@@ -23,7 +23,7 @@ MANUAL = os.path.join(AQUI, 'suporte_manual.csv')
 def normaliza(s):
     return re.sub(r'\s+', ' ', unicodedata.normalize('NFKD', str(s)).encode('ascii', 'ignore').decode().upper()).strip()
 
-def raiz(c): return re.sub(r'\D', '', str(c))[:8] if pd.notna(c) else ''
+def raiz(c): return cnpj.raiz(c) if pd.notna(c) else ''
 
 def setor_regulado(nome, setor):
     return bool(SETOR_REGULADO.search(normaliza(setor or '')) or NOME_REGULADO.search(normaliza(nome or '')))
@@ -83,7 +83,7 @@ def aplica_regra(emissores, ctl, E0, setores, fiancas=()):
         m, pct, caminho = a; c, _, empresa, setor_ctl = kmv[m]
         setor = setores.get(r) or setor_ctl
         sup = nivel(pct, x.nome, setor, r in fiancas)
-        linhas.append(dict(cnpj_emissor=re.sub(r'\D', '', x.cnpj).zfill(14), cnpj_controlador=re.sub(r'\D', '', c), suporte=sup,
+        linhas.append(dict(cnpj_emissor=cnpj.limpa(x.cnpj).zfill(14), cnpj_controlador=cnpj.limpa(c), suporte=sup,
                            fonte=f'regra (FRE): {caminho}', emissor=x.nome, controlador=empresa, ticker_emissor=kmv[r][1] if r in kmv else ''))
     return pd.DataFrame(linhas, columns=COLUNAS)
 

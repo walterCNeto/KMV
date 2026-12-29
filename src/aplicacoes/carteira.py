@@ -4,6 +4,7 @@ do I4. Posições dos títulos são sintéticas (nominal de R$ 1 milhão ao PU p
 import os
 import numpy as np, pandas as pd
 from scipy.stats import norm
+import cnpj
 from aplicacoes import calibra_spread as cal, curvas as cv, ecl as ec, preco
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
@@ -27,7 +28,7 @@ class Curvas:
     def p(self, i): return lambda t: -np.expm1(-np.interp(t, self.T, self.HP[i]))
     def q(self, i): return lambda t: -np.expm1(-np.interp(t, self.T, self.HQ[i]))
 
-def cal_raiz(c): return ''.join(ch for ch in str(c) if ch.isdigit())[:8]
+def cal_raiz(c): return cnpj.raiz(c)
 
 def premio_l(C, incentivada, indexador, duration, m=1.0):
     """ℓ contínuo da calibragem na célula (indexador, faixa de duration)."""

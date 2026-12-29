@@ -2,6 +2,7 @@
 Convenções: taxas, PDs, CCF, LGD e proporções em fração (0,14 = 14%); datas AAAA-MM-DD ou data do Excel; valores em R$."""
 import io, os, re
 import numpy as np, pandas as pd
+import cnpj
 
 MODALIDADES = ('capital_de_giro', 'financiamento', 'cce_adiantamento', 'desconto_recebiveis', 'conta_garantida', 'cartao_corporativo', 'garantia_prestada', 'outra')
 AMORTIZACOES = ('bullet', 'price', 'sac')
@@ -66,8 +67,8 @@ def valida(df, data_base=None):
     for c, _, ob, _, _ in COLUNAS:
         if ob and c != 'cnpj': erro(f'{c} em branco', vazio(df[c]))
     df['id_operacao'] = df.id_operacao.astype(str).str.strip(); erro('id_operacao repetido', df.id_operacao.duplicated(keep=False) & ~vazio(df.id_operacao))
-    branco = vazio(df.cnpj); d = df.cnpj.astype(str).str.replace(r'\.0$', '', regex=True).str.replace(r'\D', '', regex=True).where(~branco, '')
-    erro('cnpj não tem 14 dígitos', ~branco & (d.str.len() != 14))
+    branco = vazio(df.cnpj); d = df.cnpj.astype(str).str.replace(r'\.0$', '', regex=True).str.upper().str.replace(r'[^A-Z0-9]', '', regex=True).where(~branco, '')
+    erro('cnpj não tem 14 dígitos', ~branco & ~d.map(cnpj.valido))
     df['cnpj'] = d.where(d.str.strip('0') != '', '')
     for c in ('razao_social', 'setor'): df[c] = df[c].where(~vazio(df[c]), '').astype(str).str.strip()
     def dominio(c, valores, padrao=None):

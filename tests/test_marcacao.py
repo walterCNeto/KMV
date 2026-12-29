@@ -54,7 +54,8 @@ def test_filtro_de_outliers():
     assert x.spread_bps.tolist() == [200.0, 260.0]
     s, disp, n, vol = mc.agrega_negocios(x)
     assert s == pytest.approx(245.0) and n == 3 and vol == 40 and disp == pytest.approx(np.sqrt(0.25 * 45 ** 2 + 0.75 * 15 ** 2))
-    assert mc.filtra_negocios(N, np.nan, 100.0).spread_bps.tolist() == [900.0]      # sem indicativa, a referência é a mediana ponderada por volume
+    assert mc.filtra_negocios(N, np.nan, 100.0, k=0.0).spread_bps.tolist() == [900.0]      # sem indicativa, a referência é a mediana ponderada por volume
+    assert len(mc.filtra_negocios(N, np.nan, 100.0, k=1.0)) == 3      # o limite cresce com a referência: max(900, 100)
 
 def _tabela(mse_b=400.0, mse_c=100.0):
     linhas = [dict(classe='tributado', metodo=m, faixa_papeis='todas', faixa_valor='todas', n=50, mediana_abs_bp=1.0, p90_abs_bp=p, mse=e)

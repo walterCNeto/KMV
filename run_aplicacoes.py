@@ -19,7 +19,7 @@ from aplicacoes import calibra_spread as cal, carteira, cri_cra, curvas as cv, d
 from aplicacoes import cadastro_cri_cra
 from aplicacoes import consistencia as cons, titulos
 from aplicacoes import marcacao as mc, marcacao_rodada as mr, negocios
-import fontes
+import cnpj, fontes
 
 HIST = os.path.join(BASE, 'saida', 'historico')
 INDEXADORES = ('DI', 'IPCA', 'PRE')
@@ -194,7 +194,7 @@ def _roda(data=None):
     p(f'Emissores com controlador no KMV: {len(G)}; ' + ', '.join(f'{k} {v}' for k, v in G.suporte.value_counts().items()))
     p(f'Companhias com KMV próprio que usam a curva de grupo: antes {int(((Es["regra também em listados"].suporte != "nenhum") & Es["regra também em listados"].cnpj.isin(E0.cnpj)).sum())}, '
       f'depois {int(((E.suporte != "nenhum") & E.cnpj.isin(E0.cnpj)).sum())} (só as de grupos.csv). "Antes" = linha "regra também em listados"; "depois" = "com suporte".')
-    raiz = lambda v: v.astype(str).str.replace(r'\D', '', regex=True).str[:8]
+    raiz = lambda v: v.map(cnpj.raiz)
     fora = set(raiz(ds['sem suporte'][ds['sem suporte'].cnpj_kmv.isna() & (ds['sem suporte'].cnpj_emissor.str.len() == 14)].cnpj_emissor))
     for k in ('só grupos.csv', 'regra também em listados', 'com suporte'):
         ganhou = fora & set(raiz(ds[k][ds[k].cnpj_kmv.notna()].cnpj_emissor))

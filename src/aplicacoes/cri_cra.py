@@ -3,7 +3,7 @@
 papel é precificado pelo fluxo equivalente na duration (preco.bullet). Lastro pulverizado, sem devedor identificável, fica fora com flag."""
 import io, os, re, urllib.request
 import numpy as np, pandas as pd
-import fontes
+import cnpj, fontes
 import literatura as lt
 from aplicacoes import debentures as db, grupos, juros
 
@@ -78,13 +78,13 @@ def mapa_nomes(fontes_nomes):
     m = {}
     for nomes, cnpjs in fontes_nomes:
         for n, c in zip(nomes, cnpjs):
-            if isinstance(n, str) and isinstance(c, str) and len(re.sub(r'\D', '', c)) == 14 and chave(n): m.setdefault(chave(n), re.sub(r'\D', '', c))
+            if isinstance(n, str) and isinstance(c, str) and cnpj.valido(cnpj.limpa(c)) and chave(n): m.setdefault(chave(n), cnpj.limpa(c))
     return m
 
 def casa(t, mapa, manual=DEVEDORES):
     """Acrescenta cnpj_emissor e origem_devedor ('manual', 'nome' ou '')."""
     M = pd.read_csv(manual, dtype=str) if os.path.exists(manual) else pd.DataFrame(columns=['devedor', 'cnpj'])
-    man = {chave(a): re.sub(r'\D', '', b) for a, b in zip(M.devedor, M.cnpj) if isinstance(b, str)}
+    man = {chave(a): cnpj.limpa(b) for a, b in zip(M.devedor, M.cnpj) if isinstance(b, str)}
     k = t.devedor.map(chave)
     t = t.assign(cnpj_emissor=k.map(man).astype(object)); t['origem_devedor'] = np.where(t.cnpj_emissor.notna(), 'manual', '')
     m = t.cnpj_emissor.isna(); t.loc[m, 'cnpj_emissor'] = k[m].map(mapa); t.loc[m & t.cnpj_emissor.notna(), 'origem_devedor'] = 'nome'
