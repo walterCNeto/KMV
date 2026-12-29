@@ -183,14 +183,14 @@ print(f'balanços para escores: {len(BAL)} (companhias {BAL.cnpj.nunique()}; {BA
 
 # --- EDF v2 (src/versao_edf.py): passivos operacionais de cada balanço, para o ponto de default operacional; na versão atual nada disto roda
 import versao_edf
-if versao_edf.versao_edf() == 'v2':
+if versao_edf.versao_edf() in versao_edf.OPERACIONAIS:
     import passivo_operacional as po
     def _operacionais():
         Ws = []
         for doc in ('itr', 'dfp'):
             for ano in range(ANO_INI[doc], ANO + 1):
                 c, zp = f'{CACHE}/{doc}_{ano}_oper.parquet', os.path.join(RAW, 'zips', f'{doc}_cia_aberta_{ano}.zip')
-                if not (os.path.exists(c) and (not os.path.exists(zp) or os.path.getmtime(c) >= os.path.getmtime(zp))):
+                if not (os.path.exists(c) and (not os.path.exists(zp) or os.path.getmtime(c) >= os.path.getmtime(zp)) and 'COM_PC' in pd.read_parquet(c).columns):
                     z = zipfile.ZipFile(zp) if os.path.exists(zp) else _zip(doc, ano)[0]      # os anos recentes acabaram de ser conferidos acima
                     if z is None: continue
                     po.le_zip(z, doc, ano).to_parquet(c, index=False)
@@ -199,6 +199,6 @@ if versao_edf.versao_edf() == 'v2':
     W = _operacionais(); W.to_parquet(f"{OUT}/operacionais.parquet", index=False)
     u = W.sort_values('versao').drop_duplicates(['cnpj', 'doc', 'dt_refer', 'tipo'], keep='last')
     k = emp.fonte.str.split(' ', expand=True).reindex(columns=[0, 1]); X = emp.assign(doc=k[0], tipo=k[1].map({'consolidado': 'con', 'individual': 'ind'}), dt_refer=pd.to_datetime(emp.dt_bal))
-    X = X.merge(u[['cnpj', 'doc', 'dt_refer', 'tipo', 'OP_PC', 'OP_PNC', 'SACADO']], on=['cnpj', 'doc', 'dt_refer', 'tipo'], how='left').drop(columns=['doc', 'tipo', 'dt_refer'])
+    X = X.merge(u[['cnpj', 'doc', 'dt_refer', 'tipo', 'OP_PC', 'OP_PNC', 'SACADO', 'COM_PC', 'COM_PNC']], on=['cnpj', 'doc', 'dt_refer', 'tipo'], how='left').drop(columns=['doc', 'tipo', 'dt_refer'])
     X = po.limita(X); X.to_csv(f"{OUT}/empresas.csv", index=False)
-    print(f'EDF v2: passivo operacional em {int(X.OP_PC.notna().sum())} de {int(X.dt_bal.notna().sum())} balanços; sem o detalhe, o ponto de default fica o atual')
+    print(f'EDF {versao_edf.versao_edf()}: passivo operacional em {int(X.OP_PC.notna().sum())} de {int(X.dt_bal.notna().sum())} balanços; sem o detalhe, o ponto de default fica o atual')

@@ -11,7 +11,7 @@ for c in ['E', 'DP', 'V', 'PC', 'PNC']: R[c + '_mi'] = R[c] / MI
 
 # casos conhecidos de RJ/estresse: lista única em src/conhecidos.py
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import conhecidos
+import conhecidos, versao_edf
 ovr = conhecidos.overrides()
 R['raiz'] = R.ticker.fillna(R.tickers_fca.fillna('').str.split(',').str[0]).str[:4]
 R['override'] = R.raiz.map(ovr.groupby('raiz').observacao.first()).fillna('')
@@ -53,7 +53,7 @@ bv = an.beta_V.dropna()
 par = pd.DataFrame({'Parâmetro': ['Data de execução', 'Último pregão', 'CDI (SGS 4389) % a.a.', 'Data CDI', 'r contínuo', 'Horizonte T', 'DP', 'μ real-world',
                                   'Prêmio de risco (CAPM)', 'β_V mediana', 'β_V percentil 5', 'β_V percentil 95', 'Janela', 'Analisadas', 'Excluídas'],
                     'Valor': [pd.Timestamp.today().date().isoformat(), an.data_preco.max(), float(CDI), DCDI, np.log(1 + float(CDI) / 100), 1,
-                              ('PC + 0,5 × PNC' if 'versao_edf' not in R else 'PC + 0,5 × PNC, sem os passivos operacionais (EDF v2)'), 'CAPM: μ = CDI + β_V × prêmio (β_V truncado em [0; 3]); m = ln(1 + μ)', PREMIO, bv.median(), bv.quantile(0.05), bv.quantile(0.95),
+                              {'atual': 'PC + 0,5 × PNC', 'v2': 'PC + 0,5 × PNC, sem os passivos operacionais (EDF v2)', 'v2b': 'PC + 0,5 × PNC; sem estresse, sem fornecedores e adiantamentos de clientes (EDF v2b)'}[versao_edf.de(R)], 'CAPM: μ = CDI + β_V × prêmio (β_V truncado em [0; 3]); m = ln(1 + μ)', PREMIO, bv.median(), bv.quantile(0.05), bv.quantile(0.95),
                               '260 pregões até D-1', len(an), (R.status != 'analisada').sum()]})
 
 # PD_RN "antes": resultado de referência (commit 0467f3b) em saida/historico/ref_*.csv, se existir

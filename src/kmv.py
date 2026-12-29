@@ -15,11 +15,12 @@ IB = pd.read_csv(IBOV, parse_dates=['date']).set_index('date').close
 
 from escores import FIN_SET, FIN_TICKERS  # setores financeiros e holdings financeiras: lista única em src/escores.py
 
-import merton, passivo_operacional as po, versao_edf
-VERSAO = versao_edf.versao_edf()  # 'atual': DP = PC + 0,5·PNC; 'v2': sem os passivos operacionais
+import estresse, merton, passivo_operacional as po, versao_edf
+VERSAO = versao_edf.versao_edf()  # 'atual': DP = PC + 0,5·PNC; 'v2': sem os passivos operacionais; 'v2b': ver src/estresse.py
 _ann = 252  # anualização dos retornos diários (padrão B3)
 
 emp = pd.read_csv(f"{W}/empresas.csv", dtype={'cnpj': str}); tk = pd.read_csv(f"{W}/tickers.csv", dtype=str)
+if VERSAO == 'v2b' and 'COM_PC' not in emp: raise ValueError('empresas.csv sem a parte comercial do passivo: rode build_cvm.py com a v2b')
 for c in ('qtd_on_unit', 'qtd_pn_unit'): tk[c] = pd.to_numeric(tk[c], errors='coerce')
 if 'remapeado_de' not in tk: tk['remapeado_de'] = np.nan
 # overrides manuais: raiz do ticker -> flag
@@ -231,6 +232,14 @@ for _, e in emp.iterrows():
         out['data_preco'] = pd.Timestamp(px.date.max()).date().isoformat()
         E = Es.iloc[-1]; D = float(e.PC or 0) + 0.5 * float(e.PNC or 0)
         if VERSAO == 'v2': D = po.dp_oper(e); out.update(OP_PC=e.get('OP_PC', np.nan), OP_PNC=e.get('OP_PNC', np.nan))
+        if VERSAO == 'v2b':      # sinal de estresse pela EDF da versão atual (DP = D acima); sem sinal, saem fornecedores e adiantamentos de clientes
+            DDa = np.nan
+            if D > 0 and np.isfinite(sE) and sE > 0:
+                try: Va, sVa = nuc.resolve(Es, sE, D, r, data_trunc, {}, [])[:2]; DDa = (np.log(Va / D) + (r - 0.5 * sVa ** 2) * T) / (sVa * np.sqrt(T))
+                except Exception: pass
+            sinal = estresse.motivos(e.cnpj, d_ult, e.PL, DDa)
+            if not sinal: D = po.dp_sem_comercial(e)
+            out.update(sinal_estresse=sinal, COM_PC=e.get('COM_PC', np.nan), COM_PNC=e.get('COM_PNC', np.nan))
         out.update(E=E, sigma_E=sE, PC=float(e.PC or 0), PNC=float(e.PNC or 0), DP=D, qt_on=qon, qt_pn=qpn)
         if D <= 0: motivo = 'DP nulo'
         elif not np.isfinite(sE) or sE <= 0: motivo = 'σ_E inválida'

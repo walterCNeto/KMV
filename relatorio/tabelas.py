@@ -354,6 +354,17 @@ for r_ in _VR[_VR.aceita | ((_VR.mapa == 'atual') & _VR.variante.str.endswith('r
     L.append(f"{dict(atual='Vigente', oper='Operacional')[dp_]} & {dict(bruta='Desvio-padrão', robusta='Robusta', ewma='Exponencial')[sg_]} & {dict(atual='Vigente', logit='Logístico', iso='Isotônico')[r_.mapa]} & "
              + ' & '.join(_d3(x) for x in (r_.auc, r_.brier, r_.r_G4, r_.r_G5, r_.r_G7)) + f" & {'sim' if r_.aceita else 'não'} \\\\")
 L += ['\\bottomrule', '\\end{tabular}']; open(f'{OUT}/tex/tab_edf_v2.tex', 'w', encoding='utf-8').write('\n'.join(L))
+# v2b (tools/estudo_edf_v2b.py e casos_edf_v2b.py): critérios com o mapa vigente, diferenças de AUC e efeito na rodada
+_BR = pd.read_csv(_v2('v2b_resumo.csv')); _BR = _BR[_BR.mapa == 'atual'].set_index('versao'); _BA = pd.read_csv(_v2('v2b_auc.csv')).set_index(['de', 'para']); _BD = pd.read_csv(_v2('v2b_dia.csv'))
+_muda = lambda v_: str(int((_BD[f'grau_{v_}'] != _BD.grau_atual).sum()))
+for k, v in dict(VbSinal=str(int(_BD.sinal.fillna('').ne('').sum())), VbNCias=str(len(_BD)), VbEdf=_p3(_BD.edf_pct_v2b.median()), VbMudam=_muda('v2b')).items(): put(k, v)
+L = ['\\begin{tabular}{@{}lrrcrr@{}}', '\\toprule', 'Versão & AUC & Brier & Ratings em (ii) & EDF mediana na rodada & Mudam de rating \\\\', '\\midrule']
+for v_, n_ in (('atual', 'Vigente'), ('v2', 'v2'), ('v2b', 'v2b')):
+    r_ = _BR.loc[v_]; L.append(f"{n_} & {_d3(r_.auc)} & {_d3(r_.brier)} & {r_.graus_ok} & {_p3(_BD[f'edf_pct_{v_}'].median())} & {_muda(v_)} \\\\")
+L += ['\\midrule', 'Diferença de AUC & Valor & \\multicolumn{2}{c}{Intervalo de 95\\%} & $p$ & \\\\', '\\midrule']
+for (a_, b_), n_ in ((('atual', 'v2'), 'v2 menos vigente'), (('atual', 'v2b'), 'v2b menos vigente'), (('v2', 'v2b'), 'v2b menos v2')):
+    r_ = _BA.loc[(a_, b_)]; L.append(f"{n_} & {_d3(r_.dif)} & \\multicolumn{{2}}{{c}}{{[{_d3(r_.inf)};\\ {_d3(r_.sup)}]}} & {_d3(r_.p)} & \\\\")
+L += ['\\bottomrule', '\\end{tabular}']; open(f'{OUT}/tex/tab_edf_v2b.tex', 'w', encoding='utf-8').write('\n'.join(L))
 
 # ------------------------------------------------------------------ aplicação ao crédito privado (src/aplicacoes; saídas já gravadas em saida/historico, nada é recalculado)
 from aplicacoes import marcacao as mc, consistencia as cons, curvas as cv

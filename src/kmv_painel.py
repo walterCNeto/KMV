@@ -8,7 +8,7 @@ from scipy.stats import norm
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import balancos, cvm_zip, kmv_nucleo as nuc, listagem, matrizes, merton
-import passivo_operacional as po, versao_edf
+import estresse, passivo_operacional as po, versao_edf
 import fontes
 import escores as es
 
@@ -266,6 +266,13 @@ def processa_empresa(ctx, cnpj, fixa=None, variantes=None):
         cdi = cdi_em(ctx.CDI, t); r = np.log(1 + cdi / 100)
         try: o = estima(cal, px, tkt, Qt, esc, float(b.PL) if pd.notna(b.PL) else np.nan, D, r, cdi, ctx.IB)
         except Exception as ex: o = dict(motivo='erro: ' + repr(ex)[:60])
+        if versao == 'v2b':      # o `o` acima é o da versão atual (dá a EDF do sinal de estresse); sem sinal, refaz sem fornecedores e adiantamentos
+            sinal = estresse.motivos(cnpj, t, b.PL, o.get('DD'))
+            if not sinal:
+                D = po.dp_sem_comercial(b)
+                try: o = estima(cal, px, tkt, Qt, esc, float(b.PL) if pd.notna(b.PL) else np.nan, D, r, cdi, ctx.IB)
+                except Exception as ex: o = dict(motivo='erro: ' + repr(ex)[:60])
+            o['sinal_estresse'] = sinal
         if (t - pd.Timestamp(b.dt_refer)).days > 548: o['flags'] = (o.get('flags') or '') + ('; ' if o.get('flags') else '') + 'balanço defasado'
         for nome, (dp, est) in (variantes or {}).items():
             try: v = estima(cal, px, tkt, Qt, esc, float(b.PL) if pd.notna(b.PL) else np.nan, dp(b), r, cdi, ctx.IB, estimador=est)
@@ -302,7 +309,11 @@ def _universo(base):
     work, raw = os.path.join(base, 'work'), os.path.join(base, 'raw')
     B = pd.read_parquet(os.path.join(work, 'balancos.parquet')); B = B[B.plano == 'padrao']
     B = B.sort_values(['cnpj', 'dt_refer', 'dt_receb', 'doc']).drop_duplicates(['cnpj', 'dt_refer', 'dt_receb'], keep='first')  # ITR e DFP no mesmo dia: a DFP
-    if versao_edf.versao_edf() == 'v2': B = po.junta(B, pd.read_parquet(os.path.join(work, 'operacionais.parquet')))      # gravado por build_cvm.py na v2
+    versao = versao_edf.versao_edf()
+    if versao in versao_edf.OPERACIONAIS:
+        W = pd.read_parquet(os.path.join(work, 'operacionais.parquet'))      # gravado por build_cvm.py na v2 e na v2b
+        if versao == 'v2b' and 'COM_PC' not in W: raise ValueError('work/operacionais.parquet sem a parte comercial: rode build_cvm.py com a v2b')
+        B = po.junta(B, W)
     tk = pd.read_csv(os.path.join(work, 'tickers.csv'), dtype=str)
     for c in ('qtd_on_unit', 'qtd_pn_unit'): tk[c] = pd.to_numeric(tk[c], errors='coerce')
     cad = es.le_cadastro(os.path.join(raw, 'cad_cia_aberta.csv'), tk)

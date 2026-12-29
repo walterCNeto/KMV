@@ -1,10 +1,12 @@
-"""Versão da EDF da rodada. A chave `versao_edf` ("atual" | "v2") fica em src/edf_config.json; a variável de ambiente KMV_VERSAO_EDF tem prioridade.
+"""Versão da EDF da rodada. A chave `versao_edf` ("atual" | "v2" | "v2b") fica em src/edf_config.json; a variável de ambiente KMV_VERSAO_EDF tem prioridade.
 atual: ponto de default PC + 0,5·PNC. v2: o mesmo sem os passivos operacionais (src/passivo_operacional.py), com a mesma σ e o mesmo mapa DD→EDF.
-A rodada v2 grava a coluna versao_edf no resultado; sem a coluna, é a atual. Históricos de EDF (painel, observações mensais, rodadas anteriores) só se comparam na mesma versão,
-senão a troca de versão pareceria deterioração ou melhora: por isso a v2 tem arquivos próprios, com sufixo _v2."""
+v2b: retira só fornecedores e adiantamentos de clientes (obrigações fiscais e trabalhistas ficam) e usa o ponto de default atual em quem tem sinal de estresse (src/estresse.py).
+A rodada v2 ou v2b grava a coluna versao_edf no resultado; sem a coluna, é a atual. Históricos de EDF (painel, observações mensais, rodadas anteriores) só se comparam na mesma versão,
+senão a troca de versão pareceria deterioração ou melhora: por isso cada uma tem arquivos próprios, com o sufixo da versão."""
 import json, os
 
-VERSOES = ('atual', 'v2')
+VERSOES = ('atual', 'v2', 'v2b')
+OPERACIONAIS = ('v2', 'v2b')      # precisam do passivo operacional de cada balanço
 CONFIG = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'edf_config.json')
 
 def versao_edf(config=CONFIG):

@@ -64,14 +64,14 @@ def dia():
     for c in ctx.cnpjs: L.append(kp.processa_empresa(ctx, c, variantes=VP))
     D = pd.concat([x for x in L if len(x)], ignore_index=True); D.to_parquet(os.path.join(DIR, 'dia.parquet'), index=False); print(db.date(), D.status.value_counts().to_dict())
 
-def painel_v2():
-    """Painel trimestral da v2 (DP operacional, σ bruta) no formato de kmv_painel.parquet, uma companhia por vez (retomável em work/kmv_painel_v2/) -> saida/historico/kmv_painel_v2.parquet."""
+def painel_v2(versao='v2'):
+    """Painel trimestral da v2 ou da v2b (σ bruta) no formato de kmv_painel.parquet, uma companhia por vez (retomável em work/kmv_painel_<versão>/) -> saida/historico/kmv_painel_<versão>.parquet."""
     import matrizes
-    os.environ['KMV_VERSAO_EDF'] = 'v2'; merton.inv_V_vec = inv_V_newton
+    os.environ['KMV_VERSAO_EDF'] = versao; merton.inv_V_vec = inv_V_newton
     kp.cdi_sgs4389 = lambda raw, ate: pd.read_csv(os.path.join(raw, 'cdi_4389.csv'), parse_dates=['data']).set_index('data').valor
-    if not os.path.exists(os.path.join(BASE, 'work', 'operacionais.parquet')): pd.read_parquet(OPER).to_parquet(os.path.join(BASE, 'work', 'operacionais.parquet'), index=False)
-    hist = os.path.join(BASE, 'saida', 'historico'); ev = os.path.join(hist, 'eventos_credito.csv'); P0 = kp.roda_painel(BASE, kp.datas_trimestrais(), os.path.join(BASE, 'work', 'kmv_painel_v2'))
+    pd.read_parquet(OPER).to_parquet(os.path.join(BASE, 'work', 'operacionais.parquet'), index=False)
+    hist = os.path.join(BASE, 'saida', 'historico'); ev = os.path.join(hist, 'eventos_credito.csv'); P0 = kp.roda_painel(BASE, kp.datas_trimestrais(), os.path.join(BASE, 'work', f'kmv_painel_{versao}'))
     from provisao import pd as pdm; V = pdm.ultima(hist, 'resultado_{}.csv')
-    P, _ = kp.monta_amostra(P0, matrizes.defaults_eventos(ev), kp.episodios_abertos(ev), V); P.to_parquet(os.path.join(hist, 'kmv_painel_v2.parquet'), index=False); print(len(P), 'linhas', P.status.value_counts().to_dict())
+    P, _ = kp.monta_amostra(P0, matrizes.defaults_eventos(ev), kp.episodios_abertos(ev), V); P.to_parquet(os.path.join(hist, f'kmv_painel_{versao}.parquet'), index=False); print(len(P), 'linhas', P.status.value_counts().to_dict())
 
-if __name__ == '__main__': {'contas': contas, 'painel': lambda: painel(int(sys.argv[2]) if len(sys.argv) > 2 else None), 'dia': dia, 'painel_v2': painel_v2}[sys.argv[1]]()
+if __name__ == '__main__': {'contas': contas, 'painel': lambda: painel(int(sys.argv[2]) if len(sys.argv) > 2 else None), 'dia': dia, 'painel_v2': painel_v2, 'painel_v2b': lambda: painel_v2('v2b')}[sys.argv[1]]()

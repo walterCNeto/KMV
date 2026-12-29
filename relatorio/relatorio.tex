@@ -300,9 +300,24 @@ Uma combinação é aceita se atende a dois critérios, (i) AUC no teste não in
 
 A razão $\PD_Q$/EDF é acompanhada por rating, mas não reprova. Exigir razão de pelo menos 1 em todos os ratings contradiz o critério (ii), porque a taxa de default observada no pior rating da escala vigente é de \stEvTaxaPior, contra uma $\PD_Q$ mediana de \stEvPdqPior, e nenhum dos mais de oito mil mapas logísticos testados em cada distância ao default atende às duas condições ao mesmo tempo. Uma EDF que coubesse abaixo da $\PD_Q$ ficaria abaixo dos defaults observados.
 
-A combinação escolhida é o ponto de default operacional com o desvio-padrão e o mapa vigente. \textbf{É uma premissa assumida.} O ganho de AUC, de \stEvAucAtual{} para \stEvAucDois, não foi testado quanto à significância. O mapa vigente foi estimado também com o período de teste, o que o favorece na comparação. Retirar fornecedores e tributos do ponto de default reduz a EDF de companhias em dificuldade que se financiam com eles. A v2 está implementada como opção (\texttt{versao\_edf}), e os números deste relatório usam a versão vigente.
+A combinação escolhida é o ponto de default operacional com o desvio-padrão e o mapa vigente. \textbf{É uma premissa assumida.} O ganho de AUC, de \stEvAucAtual{} para \stEvAucDois, não é significativo (Tabela~\ref{tab:edfv2b}). O mapa vigente foi estimado também com o período de teste, o que o favorece na comparação. Retirar fornecedores e tributos do ponto de default reduz a EDF de companhias em dificuldade que se financiam com eles. A v2 está implementada como opção (\texttt{versao\_edf}), e os números deste relatório usam a versão vigente.
 
 Na rodada de \stEvData, recalculada nas duas versões, a EDF mediana das \stEvNCias{} companhias passa de \stEvEdfAtual{} para \stEvEdfDois, nenhuma EDF sobe e \stEvMudam{} companhias mudam de rating, todas para melhor, das quais \stEvUmGrau{} em um nível. Os maiores movimentos são de companhias no pior rating. Na marcação, a EDF mediana dos emissores por papel passa de \stEvPdAtual{} para \stEvPdDois, e o PU muda em \stEvPapeisPu{} papéis, todos nos critérios \stEvCriteriosPu, que usam a EDF, em até \stEvPuMax. Na carteira simulada, a provisão cai de R\$ \stEvProvIntAtual{} milhões para R\$ \stEvProvIntDois{} milhões com prioridade para a PD interna, e de R\$ \stEvProvMerAtual{} milhões para R\$ \stEvProvMerDois{} milhões com prioridade para a de mercado.
+
+\subsubsection{Variante v2b: estresse e créditos privilegiados}\label{ap:edfv2b}
+
+A v2b mantém sempre no ponto de default as obrigações fiscais e trabalhistas, que são créditos privilegiados, e retira somente fornecedores e adiantamentos de clientes, $C$,
+\begin{equation}\label{eq:dpvb}
+\DP_{\mathrm{v2b}} = \begin{cases}\DP & \text{com sinal de estresse,}\\ (\mathrm{PC}-C_{\mathrm{PC}}) + 0{,}5\,(\mathrm{PNC}-C_{\mathrm{PNC}}) & \text{sem sinal,}\end{cases}
+\end{equation}
+com o mesmo piso de 1\%. Há sinal de estresse quando a companhia tem evento de crédito na CVM nos 24 meses anteriores (recuperação judicial ou extrajudicial, falência, default, vencimento antecipado ou reestruturação de dívida, sem contar o waiver de covenant), patrimônio líquido negativo ou EDF da versão vigente no pior rating. A volatilidade e o mapa não mudam. Os critérios (i) e (ii) e a amostra são os da v2, e a diferença de AUC no teste é avaliada por duas mil reamostragens de companhias inteiras, com as três versões calculadas sobre as mesmas companhias sorteadas e valor-$p$ bilateral.
+
+\begin{table}[H]\centering\small
+\caption{Versão vigente, v2 e v2b com o mapa vigente, no período de teste e na rodada de \stEvData.}\label{tab:edfv2b}
+\input{tex/tab_edf_v2b.tex}
+\end{table}
+
+A v2b atende aos dois critérios. Na rodada, \stVbSinal{} das \stVbNCias{} companhias têm sinal e ficam com a EDF vigente, a EDF mediana é de \stVbEdf{} e \stVbMudam{} companhias mudam de rating, todas para melhor. O ganho de AUC da v2b sobre a vigente é pequeno. Seu valor-$p$ não considera que foram feitas três comparações, e com o ajuste de Bonferroni ele deixa de ser significativo a 5\%. A regra do sinal foi definida depois de vistos os resultados da v2 no mesmo período de teste, de modo que a avaliação não é independente. \textbf{É uma premissa assumida}, implementada como opção (\texttt{versao\_edf = "v2b"}), e os números deste relatório usam a versão vigente.
 
 
 \subsection{Do risco de crédito ao preço}\label{ap:preco}

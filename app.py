@@ -480,7 +480,12 @@ with tabs[2]:
         st.caption('Flags: ' + (row['flags'] if row['flags'] else '—'))
         if row.qtd_yahoo:
             st.warning(f"Quantidade de ações substituída pela do Yahoo (grupamento/escala pós-ITR): fator {fmt.num(row.fator_qtd_yahoo)}; E antes da correção ≈ {fmt.brl(row.E / row.fator_qtd_yahoo)}, depois {fmt.brl(row.E)}. Ler com cautela.".replace('$', '&#36;'))
-        if row.get('versao_edf') == 'v2': st.table(pd.DataFrame({'Item': ['PC', 'PNC', 'Passivo operacional no PC', 'Passivo operacional no PNC', 'DP = PC + 0,5·PNC, sem os operacionais'],
+        if row.get('versao_edf') == 'v2b':
+            sinal = row.get('sinal_estresse'); sinal = sinal if isinstance(sinal, str) and sinal else ''
+            st.table(pd.DataFrame({'Item': ['PC', 'PNC', 'Fornecedores e adiantamentos no PC', 'Fornecedores e adiantamentos no PNC', 'Sinal de estresse',
+                                            'DP = PC + 0,5·PNC' + ('' if sinal else ', sem fornecedores e adiantamentos')],
+                                   'Valor': [fmt.brl(row.PC), fmt.brl(row.PNC), fmt.brl(row.COM_PC), fmt.brl(row.COM_PNC), sinal or 'nenhum', fmt.brl(row.DP)]}))
+        elif row.get('versao_edf') == 'v2': st.table(pd.DataFrame({'Item': ['PC', 'PNC', 'Passivo operacional no PC', 'Passivo operacional no PNC', 'DP = PC + 0,5·PNC, sem os operacionais'],
                                                                'Valor': [fmt.brl(row.PC), fmt.brl(row.PNC), fmt.brl(row.OP_PC), fmt.brl(row.OP_PNC), fmt.brl(row.DP)]}))
         else: st.table(pd.DataFrame({'Item': ['PC', 'PNC', 'DP = PC + 0,5·PNC'], 'Valor': [fmt.brl(row.PC), fmt.brl(row.PNC), fmt.brl(row.DP)]}))
         # escores contábeis da companhia ao lado de DD e PDs (src/escores.py)
