@@ -19,14 +19,15 @@ def inv_V_vec(E, D, s, r, T=1.0, n=80):
         lo = np.where(c < E, mid, lo); hi = np.where(c < E, hi, mid)
     return 0.5 * (lo + hi)
 
-def kmv_iter(Es, D, sE, r, T=1.0, ann=252, maxit=200, tol=1e-6):
+def kmv_iter(Es, D, sE, r, T=1.0, ann=252, maxit=200, tol=1e-6, vol=None):
+    """vol: estimador da volatilidade diária de Δln V (None = desvio-padrão amostral, o da rodada vigente). Com outro estimador o passo é amortecido depois de 20 iterações (a mediana não é suave)."""
     sV = sE * Es[-1] / (Es[-1] + np.ravel(D)[-1])
     for it in range(maxit):
         V = inv_V_vec(Es, D, sV, r, T)
-        sn = np.std(np.diff(np.log(V)), ddof=1) * np.sqrt(ann)
+        dv = np.diff(np.log(V)); sn = (np.std(dv, ddof=1) if vol is None else vol(dv)) * np.sqrt(ann)
         if not np.isfinite(sn) or sn <= 0: raise ValueError('sigmaV inválido')
         if abs(sn - sV) < tol: return V, sn, it + 1
-        sV = sn
+        sV = sn if vol is None or it < 20 else 0.5 * (sV + sn)
     raise ValueError('não convergiu')
 
 def kmv_2eq(E, D, sE, r, T=1.0):

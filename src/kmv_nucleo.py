@@ -12,6 +12,19 @@ H1_J, H1_K, H2_J, H2_K, H2_VOL = 11, 1.0, 21, 0.5, 0.05
 LN3, LN1000, LN12, LN15, LR_EV = np.log(3), np.log(1000), np.log(1.2), np.log(1.5), 0.30
 PVPA_MIN, PVPA_MAX = 0.05, 50.0  # faixa plausível do P/VPA
 
+LAMBDA_EWMA = 0.97                # decaimento diário da σ EWMA (RiskMetrics, horizonte mensal)
+
+def vol_robusta(x):
+    """Volatilidade por período pelo desvio absoluto mediano (1,4826·MAD). MAD nulo (mais da metade dos retornos iguais): desvio-padrão."""
+    x = np.asarray(x, float); m = 1.4826 * np.median(np.abs(x - np.median(x)))
+    return float(m) if m > 0 else float(np.std(x, ddof=1))
+
+def vol_ewma(x, lam=LAMBDA_EWMA):
+    """Volatilidade por período com pesos exponenciais (média zero; pesos somam 1 na janela)."""
+    x = np.asarray(x, float); w = lam ** np.arange(len(x) - 1, -1, -1.0); return float(np.sqrt(np.sum(w * x ** 2) / w.sum()))
+
+ESTIMADORES = {'bruta': None, 'robusta': vol_robusta, 'ewma': vol_ewma}     # σ_E e σ_V; 'bruta' = desvio-padrão (rodada vigente)
+
 def beta(ret_a, ret_m):
     """β por MQO dos excessos de retorno (já líquidos de r_d) contra o Ibovespa; truncado em [0; 3]. NaN com < 30 observações."""
     ok = np.isfinite(ret_a) & np.isfinite(ret_m)
@@ -125,7 +138,7 @@ def detecta_eventos(qs, ds, lr, cal):
         evs.append(ev)
     return evs
 
-def eventos_sigma(qs, ds, lr, s, cal, esc):
+def eventos_sigma(qs, ds, lr, s, cal, esc, estimador='bruta'):
     """Eventos societários, quantidade em degrau f(t) = q(t)/q_atual, valor de mercado M da classe σ_E e σ_E. s: preços (close) do ticker de σ_E; lr: seus log-retornos."""
     evs = esc + (detecta_eventos(qs, ds, lr, cal) if len(s) > 2 else [])
     ev_real = [x for x in evs if x.get('degrau')]
@@ -136,19 +149,20 @@ def eventos_sigma(qs, ds, lr, s, cal, esc):
     lrM = np.log(M).diff().dropna()
     for x in ev_real:
         if x['tipo'] == 'emissão/conversão': lrM = lrM.drop(index=x['data'], errors='ignore')  # retorno do dia do evento fora
-    sE = np.std(lrM.values, ddof=1) * np.sqrt(252) if len(lrM) > 1 else np.nan
+    vol = ESTIMADORES[estimador]
+    sE = (np.std(lrM.values, ddof=1) if vol is None else vol(lrM.values)) * np.sqrt(252) if len(lrM) > 1 else np.nan
     sE_rb = 1.4826 * np.median(np.abs(lrM - np.median(lrM))) * np.sqrt(252) if len(lrM) else np.nan  # só diagnóstico
     return evs, ev_real, f, M, sE, sE_rb
 
-def resolve(Ser, sig, D, r, data_trunc, out, flags):
+def resolve(Ser, sig, D, r, data_trunc, out, flags, estimador='bruta'):
     """KMV iterativo (série truncada após emissão grande e após quebras estruturais |Δln V| > 0,7, se >= 60 pregões);
-    2 equações como fallback (também se σ_V > σ_E); σ_V ingênua de Bharath-Shumway se degenerada (σ_V < 0,050).
+    estimador: o mesmo da σ_E, aplicado a Δln V. 2 equações como fallback (também se σ_V > σ_E); σ_V ingênua de Bharath-Shumway se degenerada (σ_V < 0,050).
     Retorna (V, σ_V, μ implícito, método, Vs, índice, fallback); `out` e `flags` recebem os diagnósticos."""
     S = Ser if data_trunc is None else Ser[Ser.index > data_trunc]
     El = Ser.iloc[-1]; it_res = None
     if data_trunc is None or len(S) >= 60:
         while True:
-            try: Vs, sV, it = merton.kmv_iter(S.values, D, sig, r, T, 252)
+            try: Vs, sV, it = merton.kmv_iter(S.values, D, sig, r, T, 252, vol=ESTIMADORES[estimador])
             except Exception: break
             bad = np.where(np.abs(np.diff(np.log(Vs))) > QUEBRA_V)[0]
             if len(bad) == 0:

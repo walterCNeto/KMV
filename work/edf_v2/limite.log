@@ -1,0 +1,6 @@
+atual_bruta    mapas 8460 | (ii) 11 | razão>=1 3819 | (iii) 857 | (ii)+razão>=1 0 | (ii)+(iii) 0 | com (ii): maior razão mínima 0.473 | com razão>=1: menos graus fora de (ii) 1, EDF média/taxa entre 0.030 e 0.453
+atual_robusta  mapas 8460 | (ii) 4 | razão>=1 4601 | (iii) 804 | (ii)+razão>=1 0 | (ii)+(iii) 0 | com (ii): maior razão mínima 0.468 | com razão>=1: menos graus fora de (ii) 1, EDF média/taxa entre 0.030 e 0.974
+atual_ewma     mapas 8460 | (ii) 6 | razão>=1 3421 | (iii) 829 | (ii)+razão>=1 0 | (ii)+(iii) 0 | com (ii): maior razão mínima 0.449 | com razão>=1: menos graus fora de (ii) 1, EDF média/taxa entre 0.030 e 0.378
+oper_bruta     mapas 8460 | (ii) 6 | razão>=1 3860 | (iii) 830 | (ii)+razão>=1 0 | (ii)+(iii) 0 | com (ii): maior razão mínima 0.451 | com razão>=1: menos graus fora de (ii) 1, EDF média/taxa entre 0.029 e 0.393
+oper_robusta   mapas 8460 | (ii) 13 | razão>=1 4640 | (iii) 778 | (ii)+razão>=1 0 | (ii)+(iii) 0 | com (ii): maior razão mínima 0.473 | com razão>=1: menos graus fora de (ii) 1, EDF média/taxa entre 0.029 e 0.717
+oper_ewma      mapas 8460 | (ii) 27 | razão>=1 3477 | (iii) 840 | (ii)+razão>=1 0 | (ii)+(iii) 0 | com (ii): maior razão mínima 0.451 | com razão>=1: menos graus fora de (ii) 1, EDF média/taxa entre 0.029 e 0.372

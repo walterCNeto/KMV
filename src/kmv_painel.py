@@ -156,7 +156,7 @@ def serie_quantidades(Bc, fre_c, splits, sh, PL, preco):
     return Q.reset_index(drop=True), esc
 
 # ------------------------------------------------------------------ KMV de uma companhia em t (mesma rotina da rodada diária)
-def estima(cal, px, tk, Q, esc, PL, D, r, cdi_pct, IB, premio=PREMIO):
+def estima(cal, px, tk, Q, esc, PL, D, r, cdi_pct, IB, premio=PREMIO, estimador='bruta'):
     """KMV de uma companhia numa data. cal: pregões da janela (np.datetime64, até t); px: ticker, date, close, volume da janela; tk: tickers da companhia (ticker, classe, qtd_on_unit,
     qtd_pn_unit); Q: quantidades vigentes em t (avail <= t, já normalizadas); esc: eventos de escala; PL e D: patrimônio líquido e ponto de default (PC + 0,5·PNC) do balanço de t;
     r: taxa contínua; cdi_pct: CDI % a.a.; IB: Ibovespa (série). Retorna dict com motivo (None se estimada) e as variáveis do modelo."""
@@ -175,7 +175,7 @@ def estima(cal, px, tk, Q, esc, PL, D, r, cdi_pct, IB, premio=PREMIO):
     s = px[px.ticker == tmain].set_index('date').close; lr = np.log(s).diff().dropna()
     if Q.empty: out['motivo'] = 'sem quantidade de ações'; return out
     qs, ds = list(Q.q), list(Q.ds)
-    evs, ev_real, f, M, sE, sE_rb = nuc.eventos_sigma(qs, ds, lr, s, cal, [x for x in esc if x['data'] <= pd.Timestamp(cal[-1])])
+    evs, ev_real, f, M, sE, sE_rb = nuc.eventos_sigma(qs, ds, lr, s, cal, [x for x in esc if x['data'] <= pd.Timestamp(cal[-1])], estimador)
     data_trunc = max([x['data'] for x in ev_real if x['truncar']], default=None)
     flags += [('qtd ITR corrigida (escala ×10^k)' if x['tipo'] == 'escala' else 'trimestre de qtd descartado (erro de dado)' if x['tipo'] == 'qtd descartada' else x['tipo']) for x in evs]
     wide = px.pivot(index='date', columns='ticker', values='close').reindex(cal).ffill()
@@ -195,7 +195,7 @@ def estima(cal, px, tk, Q, esc, PL, D, r, cdi_pct, IB, premio=PREMIO):
     elif not np.isfinite(sE) or sE <= 0: out['motivo'] = 'σ_E inválida'
     if out['motivo']: out['flags'] = '; '.join(dict.fromkeys(flags)); return out
     try:
-        V, sV, mu, out['metodo'], Vs_, idx_, fb = nuc.resolve(Es, sE, D, r, data_trunc, out, flags)
+        V, sV, mu, out['metodo'], Vs_, idx_, fb = nuc.resolve(Es, sE, D, r, data_trunc, out, flags, estimador)
     except Exception:
         out['motivo'] = 'não convergiu'; out['flags'] = '; '.join(dict.fromkeys(flags)); return out
     if fb: flags.append('fallback 2 eq.')
@@ -231,9 +231,10 @@ def balanco_em(Bc, t):
     d = balancos.ate_data(Bc, t)
     return d.iloc[0] if len(d) else None
 
-def processa_empresa(ctx, cnpj, fixa=None):
+def processa_empresa(ctx, cnpj, fixa=None, variantes=None):
     """Linhas (uma por data t com ação listada) do KMV da companhia. fixa (comparação controlada com a rodada diária, kmv_painel_valida.consistencia_controlada): dict com DP, qon, qpn que substitui,
-    em todas as datas, o balanço point-in-time e a quantidade da FRE/ITR (mesmo balanço e mesma quantidade da rodada diária; sem P/VPA, que depende do PL)."""
+    em todas as datas, o balanço point-in-time e a quantidade da FRE/ITR (mesmo balanço e mesma quantidade da rodada diária; sem P/VPA, que depende do PL).
+    variantes (estudo da EDF v2, tools/estudo_edf_v2.py): {nome: (função balanço -> ponto de default, estimador da σ)}; acrescenta DP_, sigma_E_, sigma_V_, metodo_ e DD_<nome> à linha."""
     Bc, Ic = ctx.B[cnpj], ctx.I[cnpj]; tks = sorted(Ic.ticker.unique())
     tkc = ctx.TK[ctx.TK.cnpj == cnpj]
     px_c = {t: ctx.PX[t] for t in tks if t in ctx.PX}
@@ -265,6 +266,10 @@ def processa_empresa(ctx, cnpj, fixa=None):
         try: o = estima(cal, px, tkt, Qt, esc, float(b.PL) if pd.notna(b.PL) else np.nan, D, r, cdi, ctx.IB)
         except Exception as ex: o = dict(motivo='erro: ' + repr(ex)[:60])
         if (t - pd.Timestamp(b.dt_refer)).days > 548: o['flags'] = (o.get('flags') or '') + ('; ' if o.get('flags') else '') + 'balanço defasado'
+        for nome, (dp, est) in (variantes or {}).items():
+            try: v = estima(cal, px, tkt, Qt, esc, float(b.PL) if pd.notna(b.PL) else np.nan, dp(b), r, cdi, ctx.IB, estimador=est)
+            except Exception: v = {}
+            row.update({f'{k}_{nome}': v.get(k, np.nan) for k in ('DP', 'sigma_E', 'sigma_V', 'metodo', 'DD')})
         mot = o.pop('motivo', None); rows.append({**row, **o, 'DP': D, 'motivo': mot, 'status': 'analisada' if mot is None else 'excluída'})
     return pd.DataFrame(rows)
 
