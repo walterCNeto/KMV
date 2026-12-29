@@ -41,3 +41,34 @@ def test_ic_em_blocos_e_mais_largo_e_escolha():
     c = np.repeat(np.arange(100), 20); y = np.isin(c, np.arange(5)).astype(float); lo, hi = av.ic_blocos(y, np.full(2000, 'G7'), c)['G7']; wl, wh = av.mz.wilson(100, 2000)
     assert lo < wl < 0.05 < wh < hi
     R = pd.DataFrame(dict(aceita=[True, True, True, False], auc=[.800, .797, .790, .9], mud_abs_pp=[.3, .1, .0, .0])); assert av.escolhe(R) == 1 and av.escolhe(R.assign(aceita=False)) is None
+
+def test_config_da_versao(tmp_path, monkeypatch):
+    import json, versao_edf as ve
+    monkeypatch.delenv('KMV_VERSAO_EDF', raising=False); f = tmp_path / 'c.json'
+    assert ve.versao_edf() == 'atual' and ve.versao_edf(str(f)) == 'atual'                      # padrão do repositório e sem arquivo
+    f.write_text(json.dumps(dict(versao_edf='v2'))); assert ve.versao_edf(str(f)) == 'v2'
+    monkeypatch.setenv('KMV_VERSAO_EDF', 'atual'); assert ve.versao_edf(str(f)) == 'atual'
+    monkeypatch.setenv('KMV_VERSAO_EDF', 'x')
+    with pytest.raises(ValueError): ve.versao_edf()
+    assert ve.arquivo('kmv_painel.parquet', 'atual') == 'kmv_painel.parquet' and ve.arquivo('kmv_painel.parquet', 'v2') == 'kmv_painel_v2.parquet'
+    assert ve.de(pd.DataFrame(dict(a=[1]))) == 'atual' and ve.de(pd.DataFrame(dict(versao_edf=['v2']))) == 'v2'
+
+def test_ponto_default_operacional():
+    import passivo_operacional as po
+    b = pd.Series(dict(PC=100.0, PNC=80.0, OP_PC=30.0, OP_PNC=20.0))
+    assert po.ponto_default(b, 'atual') == 140 and po.ponto_default(b, 'v2') == 100
+    assert po.dp_oper(b.drop(['OP_PC', 'OP_PNC'])) == 140 and po.dp_oper(b.where(b.index != 'OP_PC')) == 130          # sem o detalhe: o atual
+    assert po.dp_oper(pd.Series(dict(PC=100.0, PNC=0.0, OP_PC=100.0, OP_PNC=0.0))) == pytest.approx(1.0)              # piso de 1%
+    X = po.limita(pd.DataFrame(dict(PC=[10.0, 10.0], PNC=[5.0, 5.0], OP_PC=[12.0, np.nan], OP_PNC=[-1.0, np.nan]))); assert X.OP_PC[0] == 10 and X.OP_PNC[0] == 0 and X.OP_PC.isna()[1]
+
+def test_historico_so_da_mesma_versao(tmp_path):
+    """Provisão e sinais: a base lê o painel, as observações mensais e as rodadas anteriores só da versão da data-base."""
+    from provisao import pd as pdm
+    def res(d, dd, v2):
+        R = pd.DataFrame(dict(cnpj=['11222333000181'], empresa='A', setor='S', situacao_emissor='', status='analisada', DD=[dd], EDF=[0.01 * dd]))
+        (R.assign(versao_edf='v2') if v2 else R).to_csv(tmp_path / f'resultado_{d}.csv', index=False)
+    res('2026-10-01', 1.0, False); res('2026-12-01', 2.0, False); res('2026-12-20', 3.0, True)
+    for nome, dd in (('kmv_painel.parquet', 1.0), ('kmv_painel_v2.parquet', 4.0)): pd.DataFrame(dict(cnpj=['11222333000181'], data=pd.Timestamp('2026-09-30'), status='analisada', DD=[dd])).to_parquet(tmp_path / nome)
+    B = pdm.carrega_base(str(tmp_path)); p = av.edf.prob(av.edf.carrega_calibragem()['modelos']['A'], pd.DataFrame(dict(DD=[4.0], zem=np.nan)))[0]
+    assert B.data == '2026-12-20' and B.edf_ant.empty and B.mensal.empty and B.painel.EDF.tolist() == pytest.approx([p])
+    A = pdm.carrega_base(str(tmp_path), '2026-12-01'); assert len(A.edf_ant) == 1 and len(A.mensal) == 1 and A.painel.EDF.iloc[0] != pytest.approx(p)

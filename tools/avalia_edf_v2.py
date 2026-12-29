@@ -4,7 +4,7 @@ Critérios de aceite: (i) AUC fora da amostra >= AUC da vigente − 0,010; (ii) 
 em blocos por companhia (N_BOOT reamostragens). Grau sem default no teste: o bootstrap degenera em [0; 0] e vale o Wilson. Entre as aprovadas, a de maior AUC; a até EMPATE_AUC dela, a de menor mudança
 mediana absoluta da EDF na última rodada. Monitoramento, sem reprovar: razão mediana PD_Q/EDF por grau (debêntures fora do piso). Ela foi o critério (iii) da primeira avaliação (razão >= 1 em todo grau
 com N_PAPEIS papéis e fator G1/G7 até TENDENCIA) e foi rebaixada porque contradiz (ii): nos graus ruins a taxa de default observada já supera a PD_Q (tools/limite_edf_v2.py)."""
-import glob, os, sys
+import json, glob, os, sys
 import numpy as np, pandas as pd
 
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, os.path.join(BASE, 'src')); sys.path.insert(0, os.path.join(BASE, 'tools'))
@@ -69,7 +69,7 @@ def main():
     A, tot, _ = amostra(); from provisao import pd as pdm
     print('linhas com DD por variante:', tot.to_dict(), '| amostra comum:', len(A), 'defaults', int(A.y.sum()), 'cias', A.cnpj[A.y == 1].nunique())
     corte = pd.Timestamp(edf.CORTE_TREINO); tr = A[A.data + pd.DateOffset(months=12) <= corte]; te = A[A.data > corte]; print(f'treino {len(tr)} ({int(tr.y.sum())}), teste {len(te)} ({int(te.y.sum())}, {te.cnpj[te.y == 1].nunique()} cias)')
-    D = pd.read_parquet(os.path.join(DIR, 'dia.parquet')); D = D[D.status == 'analisada']; D['c'] = pdm.cnpj14(D.cnpj).values; D['DD_atual_bruta'] = D.DD; D = D.drop_duplicates('c').set_index('c'); Q, _ = pd_q(); E0 = pd.Series(mapa('atual', None, None, None)(D.DD.values), index=D.index)
+    D = pd.read_parquet(os.path.join(DIR, 'dia.parquet')); D = D[D.status == 'analisada']; D['c'] = pdm.cnpj14(D.cnpj).values; D['DD_atual_bruta'] = D.DD; D = D.drop_duplicates('c').set_index('c'); Q, B0 = pd_q(); E0 = pd.Series(mapa('atual', None, None, None)(D.DD.values), index=D.index)
     R, G, Z, DEC = [], [], [], []; y = te.y.values
     for v in VARIANTES:
         col = f'DD_{v}'
@@ -84,6 +84,9 @@ def main():
             k = dict(variante=v, mapa=m); G.append(g.assign(**k)); Z.append(T.reset_index(names='grau').assign(**k)); DEC.append(dec.assign(**k))
     R = pd.DataFrame(R); ref = R[(R.variante == 'atual_bruta') & (R.mapa == 'logit')].auc.iloc[0]; R['c1'] = R.auc >= ref - FOLGA_AUC; R['aceita'] = R.c1 & R.c2; ch = escolhe(R); R['campea'] = R.index == ch
     for n, x in (('resumo', R), ('graus', pd.concat(G)), ('razoes', pd.concat(Z)), ('decis', pd.concat(DEC))): x.to_csv(os.path.join(DIR, f'avaliacao_{n}.csv'), index=False)
+    gq = Q.q.groupby(mg.edf_para_grau(Q.cnpj.map(B0.edf).values)).median(); esc = mg.carrega_escala().set_index('grau')      # números do relatório (relatorio/tabelas.py)
+    json.dump(dict(data=B0.data, n_treino=len(tr), defaults_treino=int(tr.y.sum()), n_teste=len(te), defaults_teste=int(te.y.sum()), cias_default_teste=int(te.cnpj[te.y == 1].nunique()),
+                   pd_q_pior_pct=100 * float(gq[GRAUS[-1]]), taxa_pior_pct=100 * float(esc.pd_grau[GRAUS[-1]])), open(os.path.join(DIR, 'avaliacao_amostra.json'), 'w'), indent=1)
     pd.set_option('display.width', 260); pd.set_option('display.max_columns', 40); print(R.round(3).to_string(index=False)); return R
 
 if __name__ == '__main__': main()

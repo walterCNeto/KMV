@@ -19,7 +19,7 @@ Saída: `saida/KMV_B3_<último pregão>.xlsx`, com as abas Resultado, Excluídas
 **Modelo:**
 - E = Σ qtd × preço por classe (ON, PN); as units não entram em E, mas podem ser a classe mais líquida usada para σ_E.
 - **Preço via unit:** `build_cvm.py` interpreta `Composicao_BDR_Unit` do FCA (`qtd_on_unit`, `qtd_pn_unit`; NaN se não interpretável). Quando falta a cotação de ON ou PN e há unit cotada, o preço é derivado dia a dia: com uma classe cotada, P_falta = (P_unit − a·P_outra)/b; sem nenhuma, P_ON = P_PN = P_unit/(a+b). Flag `preço derivado da unit`; vale antes do fallback "ON sem cotação: preço PN".
-- DP = PC + 0,5 × PNC.
+- DP = PC + 0,5 × PNC (na EDF v2, sem os passivos operacionais; ver "EDF v2").
 - V e σ_V pelo KMV iterativo sobre a série diária de E (fallback: sistema de 2 equações).
 - DD; PD_RN = N(−DD); PD_RW com μ via CAPM.
 
@@ -119,6 +119,17 @@ python run_painel.py --atualiza    # incrementa os preços já em cache
 
 `run_painel.py` estima a EDF ao fim do painel (ou `python src/edf.py`). Modelo A: logit(EDF) = a + b·DD (DD winsorizado em [−2, 10]); modelo B soma o Z″-EM. Erro-padrão agrupado por companhia, piso `EDF_PISO` = 0,05%, validação fora do tempo (treino com rótulo fechado até dez/2019, teste depois). Saídas: `src/edf_calibragem.json` (lido pela rodada), `saida/historico/edf_calibragem.*` e `edf_calibragem_*.csv`.
 A rodada diária (`kmv.py` e `run_all.py`) traz as colunas `EDF` (modelo A), `EDF_DD_Z` (modelo B, quando há Z″-EM) e `edf_flag` (DD fora da faixa observada na calibragem); `PD_RN` e `PD_RW` não mudam. O app mostra a EDF em Visão geral, Tabela, Ranking e Empresa, a seção "Calibragem DD→EDF" na aba Consistência e o filtro "Divergências" na aba Escores e matrizes; a planilha tem as colunas e a aba "Calibragem EDF"; o relatório semanal traz a calibragem no Apêndice A.
+
+## EDF v2 (`versao_edf`, desligada por padrão)
+
+`versao_edf` em `src/edf_config.json`: `"atual"` (padrão) ou `"v2"`; a variável de ambiente `KMV_VERSAO_EDF` tem prioridade. A v2 muda só o ponto de default, que deixa de fora os passivos operacionais (obrigações trabalhistas, fornecedores, tributos e adiantamentos de clientes; risco sacado e convênio continuam dentro). A σ e o mapa DD→EDF são os mesmos. **É premissa assumida**, escolhida no estudo de `tools/estudo_edf_v2.py`, `tools/avalia_edf_v2.py`, `tools/diagnostico_edf_v2.py` e `tools/limite_edf_v2.py` (resultados em `work/edf_v2/`).
+
+- **Critérios de aceite:** (i) AUC fora da amostra até 0,010 abaixo da atual; (ii) EDF média por grau dentro do intervalo de 95% da taxa observada, por bootstrap em blocos por companhia (2.000 reamostragens; Wilson no grau sem default). Entre as aceitas, a maior AUC; em empate de 0,005, a menor mudança mediana da EDF.
+- **Monitoramento:** a razão mediana PD_Q/EDF por grau é reportada e não reprova. Ela foi critério na primeira avaliação e contradiz (ii): no G7 a taxa observada (9,362%) já supera a PD_Q mediana (2,307%).
+- **Resultado:** DP operacional, σ bruta, mapa vigente: AUC 0,805 contra 0,797, com Brier de 0,018 nas duas.
+- **Arquivos:** com a v2, `build_cvm.py` grava `work/operacionais.parquet`, o resultado traz `versao_edf`, `OP_PC` e `OP_PNC`, e os históricos são `kmv_painel_v2.parquet` e `kmv_mensal_v2.parquet`. Provisão, alertas e variação da EDF só comparam rodadas da mesma versão, para a troca não parecer deterioração. `edf_ultima` (EDF congelada de quem está sem cotação) continua sendo a da rodada em que foi calculada.
+- **Para ativar:** trocar a chave no JSON. O painel v2 já está em `saida/historico/`; `python run_painel.py` com a v2 ativa o refaz sem mexer na calibragem.
+- **Comparação entre versões:** `python tools/compara_edf_v2.py <historico_atual> <historico_v2>`.
 
 ## Curvas de crédito por emissor (sob demanda)
 

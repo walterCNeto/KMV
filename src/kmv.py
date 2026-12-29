@@ -15,7 +15,8 @@ IB = pd.read_csv(IBOV, parse_dates=['date']).set_index('date').close
 
 from escores import FIN_SET, FIN_TICKERS  # setores financeiros e holdings financeiras: lista única em src/escores.py
 
-import merton
+import merton, passivo_operacional as po, versao_edf
+VERSAO = versao_edf.versao_edf()  # 'atual': DP = PC + 0,5·PNC; 'v2': sem os passivos operacionais
 _ann = 252  # anualização dos retornos diários (padrão B3)
 
 emp = pd.read_csv(f"{W}/empresas.csv", dtype={'cnpj': str}); tk = pd.read_csv(f"{W}/tickers.csv", dtype=str)
@@ -229,6 +230,7 @@ for _, e in emp.iterrows():
             (['erro de dado'] if n_rem else []) + [x['tipo'] for x in evs]))
         out['data_preco'] = pd.Timestamp(px.date.max()).date().isoformat()
         E = Es.iloc[-1]; D = float(e.PC or 0) + 0.5 * float(e.PNC or 0)
+        if VERSAO == 'v2': D = po.dp_oper(e); out.update(OP_PC=e.get('OP_PC', np.nan), OP_PNC=e.get('OP_PNC', np.nan))
         out.update(E=E, sigma_E=sE, PC=float(e.PC or 0), PNC=float(e.PNC or 0), DP=D, qt_on=qon, qt_pn=qpn)
         if D <= 0: motivo = 'DP nulo'
         elif not np.isfinite(sE) or sE <= 0: motivo = 'σ_E inválida'
@@ -263,6 +265,7 @@ for _, e in emp.iterrows():
     out['flags'] = '; '.join(flags); rows.append(out)
 
 R = pd.DataFrame(rows)
+if VERSAO != 'atual': R['versao_edf'] = VERSAO
 for c in ('fator_qtd_yahoo', 'qtd_cvm_antes', 'razao_yahoo_cvm', 'pvpa_cvm', 'pvpa_yahoo', 'decisao_qtd', 'converteu_base_split', 'qtd_manual_ref', *FUND_COLS.values()):
     if c not in R: R[c] = np.nan  # colunas da conferência de quantidade existem mesmo sem divergência
 import edf  # calibragem DD→EDF (src/edf.py): EDF do modelo A; o modelo B (com Z″-EM) é acrescentado por run_all.py depois dos escores

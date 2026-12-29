@@ -61,10 +61,11 @@ def ultima(hist, padrao, antes=None):
 
 def carrega_base(hist, data=None):
     """Lê saida/historico/ (somente leitura): resultado_<data>.csv (EDF, setor), curvas_credito_<data>.parquet, eventos formais (IPE, SND, degrau D) e o painel histórico (EDF por trimestre)."""
-    import edf as edf_mod, migracao
+    import edf as edf_mod, migracao, versao_edf
     data = ultima(hist, 'resultado_{}.csv', data) or ultima(hist, 'resultado_{}.csv')
     if data is None: return Base()
     R = pd.read_csv(os.path.join(hist, f'resultado_{data}.csv'), dtype={'cnpj': str})
+    versao = versao_edf.de(R)      # painel, observações mensais e rodadas anteriores: só os da mesma versão da EDF da data-base
     falidas = set(cnpj14(R[R.situacao_emissor == 'FALIDA'].cnpj).values) - {''} if 'situacao_emissor' in R else set()
     setores = {c: s for c, s in zip(cnpj14(R.cnpj).values, R.setor) if c and isinstance(s, str)}
     R = R[(R.status == 'analisada') & R.EDF.notna()].copy(); R['cnpj'] = cnpj14(R.cnpj).values; R = R.drop_duplicates('cnpj')
@@ -74,6 +75,7 @@ def carrega_base(hist, data=None):
     if da:
         A = pd.read_csv(os.path.join(hist, f'resultado_{da}.csv'), dtype={'cnpj': str})
         if 'EDF' not in A: cal = edf_mod.carrega_calibragem(); A = edf_mod.aplica(A, cal) if cal is not None else A.assign(EDF=np.nan)   # rodadas anteriores à calibragem: EDF pelo DD, mesma régua
+        if versao_edf.de(A) != versao: A = A.iloc[:0]
         A = A[(A.status == 'analisada') & A.EDF.notna()]
         B.edf_ant = pd.Series(A.EDF.astype(float).values, index=cnpj14(A.cnpj).values); B.edf_ant = B.edf_ant[~B.edf_ant.index.duplicated()]; B.data_ant = da
     dg = ultima(hist, 'grupos_{}.csv', data)
@@ -106,25 +108,26 @@ def carrega_base(hist, data=None):
         M = pd.read_csv(fm, dtype={'cnpj': str, 'degrau': str}, usecols=['cnpj', 'degrau']); M['cnpj'] = cnpj14(M.cnpj).values
         for c in M[M.degrau == 'D'].cnpj.unique(): ev.setdefault(c, 'degrau D (marcação a mercado)')
     ev.pop('', None); B.eventos = ev
-    fp, cal = os.path.join(hist, 'kmv_painel.parquet'), edf_mod.carrega_calibragem()
+    fp, cal = os.path.join(hist, versao_edf.arquivo('kmv_painel.parquet', versao)), edf_mod.carrega_calibragem()
     if os.path.exists(fp) and cal is not None:
         P = pd.read_parquet(fp, columns=['cnpj', 'data', 'status', 'DD']); P = P[(P.status == 'analisada') & P.DD.notna()].copy()
         P['EDF'] = edf_mod.prob(cal['modelos']['A'], pd.DataFrame(dict(DD=P.DD.astype(float).values, zem=np.nan)))
         B.painel = pd.DataFrame(dict(cnpj=cnpj14(P.cnpj).values, data=pd.to_datetime(P.data).values.astype('datetime64[ns]'), EDF=P.EDF.values)).sort_values('data').reset_index(drop=True)
-    B.mensal = carrega_mensal(hist, data, cal)
+    B.mensal = carrega_mensal(hist, data, cal, versao)
     return B
 
-def carrega_mensal(hist, data, cal):
+def carrega_mensal(hist, data, cal, versao='atual'):
     """Observações intermediárias anteriores à data-base, na mesma régua: o arquivo mensal (DD → EDF pela calibragem vigente) e as rodadas com pelo menos 25 dias de antecedência."""
     if cal is None: return Base().mensal
-    import edf as edf_mod
-    L = []; f = os.path.join(hist, ARQUIVO_MENSAL)
+    import edf as edf_mod, versao_edf
+    L = []; f = os.path.join(hist, versao_edf.arquivo(ARQUIVO_MENSAL, versao))
     if os.path.exists(f):
         M = pd.read_parquet(f); L.append(pd.DataFrame(dict(cnpj=cnpj14(M.cnpj).values, data=pd.to_datetime(M.data), EDF=edf_mod.prob(cal['modelos']['A'], pd.DataFrame(dict(DD=M.DD.astype(float).values, zem=np.nan))))))
     for p in glob.glob(os.path.join(hist, 'resultado_????-??-??.csv')):
         d = pd.Timestamp(re.search(r'(\d{4}-\d{2}-\d{2})', os.path.basename(p)).group(1))
         if d > pd.Timestamp(data) - pd.Timedelta(days=25): continue
         A = pd.read_csv(p, dtype={'cnpj': str})
+        if versao_edf.de(A) != versao: continue
         if 'EDF' not in A: A = edf_mod.aplica(A, cal)
         A = A[(A.status == 'analisada') & A.EDF.notna()]; L.append(pd.DataFrame(dict(cnpj=cnpj14(A.cnpj).values, data=d, EDF=A.EDF.astype(float).values)))
     if not L: return Base().mensal

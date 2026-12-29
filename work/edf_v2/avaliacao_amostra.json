@@ -1,0 +1,10 @@
+{
+ "data": "2026-12-23",
+ "n_treino": 3839,
+ "defaults_treino": 77,
+ "n_teste": 4921,
+ "defaults_teste": 91,
+ "cias_default_teste": 28,
+ "pd_q_pior_pct": 2.3070627479978385,
+ "taxa_pior_pct": 9.3621
+}

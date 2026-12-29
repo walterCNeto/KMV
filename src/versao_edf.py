@@ -1,0 +1,27 @@
+"""Versão da EDF da rodada. A chave `versao_edf` ("atual" | "v2") fica em src/edf_config.json; a variável de ambiente KMV_VERSAO_EDF tem prioridade.
+atual: ponto de default PC + 0,5·PNC. v2: o mesmo sem os passivos operacionais (src/passivo_operacional.py), com a mesma σ e o mesmo mapa DD→EDF.
+A rodada v2 grava a coluna versao_edf no resultado; sem a coluna, é a atual. Históricos de EDF (painel, observações mensais, rodadas anteriores) só se comparam na mesma versão,
+senão a troca de versão pareceria deterioração ou melhora: por isso a v2 tem arquivos próprios, com sufixo _v2."""
+import json, os
+
+VERSOES = ('atual', 'v2')
+CONFIG = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'edf_config.json')
+
+def versao_edf(config=CONFIG):
+    v = os.environ.get('KMV_VERSAO_EDF')
+    if not v:
+        v = 'atual'
+        if os.path.exists(config):
+            with open(config, encoding='utf-8') as h: v = json.load(h).get('versao_edf', 'atual')
+    if v not in VERSOES: raise ValueError(f'versao_edf inválida: {v!r} (use {" ou ".join(VERSOES)})')
+    return v
+
+def de(R):
+    """Versão de um resultado_<data>.csv já lido."""
+    v = R['versao_edf'].dropna() if 'versao_edf' in R else ()
+    return str(v.iloc[0]) if len(v) else 'atual'
+
+def arquivo(nome, versao=None):
+    """Nome do arquivo de histórico na versão (padrão: a da configuração): kmv_painel.parquet -> kmv_painel_v2.parquet."""
+    if (versao or versao_edf()) == 'atual': return nome
+    a, b = os.path.splitext(nome); return f'{a}_{versao or versao_edf()}{b}'

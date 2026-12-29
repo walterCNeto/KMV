@@ -9,7 +9,7 @@ Saída: saida/historico/kmv_painel.parquet, kmv_painel_validacao.txt, kmv_painel
 import argparse, datetime as dt, glob, os, re, shutil, sys
 BASE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(BASE, 'src'))
 import pandas as pd
-import edf, kmv_painel as kp, kmv_painel_valida as kv, matrizes
+import edf, kmv_painel as kp, kmv_painel_valida as kv, matrizes, versao_edf
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument('--so-precos', action='store_true'); ap.add_argument('--atualiza', action='store_true'); ap.add_argument('--refaz', action='store_true')
@@ -18,7 +18,8 @@ def main():
     hist = os.path.join(BASE, 'saida', 'historico'); destino = os.path.join(BASE, 'work', 'kmv_painel'); pasta = os.path.join(BASE, 'raw', 'precos_hist')
     ult = sorted(glob.glob(os.path.join(hist, 'resultado_????-??-??.csv')))[-1]
     data_base = a.data_base or re.search(r'(\d{4}-\d{2}-\d{2})', ult).group(1)
-    datas = kp.datas_trimestrais()
+    datas = kp.datas_trimestrais(); v2 = versao_edf.versao_edf() == 'v2'
+    if v2: destino += '_v2'
     if not a.valida:
         if a.refaz: shutil.rmtree(destino, ignore_errors=True)
         tickers = kp.carrega_universo(BASE)
@@ -31,7 +32,8 @@ def main():
         P0 = pd.concat([pd.read_parquet(f) for f in glob.glob(os.path.join(destino, '*.parquet'))], ignore_index=True)
     D = matrizes.defaults_eventos(os.path.join(hist, 'eventos_credito.csv')); EP = kp.episodios_abertos(os.path.join(hist, 'eventos_credito.csv'))
     P, n_ep = kp.monta_amostra(P0, D, EP, data_base)
-    P.to_parquet(os.path.join(hist, 'kmv_painel.parquet'), index=False)
+    P.to_parquet(os.path.join(hist, versao_edf.arquivo('kmv_painel.parquet')), index=False)
+    if v2: print('EDF v2: só o painel; validação e calibragem DD→EDF ficam as da versão atual (o mapa é o mesmo)'); return
     print(kv.relatorio(BASE, P, data_base, n_ep))
     J, T = edf.calibra(P, pd.read_parquet(os.path.join(hist, 'escores_painel.parquet'))); print('\n' + edf.grava(BASE, J, T))   # calibragem DD→EDF (src/edf.py): src/edf_calibragem.json e saida/historico/edf_calibragem_*
 

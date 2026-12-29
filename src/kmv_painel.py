@@ -8,6 +8,7 @@ from scipy.stats import norm
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import balancos, cvm_zip, kmv_nucleo as nuc, listagem, matrizes, merton
+import passivo_operacional as po, versao_edf
 import fontes
 import escores as es
 
@@ -235,7 +236,7 @@ def processa_empresa(ctx, cnpj, fixa=None, variantes=None):
     """Linhas (uma por data t com ação listada) do KMV da companhia. fixa (comparação controlada com a rodada diária, kmv_painel_valida.consistencia_controlada): dict com DP, qon, qpn que substitui,
     em todas as datas, o balanço point-in-time e a quantidade da FRE/ITR (mesmo balanço e mesma quantidade da rodada diária; sem P/VPA, que depende do PL).
     variantes (estudo da EDF v2, tools/estudo_edf_v2.py): {nome: (função balanço -> ponto de default, estimador da σ)}; acrescenta DP_, sigma_E_, sigma_V_, metodo_ e DD_<nome> à linha."""
-    Bc, Ic = ctx.B[cnpj], ctx.I[cnpj]; tks = sorted(Ic.ticker.unique())
+    versao = versao_edf.versao_edf(); Bc, Ic = ctx.B[cnpj], ctx.I[cnpj]; tks = sorted(Ic.ticker.unique())
     tkc = ctx.TK[ctx.TK.cnpj == cnpj]
     px_c = {t: ctx.PX[t] for t in tks if t in ctx.PX}
     sp = ctx.splits(sorted(px_c, key=lambda t: px_c[t].index.min()))
@@ -255,7 +256,7 @@ def processa_empresa(ctx, cnpj, fixa=None, variantes=None):
         if b is None: rows.append(dict(row, motivo='sem balanço', status='excluída')); continue
         row.update(dt_refer=b.dt_refer, dt_receb=b.dt_receb)
         cal = cal_all[cal_all <= t][-nuc.N_PREG:].values
-        D = float(b.PC if pd.notna(b.PC) else 0) + 0.5 * float(b.PNC if pd.notna(b.PNC) else 0)
+        D = po.ponto_default(b, versao)
         win = [(tk_, px_c[tk_].loc[(px_c[tk_].index >= cal[0]) & (px_c[tk_].index <= t)]) for tk_ in ativos if tk_ in px_c]
         win = [(tk_, w) for tk_, w in win if len(w)]
         if not win: rows.append(dict(row, DP=D, motivo='sem cotação', status='excluída')); continue
@@ -301,6 +302,7 @@ def _universo(base):
     work, raw = os.path.join(base, 'work'), os.path.join(base, 'raw')
     B = pd.read_parquet(os.path.join(work, 'balancos.parquet')); B = B[B.plano == 'padrao']
     B = B.sort_values(['cnpj', 'dt_refer', 'dt_receb', 'doc']).drop_duplicates(['cnpj', 'dt_refer', 'dt_receb'], keep='first')  # ITR e DFP no mesmo dia: a DFP
+    if versao_edf.versao_edf() == 'v2': B = po.junta(B, pd.read_parquet(os.path.join(work, 'operacionais.parquet')))      # gravado por build_cvm.py na v2
     tk = pd.read_csv(os.path.join(work, 'tickers.csv'), dtype=str)
     for c in ('qtd_on_unit', 'qtd_pn_unit'): tk[c] = pd.to_numeric(tk[c], errors='coerce')
     cad = es.le_cadastro(os.path.join(raw, 'cad_cia_aberta.csv'), tk)

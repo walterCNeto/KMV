@@ -14,7 +14,7 @@ from scipy.stats import beta, binomtest
 
 SRC = os.path.dirname(os.path.abspath(__file__))
 if SRC not in sys.path: sys.path.insert(0, SRC)
-import edf, matrizes as mz, migracao as mg
+import edf, matrizes as mz, migracao as mg, versao_edf
 from aplicacoes import calibra_spread as cs
 
 COLUNAS_LOG = ['data_candidata', 'data_promocao', 'componente', 'responsavel', 'justificativa', 'recomendacao_do_relatorio', 'contra_recomendacao', 'hash_arquivos', 'versao_anterior']
@@ -199,11 +199,13 @@ def provisao_simulada(amb, data, calibragens, painel):
     B0 = pdm.carrega_base(amb.hist, data); P = ecl.carrega_params(); dr, R = ultima_rodada(amb, data)
     dd = R.assign(cnpj=pdm.cnpj14(R.cnpj).values).drop_duplicates('cnpj').set_index('cnpj').DD.reindex(B0.edf.index)
     def serie(X, cal): return pd.DataFrame(dict(cnpj=pdm.cnpj14(X.cnpj).values, data=pd.to_datetime(X.data).values.astype('datetime64[ns]'), EDF=_eds(cal, X.DD))).drop_duplicates(['cnpj', 'data']).sort_values('data').reset_index(drop=True)
-    fm = os.path.join(amb.hist, pdm.ARQUIVO_MENSAL); M = pd.read_parquet(fm)[['cnpj', 'data', 'DD']] if os.path.exists(fm) else pd.DataFrame(columns=['cnpj', 'data', 'DD'])
+    fm = os.path.join(amb.hist, versao_edf.arquivo(pdm.ARQUIVO_MENSAL, versao_edf.de(R))); M = pd.read_parquet(fm)[['cnpj', 'data', 'DD']] if os.path.exists(fm) else pd.DataFrame(columns=['cnpj', 'data', 'DD'])
     ant = []
     for f in glob.glob(os.path.join(amb.hist, 'resultado_????-??-??.csv')):
         d = pd.Timestamp(re.search(r'(\d{4}-\d{2}-\d{2})', os.path.basename(f)).group(1))
-        if d <= pd.Timestamp(B0.data) - pd.Timedelta(days=7): A = pd.read_csv(f, dtype={'cnpj': str}); ant.append(A[(A.status == 'analisada') & A.DD.notna()][['cnpj', 'DD']].assign(data=d))
+        if d <= pd.Timestamp(B0.data) - pd.Timedelta(days=7):
+            A = pd.read_csv(f, dtype={'cnpj': str})
+            if versao_edf.de(A) == versao_edf.de(R): ant.append(A[(A.status == 'analisada') & A.DD.notna()][['cnpj', 'DD']].assign(data=d))
     antigas = [a for a in ant if a.data.iloc[0] <= pd.Timestamp(B0.data) - pd.Timedelta(days=25)]
     M = pd.concat([x for x in [M] + antigas if len(x)], ignore_index=True) if len(M) or antigas else M
     M = M[pd.to_datetime(M.data) < pd.Timestamp(B0.data)]; semana = max(ant, key=lambda a: a.data.iloc[0]) if ant else None
@@ -244,7 +246,7 @@ def avalia_pd(ctx):
     fim_c = pd.Timestamp(Jc['periodo'][1]); D = ctx['D']; cob_v, cob_c = fim_v + pd.DateOffset(months=12), fim_c + pd.DateOffset(months=12)
     novos = D[(D.data > cob_v) & (D.data <= cob_c) & D.cnpj.isin(P[P.status == 'analisada'].cnpj)]
     # estabilidade: DD posterior ao fim do painel vigente (não precisa de rótulo) contra a amostra de desenvolvimento
-    fv = os.path.join(amb.hist, 'kmv_painel.parquet'); Pv = pd.read_parquet(fv) if os.path.exists(fv) else P
+    fv = os.path.join(amb.hist, versao_edf.arquivo('kmv_painel.parquet')); Pv = pd.read_parquet(fv) if os.path.exists(fv) else P
     dev = Pv[(Pv.status == 'analisada') & Pv.DD.notna() & (pd.to_datetime(Pv.data) <= fim_v)].DD
     post = P[(P.status == 'analisada') & P.DD.notna() & (pd.to_datetime(P.data) > fim_v)].DD
     ps = psi(dev, post)

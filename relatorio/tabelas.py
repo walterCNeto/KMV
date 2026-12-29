@@ -337,6 +337,24 @@ if os.path.exists(_cj) and os.path.exists(f'{H}/kmv_painel.parquet'):
 else:
     print('AVISO: sem calibragem DD→EDF (rode python run_painel.py); a seção do relatório fica sem números.')
 
+# ------------------------------------------------------------------ EDF v2: resultados gravados pelo estudo (tools/*_edf_v2.py em work/edf_v2, versionados); três casas decimais
+_v2 = lambda n_: os.path.join(comum.BASE, 'work', 'edf_v2', n_)
+_d3 = lambda x: formato.num(x, 3).replace(',', '{,}'); _p3 = lambda x: _d3(x) + '\\%'; _mil = lambda n_: f'{n_:,}'.replace(',', '.')
+_VA = json.load(open(_v2('avaliacao_amostra.json'), encoding='utf-8')); _VI = json.load(open(_v2('impacto_resumo.json'), encoding='utf-8')); _VR = pd.read_csv(_v2('avaliacao_resumo.csv')); _VD = pd.read_csv(_v2('diagnostico_total.csv')).iloc[0]
+_vr = _VR.set_index(['variante', 'mapa'])
+for k, v in dict(EvData=data_longa(_VI['data']), EvDiagOper=_d3(-_VD.dEDF_pp_oper_bruta), EvDiagRob=_d3(-_VD.dEDF_pp_atual_robusta), EvDiagAmbas=_d3(-_VD.dEDF_pp_oper_robusta), EvDiagEwma=_d3(_VD.dEDF_pp_atual_ewma),
+                 EvNTreino=_mil(_VA['n_treino']), EvDefTreino=str(_VA['defaults_treino']), EvNTeste=_mil(_VA['n_teste']), EvDefTeste=str(_VA['defaults_teste']), EvCiasTeste=str(_VA['cias_default_teste']),
+                 EvTaxaPior=_p3(_VA['taxa_pior_pct']), EvPdqPior=_p3(_VA['pd_q_pior_pct']), EvAucAtual=_d3(_vr.auc['atual_bruta', 'atual']), EvAucDois=_d3(_vr.auc['oper_bruta', 'atual']),
+                 EvNCias=str(_VI['companhias']), EvEdfAtual=_p3(_VI['edf_mediana_pct']), EvEdfDois=_p3(_VI['edf_mediana_v2_pct']), EvMudam=str(_VI['mudam_grau']), EvUmGrau=str(_VI['um_grau']), EvPdAtual=_p3(_VI['pd_grau_pct']),
+                 EvPdDois=_p3(_VI['pd_grau_v2_pct']), EvPapeisPu=str(_VI['papeis_pu']), EvCriteriosPu=' e '.join(_VI['criterios_pu']), EvPuMax=_p3(_VI['pu_max_pct']), EvProvIntAtual=_d3(_VI['provisao_interna_atual_mi']),
+                 EvProvIntDois=_d3(_VI['provisao_interna_v2_mi']), EvProvMerAtual=_d3(_VI['provisao_mercado_atual_mi']), EvProvMerDois=_d3(_VI['provisao_mercado_v2_mi'])).items(): put(k, v)
+L = ['\\begin{tabular}{@{}lllrrrrrc@{}}', '\\toprule', 'Ponto de default & Volatilidade & Mapa & AUC & Brier & Razão G4 & Razão G5 & Razão G7 & Aceita \\\\', '\\midrule']
+for r_ in _VR[_VR.aceita | ((_VR.mapa == 'atual') & _VR.variante.str.endswith('robusta'))].sort_values('aceita', ascending=False, kind='stable').itertuples():
+    dp_, sg_ = r_.variante.split('_')
+    L.append(f"{dict(atual='Vigente', oper='Operacional')[dp_]} & {dict(bruta='Desvio-padrão', robusta='Robusta', ewma='Exponencial')[sg_]} & {dict(atual='Vigente', logit='Logístico', iso='Isotônico')[r_.mapa]} & "
+             + ' & '.join(_d3(x) for x in (r_.auc, r_.brier, r_.r_G4, r_.r_G5, r_.r_G7)) + f" & {'sim' if r_.aceita else 'não'} \\\\")
+L += ['\\bottomrule', '\\end{tabular}']; open(f'{OUT}/tex/tab_edf_v2.tex', 'w', encoding='utf-8').write('\n'.join(L))
+
 # ------------------------------------------------------------------ aplicação ao crédito privado (src/aplicacoes; saídas já gravadas em saida/historico, nada é recalculado)
 from aplicacoes import marcacao as mc, consistencia as cons, curvas as cv
 _ap = lambda nome_: f'{H}/{nome_}_{DATA}.csv'

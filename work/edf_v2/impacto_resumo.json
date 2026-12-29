@@ -1,0 +1,22 @@
+{
+ "data": "2026-12-23",
+ "companhias": 254,
+ "edf_mediana_pct": 2.0409928353839155,
+ "edf_mediana_v2_pct": 1.806421800084812,
+ "sobem": 0,
+ "mudam_grau": 47,
+ "melhoram": 47,
+ "um_grau": 44,
+ "pd_grau_pct": 1.3946252873657639,
+ "pd_grau_v2_pct": 1.2985834399045115,
+ "papeis_pu": 26,
+ "criterios_pu": [
+  "4",
+  "5"
+ ],
+ "pu_max_pct": 3.6768379142044783,
+ "provisao_interna_atual_mi": 49.47501015413076,
+ "provisao_interna_v2_mi": 49.289924086770554,
+ "provisao_mercado_atual_mi": 52.31510014114257,
+ "provisao_mercado_v2_mi": 50.15256781183869
+}

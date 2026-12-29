@@ -22,7 +22,7 @@ from scipy.stats import norm
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(AQUI))
-import cnpj, kmv_painel as kp, literatura as lt, matrizes as mz, migracao as mg
+import cnpj, kmv_painel as kp, literatura as lt, matrizes as mz, migracao as mg, versao_edf
 
 VERTICES = np.array([0.25, 0.5, 1, 2, 3, 5, 7, 10], float)
 EPS = 1e-12
@@ -157,7 +157,7 @@ def cpd_migracao(Gs, rot, graus, T):
 def gerador_do_painel(base):
     """Gerador hazard (EDF pontual, com censura) do kmv_painel, ancorado na PD por grau da escala mestra: (G*, rótulos)."""
     hist = os.path.join(base, 'saida', 'historico'); escala = mg.carrega_escala(); rot = mg.rotulos(escala)
-    R = mg.migracao(pd.read_parquet(os.path.join(hist, 'kmv_painel.parquet')), mz.defaults_eventos(os.path.join(hist, 'eventos_credito.csv')), escala=escala)
+    R = mg.migracao(pd.read_parquet(os.path.join(hist, versao_edf.arquivo('kmv_painel.parquet'))), mz.defaults_eventos(os.path.join(hist, 'eventos_credito.csv')), escala=escala)
     return gerador_ancorado(R['Q'].values, escala.pd_grau.values), rot
 
 def hibrida(E, Gs, rot, T):

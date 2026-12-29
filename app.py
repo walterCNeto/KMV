@@ -480,7 +480,9 @@ with tabs[2]:
         st.caption('Flags: ' + (row['flags'] if row['flags'] else '—'))
         if row.qtd_yahoo:
             st.warning(f"Quantidade de ações substituída pela do Yahoo (grupamento/escala pós-ITR): fator {fmt.num(row.fator_qtd_yahoo)}; E antes da correção ≈ {fmt.brl(row.E / row.fator_qtd_yahoo)}, depois {fmt.brl(row.E)}. Ler com cautela.".replace('$', '&#36;'))
-        st.table(pd.DataFrame({'Item': ['PC', 'PNC', 'DP = PC + 0,5·PNC'], 'Valor': [fmt.brl(row.PC), fmt.brl(row.PNC), fmt.brl(row.DP)]}))
+        if row.get('versao_edf') == 'v2': st.table(pd.DataFrame({'Item': ['PC', 'PNC', 'Passivo operacional no PC', 'Passivo operacional no PNC', 'DP = PC + 0,5·PNC, sem os operacionais'],
+                                                               'Valor': [fmt.brl(row.PC), fmt.brl(row.PNC), fmt.brl(row.OP_PC), fmt.brl(row.OP_PNC), fmt.brl(row.DP)]}))
+        else: st.table(pd.DataFrame({'Item': ['PC', 'PNC', 'DP = PC + 0,5·PNC'], 'Valor': [fmt.brl(row.PC), fmt.brl(row.PNC), fmt.brl(row.DP)]}))
         # escores contábeis da companhia ao lado de DD e PDs (src/escores.py)
         EQ, dq = carrega_arquivo('escores', data); eq = EQ[EQ.cnpj == row.cnpj] if EQ is not None else None
         if eq is not None and len(eq):

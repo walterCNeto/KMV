@@ -281,6 +281,29 @@ com o DD limitado ao intervalo $[-2,\,10]$ antes do ajuste. O modelo B soma o $Z
 
 O coeficiente do DD é \stCalCoefDD{} (erro-padrão \stCalEpDD), e a constante, \stCalCoefConst{} (\stCalEpConst). No modelo B, o coeficiente do $Z''_{EM}$ é \stCalBZem{} (erro-padrão \stCalBEpZem), estatisticamente indistinto de zero, e a AUC passa de \stCalAucAmesma{} no modelo A para \stCalAucB{} no B, na mesma amostra, com Brier de \stCalBrierAmesma{} e \stCalBrierB. O resultado é que o $Z''_{EM}$ não acrescenta ao DD, com coeficiente de \stCalBZem{} e erro-padrão de \stCalBEpZem. Com o preço na regressão, o balanço não traz informação linear adicional, e por isso a EDF de referência é a do modelo A, e a do modelo B (\texttt{EDF\_DD\_Z}) é reportada apenas como informação secundária.
 
+\subsubsection{Versão alternativa da EDF (v2)}\label{ap:edfv2}
+
+A razão entre a PD neutra ao risco implícita nos spreads e a EDF fica acima de 1 nos melhores ratings e abaixo de 1 nos piores, o que levou a um diagnóstico do nível e da inclinação do mapa. Foram comparadas seis distâncias ao default, que combinam dois pontos de default e três estimadores de volatilidade, com o mapa vigente, uma logística reestimada e uma regressão isotônica. O ponto de default operacional é dado por
+\begin{equation}\label{eq:dpoper}
+\DP_{\mathrm{oper}} = (\mathrm{PC}-O_{\mathrm{PC}}) + 0{,}5\,(\mathrm{PNC}-O_{\mathrm{PNC}}),
+\end{equation}
+em que $O$ reúne obrigações sociais e trabalhistas, fornecedores, obrigações fiscais e adiantamentos de clientes, com piso de 1\% do ponto de default vigente. Risco sacado, forfait e convênio com fornecedores permanecem no ponto de default, por serem dívida financeira, assim como provisões e tributos diferidos. Os estimadores de volatilidade são o desvio-padrão, o desvio absoluto mediano e a média com pesos exponenciais ($\lambda=0{,}97$), aplicados à volatilidade das ações e à dos ativos.
+
+Em \stEvData, com o mapa vigente, o ponto de default operacional reduz a EDF em \stEvDiagOper{} ponto percentual na mediana, a volatilidade robusta em \stEvDiagRob{} e as duas juntas em \stEvDiagAmbas, e a volatilidade com pesos exponenciais aumenta a EDF em \stEvDiagEwma. A validação usa as datas com rótulo fechado até 2019 no treino (\stEvNTreino{} observações, \stEvDefTreino{} com default) e as posteriores no teste (\stEvNTeste{} observações, \stEvDefTeste{} com default, de \stEvCiasTeste{} companhias).
+
+Uma combinação é aceita se atende a dois critérios, (i) AUC no teste não inferior à da versão vigente em mais de $0{,}010$ e (ii) EDF média dentro do intervalo de 95\% da taxa observada em todo rating com pelo menos 100 observações no teste. O intervalo vem de duas mil reamostragens de companhias inteiras, porque as observações trimestrais da mesma companhia não são independentes, e nos ratings sem default no teste usa-se o de Wilson. Entre as aceitas, escolhe-se a de maior AUC e, em empate de até $0{,}005$, a de menor mudança mediana da EDF. A Tabela~\ref{tab:edfv2} traz as combinações aceitas e as duas com volatilidade robusta e mapa vigente, para comparação.
+
+\begin{table}[H]\centering\small
+\caption{Combinações de ponto de default, volatilidade e mapa, no período de teste. A razão é a mediana de $\PD_Q$/EDF por papel, sem os papéis no piso da $\PD_Q$.}\label{tab:edfv2}
+\input{tex/tab_edf_v2.tex}
+\end{table}
+
+A razão $\PD_Q$/EDF é acompanhada por rating, mas não reprova. Exigir razão de pelo menos 1 em todos os ratings contradiz o critério (ii), porque a taxa de default observada no pior rating da escala vigente é de \stEvTaxaPior, contra uma $\PD_Q$ mediana de \stEvPdqPior, e nenhum dos mais de oito mil mapas logísticos testados em cada distância ao default atende às duas condições ao mesmo tempo. Uma EDF que coubesse abaixo da $\PD_Q$ ficaria abaixo dos defaults observados.
+
+A combinação escolhida é o ponto de default operacional com o desvio-padrão e o mapa vigente. \textbf{É uma premissa assumida.} O ganho de AUC, de \stEvAucAtual{} para \stEvAucDois, não foi testado quanto à significância. O mapa vigente foi estimado também com o período de teste, o que o favorece na comparação. Retirar fornecedores e tributos do ponto de default reduz a EDF de companhias em dificuldade que se financiam com eles. A v2 está implementada como opção (\texttt{versao\_edf}), e os números deste relatório usam a versão vigente.
+
+Na rodada de \stEvData, recalculada nas duas versões, a EDF mediana das \stEvNCias{} companhias passa de \stEvEdfAtual{} para \stEvEdfDois, nenhuma EDF sobe e \stEvMudam{} companhias mudam de rating, todas para melhor, das quais \stEvUmGrau{} em um nível. Os maiores movimentos são de companhias no pior rating. Na marcação, a EDF mediana dos emissores por papel passa de \stEvPdAtual{} para \stEvPdDois, e o PU muda em \stEvPapeisPu{} papéis, todos nos critérios \stEvCriteriosPu, que usam a EDF, em até \stEvPuMax. Na carteira simulada, a provisão cai de R\$ \stEvProvIntAtual{} milhões para R\$ \stEvProvIntDois{} milhões com prioridade para a PD interna, e de R\$ \stEvProvMerAtual{} milhões para R\$ \stEvProvMerDois{} milhões com prioridade para a de mercado.
+
 
 \subsection{Do risco de crédito ao preço}\label{ap:preco}
 

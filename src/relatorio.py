@@ -53,7 +53,7 @@ bv = an.beta_V.dropna()
 par = pd.DataFrame({'Parâmetro': ['Data de execução', 'Último pregão', 'CDI (SGS 4389) % a.a.', 'Data CDI', 'r contínuo', 'Horizonte T', 'DP', 'μ real-world',
                                   'Prêmio de risco (CAPM)', 'β_V mediana', 'β_V percentil 5', 'β_V percentil 95', 'Janela', 'Analisadas', 'Excluídas'],
                     'Valor': [pd.Timestamp.today().date().isoformat(), an.data_preco.max(), float(CDI), DCDI, np.log(1 + float(CDI) / 100), 1,
-                              'PC + 0,5 × PNC', 'CAPM: μ = CDI + β_V × prêmio (β_V truncado em [0; 3]); m = ln(1 + μ)', PREMIO, bv.median(), bv.quantile(0.05), bv.quantile(0.95),
+                              ('PC + 0,5 × PNC' if 'versao_edf' not in R else 'PC + 0,5 × PNC, sem os passivos operacionais (EDF v2)'), 'CAPM: μ = CDI + β_V × prêmio (β_V truncado em [0; 3]); m = ln(1 + μ)', PREMIO, bv.median(), bv.quantile(0.05), bv.quantile(0.95),
                               '260 pregões até D-1', len(an), (R.status != 'analisada').sum()]})
 
 # PD_RN "antes": resultado de referência (commit 0467f3b) em saida/historico/ref_*.csv, se existir

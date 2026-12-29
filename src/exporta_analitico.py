@@ -2,7 +2,7 @@
 Usada pelo botão do topo do app: xlsx_bytes(hist, data) devolve os bytes do XLSX; sem nenhuma formatação de exibição."""
 import glob, io, os, re
 import numpy as np, pandas as pd
-import migracao
+import migracao, versao_edf
 
 COL_PAPEIS = [('papel', 'papel'), ('emissor', 'emissor'), ('tipo', 'tipo'), ('indexador', 'indexador'), ('vencimento', 'vencimento'), ('duration', 'duration_anos'),
               ('degrau', 'degrau'), ('nivel_cpc46', 'nivel_cpc46'), ('taxa_pct', 'taxa_mercado_pct'), ('spread_bps', 'spread_bps'), ('pu', 'pu'), ('pct_par', 'pct_pu_par'),
@@ -31,8 +31,9 @@ def companhias(hist, data, M):
     R = pd.read_csv(os.path.join(hist, f'resultado_{data}.csv'), dtype={'cnpj': str}); R = R[R.status == 'analisada'].drop_duplicates('cnpj').copy()
     esc = migracao.carrega_escala(); R['grau'] = migracao.edf_para_grau(R.EDF.values, esc)
     ant = rodada_anterior(hist, data)
-    if ant:
-        Ra = pd.read_csv(os.path.join(hist, f'resultado_{ant}.csv'), dtype={'cnpj': str}).drop_duplicates('cnpj').set_index('cnpj').EDF
+    Ra = pd.read_csv(os.path.join(hist, f'resultado_{ant}.csv'), dtype={'cnpj': str}) if ant else None
+    if ant and versao_edf.de(Ra) == versao_edf.de(R):      # troca de versão da EDF: sem variação
+        Ra = Ra.drop_duplicates('cnpj').set_index('cnpj').EDF
         R['variacao_edf_pp'] = 100 * (R.EDF - pd.to_numeric(R.cnpj.map(Ra), errors='coerce')); R['rodada_comparada'] = ant
     else: R['variacao_edf_pp'] = np.nan; R['rodada_comparada'] = ''
     R['n_papeis_marcados'] = pd.to_numeric(R.cnpj.map(M.cnpj.value_counts()), errors='coerce').fillna(0).astype(int)

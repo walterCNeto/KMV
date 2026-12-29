@@ -8,11 +8,11 @@ import numpy as np, pandas as pd
 
 SRC = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); BASE = os.path.dirname(SRC)
 if SRC not in sys.path: sys.path.insert(0, SRC)
-import kmv_painel as kp, edf as edf_mod
+import kmv_painel as kp, edf as edf_mod, versao_edf
 from provisao import pd as pdm
 
 MESES = 5            # observações anteriores à data-base (cobre sicr_persistencia_meses até MESES + 1)
-ARQUIVO = os.path.join(BASE, 'saida', 'historico', pdm.ARQUIVO_MENSAL)
+ARQUIVO = os.path.join(BASE, 'saida', 'historico', versao_edf.arquivo(pdm.ARQUIVO_MENSAL))
 
 def contexto(datas):
     """Contexto do painel com preços e Ibovespa estendidos pelos da rodada diária."""
