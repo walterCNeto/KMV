@@ -256,6 +256,13 @@ subprocess.run([sys.executable, os.path.join(BASE, 'src', 'relatorio.py'), WORK,
 _f = os.path.join(HIST, 'ultima_falha.txt')
 if os.path.exists(_f): os.remove(_f)  # rodada boa: apaga o aviso de falha anterior
 
+# 5c) EDF v2b em paralelo (src/paralelo_v2b.py): só grava saida/historico/resultado_v2b_<data>.csv e o resumo no log; não interrompe o pipeline se falhar
+import versao_edf
+if versao_edf.paralelo():
+    try: ok = subprocess.run([sys.executable, os.path.join(BASE, 'src', 'paralelo_v2b.py'), BASE, ult], timeout=900).returncode == 0
+    except subprocess.TimeoutExpired: ok = False
+    if not ok: print('AVISO: v2b paralela falhou; o resultado oficial está salvo.')
+
 # 6) Relatório semanal em PDF (opcional): não interrompe o pipeline se falhar
 if '--relatorio' in sys.argv:
     r = subprocess.run([sys.executable, os.path.join(BASE, 'relatorio', 'gerar_relatorio.py'), '--data', ult])

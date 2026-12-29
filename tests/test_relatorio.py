@@ -5,7 +5,7 @@ pytestmark = pytest.mark.skipif(not glob.glob(os.path.join(HIST, 'resultado_*.cs
 ESPERADAS = 'GFSA3 SEQL3 MEAL3 FASA3 TCSA3 ENJU3 TFCO4 RNEW4 CTAX3 VVEO3 JFEN3 PMAM3'.split()
 
 def _res():
-    f = sorted(f for f in glob.glob(os.path.join(HIST, 'resultado_*.csv')) if not os.path.basename(f).startswith('ref_'))[-1]
+    f = sorted(f for f in glob.glob(os.path.join(HIST, 'resultado_????-??-??.csv')) if not os.path.basename(f).startswith('ref_'))[-1]
     return pd.read_csv(f)
 
 def test_correcao_quantidade_yahoo():

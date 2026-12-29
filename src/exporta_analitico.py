@@ -11,7 +11,7 @@ COL_PAPEIS = [('papel', 'papel'), ('emissor', 'emissor'), ('tipo', 'tipo'), ('in
 
 def rodada_anterior(hist, data):
     """Última rodada anterior a `data` com a coluna EDF (None se não houver)."""
-    ds = sorted(re.search(r'resultado_(\d{4}-\d{2}-\d{2})\.csv$', f).group(1) for f in glob.glob(os.path.join(hist, 'resultado_*.csv')) if not os.path.basename(f).startswith('ref_'))
+    ds = sorted(re.search(r'resultado_(\d{4}-\d{2}-\d{2})\.csv$', f).group(1) for f in glob.glob(os.path.join(hist, 'resultado_????-??-??.csv')) if not os.path.basename(f).startswith('ref_'))
     for d in reversed([d for d in ds if d < data]):
         if 'EDF' in pd.read_csv(os.path.join(hist, f'resultado_{d}.csv'), nrows=1).columns: return d
     return None

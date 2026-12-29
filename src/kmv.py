@@ -17,6 +17,7 @@ from escores import FIN_SET, FIN_TICKERS  # setores financeiros e holdings finan
 
 import estresse, merton, passivo_operacional as po, versao_edf
 VERSAO = versao_edf.versao_edf()  # 'atual': DP = PC + 0,5·PNC; 'v2': sem os passivos operacionais; 'v2b': ver src/estresse.py
+PARALELO, INSUMOS = versao_edf.paralelo(), {}  # v2b paralela (src/paralelo_v2b.py): só guarda as séries, não muda o resultado
 _ann = 252  # anualização dos retornos diários (padrão B3)
 
 emp = pd.read_csv(f"{W}/empresas.csv", dtype={'cnpj': str}); tk = pd.read_csv(f"{W}/tickers.csv", dtype=str)
@@ -241,6 +242,7 @@ for _, e in emp.iterrows():
             if not sinal: D = po.dp_sem_comercial(e)
             out.update(sinal_estresse=sinal, COM_PC=e.get('COM_PC', np.nan), COM_PNC=e.get('COM_PNC', np.nan))
         out.update(E=E, sigma_E=sE, PC=float(e.PC or 0), PNC=float(e.PNC or 0), DP=D, qt_on=qon, qt_pn=qpn)
+        if PARALELO: INSUMOS[e.cnpj] = (Es, sE, data_trunc)
         if D <= 0: motivo = 'DP nulo'
         elif not np.isfinite(sE) or sE <= 0: motivo = 'σ_E inválida'
     if motivo is None:
@@ -284,5 +286,6 @@ R.to_csv(f"{W}/resultado.csv", index=False)
 pd.concat(SERIES.values(), ignore_index=True).to_parquet(f"{W}/series.parquet", index=False)
 if os.environ.get('KMV_DEBUG'): pd.to_pickle(DEBUG, f"{W}/debug.pkl")
 pd.DataFrame(TR).to_csv(f"{W}/tratamento.csv", index=False)
+if PARALELO: pd.to_pickle(dict(data=pd.Timestamp(d_ult), r=r, series=INSUMOS), f"{W}/paralelo_insumos.pkl")
 print('r contínuo', round(r, 6), '| último pregão', pd.Timestamp(d_ult).date())
 print(R.status.value_counts().to_dict(), R.motivo_exclusao.value_counts().to_dict())

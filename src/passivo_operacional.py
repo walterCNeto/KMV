@@ -1,12 +1,15 @@
 """Ponto de default da EDF v2: PC + 0,5·PNC sem os passivos operacionais, lidos do BPP dos zips de DFP/ITR da CVM.
 Passivos operacionais: 2.01.01 (obrigações sociais e trabalhistas), 2.01.02 (fornecedores), 2.01.03 (obrigações fiscais) e, em 'Outros' (2.01.05.02 e 2.02.02.02), as linhas de fornecedores,
-trabalhistas, fiscais e adiantamentos de clientes. Risco sacado, forfait, confirming e convênio ficam no ponto de default (dívida financeira), assim como tributos diferidos e provisões.
+trabalhistas, fiscais e adiantamentos de clientes. Linhas de fornecedores com reverse factoring (risco sacado, forfait, confirming, convênio, cessão de crédito, FIDC, acordos de financiamento)
+ficam no ponto de default (dívida financeira), assim como tributos diferidos e provisões.
 A parte comercial (COM_PC, COM_PNC: fornecedores e adiantamentos de clientes) é o que a variante v2b retira; as obrigações fiscais e trabalhistas (créditos privilegiados) ficam."""
 import numpy as np, pandas as pd
 import balancos
 
 CHAVE = ['cnpj', 'doc', 'dt_refer', 'versao', 'tipo']
-RE_FINANCEIRO = r'sacado|convenio|convenia|forfait|confirming|cessao de credito|fornecedor\w* - antecipac'
+RE_FINANCEIRO = (r'sacado|convenio|convenia|forfait|confirming|factoring|cessao de credito|cessao com credito|fornecedor\w* - antecipac'
+                 r'|acordos? de financiamento|fornecedor.*\bfidc\b')
+REGRA = 2            # versão da classificação: os caches raw/escores/*_oper.parquet de outra regra são refeitos
 RE_OPERACIONAL = (r'fornecedor|trabalhist|salari|encargos sociais|obrigac\w+ sociais|adiantamento\w* (?:de |a |- )?clientes?|antecipac\w+ (?:de )?clientes?|clientes? - adiantamento'
                   r'|\bimpostos?\b|tributos?\b|tributari|\bfisca(?:l|is)\b|\bpis\b|cofins|\bicms\b|\brefis\b|parcelamento de tribut')
 RE_FORA = r'diferid|14\.182|provis|arrendament|emprestimo|financiamento'      # linhas que citam um termo operacional mas não são passivo operacional corrente
@@ -18,12 +21,14 @@ def classifica(cd, ds):
     """'financeiro' (fica no DP), 'operacional' ou '' para as linhas de 5º nível; as de 3º nível 2.01.01 a 2.01.03 são operacionais por inteiro. Séries alinhadas."""
     fin = ds.str.contains(RE_FINANCEIRO, regex=True); outros = cd.str.match(r'^(?:2\.01\.05\.02|2\.02\.02\.02)\.\d\d$')
     op = cd.isin(['2.01.01', '2.01.02', '2.01.03']) | (outros & ds.str.contains(RE_OPERACIONAL, regex=True) & ~ds.str.contains(RE_FORA, regex=True) & ~fin)
-    sac = cd.str.match(r'^2\.01\.02\.\d\d\.\d\d$') & fin
+    sac = cd.str.match(r'^2\.01\.02(?:\.\d\d){1,2}$') & fin
     return np.where(op, 'operacional', np.where(sac, 'financeiro', ''))
 
 def soma_operacional(L):
     """L: cnpj, dt_refer, versao, tipo, cd, ds (normalizada), valor. Por balanço: OP_PC, OP_PNC (já sem o risco sacado de 2.01.02), SACADO e, dentro deles, a parte comercial COM_PC e COM_PNC."""
     k = ['cnpj', 'dt_refer', 'versao', 'tipo']; L = L.assign(c=classifica(L.cd, L.ds)); L = L[L.c != '']
+    fin = L.c == 'financeiro'; pais = pd.MultiIndex.from_frame(L.loc[fin, k + ['cd']])      # linha de 5º nível cujo pai já é financeiro não soma de novo
+    L = L[~(fin & pd.MultiIndex.from_frame(L[k].assign(cd=L.cd.str[:-3])).isin(pais))].copy()
     L['g'] = np.where(L.c == 'financeiro', 'SACADO', np.where(L.cd.str.startswith('2.01'), 'OP_PC', 'OP_PNC'))
     com = (L.c == 'operacional') & ((L.cd == '2.01.02') | (L.cd.str.match(r'^2\.0[12]\.0[25]\.02\.\d\d$') & L.ds.str.contains(RE_COMERCIAL, regex=True) & ~L.ds.str.contains(RE_PRIVILEGIADO, regex=True)))
     L = pd.concat([L, L[com].assign(g='COM_' + L[com].g.str[3:])])

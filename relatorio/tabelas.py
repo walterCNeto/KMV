@@ -574,7 +574,7 @@ if _have_ap:
     L += ['\\bottomrule', '\\end{tabular}']; escreve('tab_rl_top20', L)
 
     # --- variação da EDF contra a rodada de cinco dias úteis antes (ou a mais antiga com EDF)
-    ds_ = sorted(re.search(r'resultado_(\d{4}-\d{2}-\d{2})\.csv$', f_).group(1) for f_ in _gl.glob(f'{H}/resultado_*.csv') if not os.path.basename(f_).startswith('ref_'))
+    ds_ = sorted(re.search(r'resultado_(\d{4}-\d{2}-\d{2})\.csv$', f_).group(1) for f_ in _gl.glob(f'{H}/resultado_????-??-??.csv') if not os.path.basename(f_).startswith('ref_'))
     ds_todas = ds_
     ds_ = [d_ for d_ in ds_ if d_ < DATA and 'EDF' in pd.read_csv(f'{H}/resultado_{d_}.csv', nrows=1).columns]
     alvo_ = str(np.busday_offset(np.datetime64(DATA), -5, roll='backward', holidays=_pr.FERIADOS))

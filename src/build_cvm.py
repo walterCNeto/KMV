@@ -181,24 +181,37 @@ BAL = balancos.monta_larga(_L, _H)
 BAL.to_parquet(f"{OUT}/balancos.parquet", index=False)
 print(f'balanços para escores: {len(BAL)} (companhias {BAL.cnpj.nunique()}; {BAL.dt_refer.min().date()} a {BAL.dt_refer.max().date()}); moedas {_moeda}; planos {BAL.plano.value_counts().to_dict()}')
 
-# --- EDF v2 (src/versao_edf.py): passivos operacionais de cada balanço, para o ponto de default operacional; na versão atual nada disto roda
-import versao_edf
-if versao_edf.versao_edf() in versao_edf.OPERACIONAIS:
+# --- EDF v2 (src/versao_edf.py): passivos operacionais de cada balanço, para o ponto de default operacional; na versão atual só roda para a v2b paralela
+import time, versao_edf
+_paralelo = versao_edf.paralelo()
+
+def _passivo_por_empresa(anos):
+    """(W de todos os balanços lidos, `emp` com OP_PC, OP_PNC, SACADO, COM_PC, COM_PNC do balanço usado). anos: {doc: anos dos zips}; cache em raw/escores, refeito quando muda o zip ou a regra."""
     import passivo_operacional as po
-    def _operacionais():
-        Ws = []
-        for doc in ('itr', 'dfp'):
-            for ano in range(ANO_INI[doc], ANO + 1):
-                c, zp = f'{CACHE}/{doc}_{ano}_oper.parquet', os.path.join(RAW, 'zips', f'{doc}_cia_aberta_{ano}.zip')
-                if not (os.path.exists(c) and (not os.path.exists(zp) or os.path.getmtime(c) >= os.path.getmtime(zp)) and 'COM_PC' in pd.read_parquet(c).columns):
-                    z = zipfile.ZipFile(zp) if os.path.exists(zp) else _zip(doc, ano)[0]      # os anos recentes acabaram de ser conferidos acima
-                    if z is None: continue
-                    po.le_zip(z, doc, ano).to_parquet(c, index=False)
-                Ws.append(pd.read_parquet(c))
-        return pd.concat(Ws, ignore_index=True)
-    W = _operacionais(); W.to_parquet(f"{OUT}/operacionais.parquet", index=False)
+    Ws = []
+    for doc, lista in anos.items():
+        for ano in lista:
+            c, zp = f'{CACHE}/{doc}_{ano}_oper.parquet', os.path.join(RAW, 'zips', f'{doc}_cia_aberta_{ano}.zip')
+            W = pd.read_parquet(c) if os.path.exists(c) and (not os.path.exists(zp) or os.path.getmtime(c) >= os.path.getmtime(zp)) else None
+            if W is None or 'regra' not in W or not (W.regra == po.REGRA).all():
+                z = zipfile.ZipFile(zp) if os.path.exists(zp) else _zip(doc, ano)[0]      # os anos recentes acabaram de ser conferidos acima
+                if z is None: continue
+                W = po.le_zip(z, doc, ano).assign(regra=po.REGRA); W.to_parquet(c, index=False)
+            Ws.append(W.drop(columns='regra'))
+    W = pd.concat(Ws, ignore_index=True)
     u = W.sort_values('versao').drop_duplicates(['cnpj', 'doc', 'dt_refer', 'tipo'], keep='last')
     k = emp.fonte.str.split(' ', expand=True).reindex(columns=[0, 1]); X = emp.assign(doc=k[0], tipo=k[1].map({'consolidado': 'con', 'individual': 'ind'}), dt_refer=pd.to_datetime(emp.dt_bal))
     X = X.merge(u[['cnpj', 'doc', 'dt_refer', 'tipo', 'OP_PC', 'OP_PNC', 'SACADO', 'COM_PC', 'COM_PNC']], on=['cnpj', 'doc', 'dt_refer', 'tipo'], how='left').drop(columns=['doc', 'tipo', 'dt_refer'])
-    X = po.limita(X); X.to_csv(f"{OUT}/empresas.csv", index=False)
+    return W, po.limita(X)
+
+if versao_edf.versao_edf() in versao_edf.OPERACIONAIS:
+    W, X = _passivo_por_empresa({doc: range(ANO_INI[doc], ANO + 1) for doc in ('itr', 'dfp')})
+    W.to_parquet(f"{OUT}/operacionais.parquet", index=False); X.to_csv(f"{OUT}/empresas.csv", index=False)
     print(f'EDF {versao_edf.versao_edf()}: passivo operacional em {int(X.OP_PC.notna().sum())} de {int(X.dt_bal.notna().sum())} balanços; sem o detalhe, o ponto de default fica o atual')
+elif _paralelo:      # só os zips dos balanços da rodada; empresas.csv não muda, e uma falha aqui não interrompe o resultado oficial
+    _t0, _f = time.time(), f"{OUT}/empresas_v2b.csv"
+    if os.path.exists(_f): os.remove(_f)
+    try:
+        X = _passivo_por_empresa({'itr': [ANO], 'dfp': [ANO - 1]})[1]
+        X.assign(segundos=time.time() - _t0)[['cnpj', 'PC', 'PNC', 'PL', 'COM_PC', 'COM_PNC', 'segundos']].to_csv(_f, index=False)
+    except Exception as e: print(f'AVISO: v2b paralela sem os passivos comerciais ({e!r:.150}); o resultado oficial não é afetado')

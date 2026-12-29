@@ -56,7 +56,7 @@ def acumulada(t, cum):
     return 1 - np.exp(-h)
 
 def ultima(hist, padrao, antes=None):
-    ds = sorted(re.search(r'(\d{4}-\d{2}-\d{2})', os.path.basename(f)).group(1) for f in glob.glob(os.path.join(hist, padrao.format('*'))) if not os.path.basename(f).startswith('ref_'))
+    ds = sorted(re.search(r'(\d{4}-\d{2}-\d{2})', os.path.basename(f)).group(1) for f in glob.glob(os.path.join(hist, padrao.format('????-??-??'))) if not os.path.basename(f).startswith('ref_'))
     ds = [d for d in ds if antes is None or d <= antes]; return ds[-1] if ds else None
 
 def carrega_base(hist, data=None):

@@ -18,7 +18,7 @@ def _cartao(tab, rotulo):
     raise AssertionError(f'cartão {rotulo!r} não encontrado')
 
 def _res():
-    f = sorted(f for f in glob.glob(os.path.join(HIST, 'resultado_*.csv')) if not os.path.basename(f).startswith('ref_'))[-1]
+    f = sorted(f for f in glob.glob(os.path.join(HIST, 'resultado_????-??-??.csv')) if not os.path.basename(f).startswith('ref_'))[-1]
     return pd.read_csv(f)
 
 def test_abas_e_filtro():
