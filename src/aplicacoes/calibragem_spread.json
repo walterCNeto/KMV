@@ -1,76 +1,76 @@
 {
- "data": "2026-12-29",
- "fonte_curva": "ETTJ ANBIMA de 29/12/2026",
+ "data": "2026-12-30",
+ "fonte_curva": "ETTJ ANBIMA de 30/12/2026",
  "flag_curva": "",
- "fonte_debentures": "ANBIMA mercado secundário de 29/12/2026 + SND",
+ "fonte_debentures": "ANBIMA mercado secundário de 30/12/2026 + SND",
  "forma": "q",
  "n_papeis": 399,
  "n_emissores": 112,
  "alpha": -0.6432235731138032,
  "beta": 0.9355732716296266,
  "kappa": 0.0,
- "erro_log": 0.47176399304271216,
+ "erro_log": 0.4719813899890331,
  "l": [
   {
    "indexador": "DI",
    "faixa": "todas",
-   "l": 0.005751147267715869,
+   "l": 0.005775174130972668,
    "n": 378,
    "agregado": false
   },
   {
    "indexador": "DI",
    "faixa": "< 1",
-   "l": 0.005022177881998533,
+   "l": 0.005041683291074803,
    "n": 36,
    "agregado": false
   },
   {
    "indexador": "DI",
    "faixa": "1-3",
-   "l": 0.005539204819042234,
-   "n": 206,
+   "l": 0.005561359839711062,
+   "n": 207,
    "agregado": false
   },
   {
    "indexador": "DI",
    "faixa": "3-5",
-   "l": 0.00632517585549751,
-   "n": 135,
+   "l": 0.006353931693912128,
+   "n": 134,
    "agregado": false
   },
   {
    "indexador": "DI",
    "faixa": "> 5",
-   "l": 0.005751147267715869,
+   "l": 0.005775174130972668,
    "n": 1,
    "agregado": true
   },
   {
    "indexador": "IPCA",
    "faixa": "todas",
-   "l": 0.026020731019164866,
+   "l": 0.025778011577923175,
    "n": 21,
    "agregado": false
   },
   {
    "indexador": "IPCA",
    "faixa": "1-3",
-   "l": 0.026020731019164866,
+   "l": 0.025778011577923175,
    "n": 3,
    "agregado": true
   },
   {
    "indexador": "IPCA",
    "faixa": "3-5",
-   "l": 0.02692160661836045,
+   "l": 0.026547837928076825,
    "n": 17,
    "agregado": false
   },
   {
    "indexador": "IPCA",
    "faixa": "> 5",
-   "l": 0.026020731019164866,
+   "l": 0.025778011577923175,
    "n": 1,
    "agregado": true
   }
@@ -79,42 +79,42 @@
   {
    "indexador": "IPCA",
    "faixa": "todas",
-   "l": 0.0026519243903490542,
+   "l": 0.0024753702179659063,
    "n": 333,
    "agregado": false
   },
   {
    "indexador": "IPCA",
    "faixa": "< 1",
-   "l": 0.009362079403234563,
+   "l": 0.009603224566953597,
    "n": 11,
    "agregado": false
   },
   {
    "indexador": "IPCA",
    "faixa": "1-3",
-   "l": 0.003116374196350497,
+   "l": 0.0031606298669536034,
    "n": 62,
    "agregado": false
   },
   {
    "indexador": "IPCA",
    "faixa": "3-5",
-   "l": 0.0014016383394994797,
+   "l": 0.0010221179654508108,
    "n": 77,
    "agregado": false
   },
   {
    "indexador": "IPCA",
    "faixa": "> 5",
-   "l": 0.0027800549868232448,
+   "l": 0.0026867396160275897,
    "n": 183,
    "agregado": false
   },
   {
    "indexador": "PRE",
    "faixa": "todas",
-   "l": 0.0,
+   "l": 2.6915293595923846e-06,
    "n": 13,
    "agregado": false
   },
@@ -128,7 +128,7 @@
   {
    "indexador": "PRE",
    "faixa": "3-5",
-   "l": 0.00010978843796633956,
+   "l": 8.821047091032729e-06,
    "n": 7,
    "agregado": false
   }
@@ -142,20 +142,20 @@
  "metricas": {
   "n": 399,
   "emissores": 112,
-  "rmse_log": 0.4762116371440441,
-  "rmse_bps": 114.80907103791978,
-  "erro_abs_medio_bps": 59.99920622905336,
-  "spearman": 0.7127460199239277,
-  "spearman_entre": 0.6982608398537602,
-  "spearman_dentro": 0.439910863894695
+  "rmse_log": 0.47643475182683764,
+  "rmse_bps": 115.03814617203693,
+  "erro_abs_medio_bps": 60.164633345995725,
+  "spearman": 0.710679185033656,
+  "spearman_entre": 0.7024122732087335,
+  "spearman_dentro": 0.43680171165012854
  },
  "porte": {
-  "gamma": -0.26422020214263275,
-  "media_lnE": 23.035071081706345
+  "gamma": -0.2650014812703054,
+  "media_lnE": 23.039973740785953
  },
  "comparacao_kappa": {
   "kappa": 0.0,
-  "erro_log": 0.71288682986882,
+  "erro_log": 0.7114282446822526,
   "no_limite": true
  }
 }

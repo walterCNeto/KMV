@@ -1,0 +1,13 @@
+degrau,nível 1,nível 2,nível 3,sem nível,total
+(1) negócios do papel,83,346,0,0,429
+(2) indicativa ANBIMA,0,1027,0,0,1027
+(2b) negócios intragrupo,0,83,0,0,83
+(3) mesmo emissor,0,63,0,0,63
+(4) comparáveis + modelo,0,0,11,0,11
+(5) modelo,0,0,15,0,15
+(6g) curva genérica (só duration),0,0,496,0,496
+(D) recuperação,0,0,19,0,19
+sem marcação: default sem negócios e sem PU par,0,0,0,4,4
+sem marcação: indexador não precificado,0,0,0,9,9
+"sem marcação: sem negócios, indicativa, pares, modelo ou curva",0,0,0,2,2
+total,83,1519,541,15,2158
